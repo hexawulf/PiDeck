@@ -147,11 +147,20 @@ test.describe("multi-host", () => {
       const res = await route.fetch();
       const overview = await res.json();
       const staleAt = new Date(Date.now() - 120_000).toISOString();
-      overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => h.id === "e2e-agent" ? {
-        ...h,
-        sample: h.sample ? { ...h.sample, at: staleAt } : { at: staleAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
-        alerts: [{ id: 9901, hostId: h.id, hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }],
-      } : h);
+      overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => {
+        if (h.id === "e2e-agent") return {
+          ...h,
+          sample: h.sample ? { ...h.sample, at: staleAt } : { at: staleAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
+          alerts: [{ id: 9901, hostId: h.id, hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }],
+        };
+        if (h.id === "local") return {
+          ...h,
+          sample: { at: overview.generatedAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
+          alerts: [],
+          servicesSummary: { listed: 0, ok: 0, failed: [], down: [] },
+        };
+        return { ...h, status: "offline", sample: null, alerts: [] };
+      });
       await route.fulfill({ response: res, json: overview });
     });
     await page.goto("/hosts");
