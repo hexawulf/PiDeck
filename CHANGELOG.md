@@ -2,6 +2,17 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [3.0.0] - 2026-11-29
+
+### Added
+- Added CI dependency auditing and secret scanning, plus tag-triggered release artifacts with checksums, an SBOM, and provenance attestations.
+- Added protocol/capability-based hub and agent compatibility diagnostics, fleet status filters and stale-sample handling, configurable temperature and disk alerts, bounded quiet windows, inventory drift snapshots, redacted diagnostic bundle exports, and an isolated synthetic demo.
+- Added architecture and refreshed API documentation for the hub/agent trust boundaries and fleet endpoints.
+
+### Security
+- Kept remote agents GET-only and database-free. Diagnostic bundle exports use an explicit field allowlist, log redaction, and bounded output.
+- Added additive alert-policy, quiet-window, and fleet-inventory schema migrations while preserving the one-open-alert-per-host/type constraint.
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
