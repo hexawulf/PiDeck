@@ -11,7 +11,7 @@
 import { getDb } from "../db";
 
 /** service:<unit> / service:user:<unit> (2.8): free text in the table, one open alert per (host, type). */
-export type AlertType = "temperature" | "offline" | `service:${string}`;
+export type AlertType = "temperature" | "disk" | "offline" | `service:${string}`;
 export type Severity = "warning" | "critical";
 export type Alert = {
   id: number;
@@ -45,13 +45,32 @@ export const TEMPERATURE_RESOLVE_AT = 67; // °C
  * One temperature sample → evaluate() input, given how many hot samples in a
  * row came before it. Returns the new streak too.
  */
-export function temperatureVerdict(temp: unknown, hotStreak: number): { active: boolean | null; hotStreak: number } {
+export function temperatureVerdict(
+  temp: unknown,
+  hotStreak: number,
+  policy: { temperatureThreshold: number; temperatureResolveAt: number; temperatureOpenSamples: number } = {
+    temperatureThreshold: TEMPERATURE_THRESHOLD, temperatureResolveAt: TEMPERATURE_RESOLVE_AT, temperatureOpenSamples: TEMPERATURE_OPEN_SAMPLES,
+  },
+): { active: boolean | null; hotStreak: number } {
   if (typeof temp !== "number" || !Number.isFinite(temp)) return { active: false, hotStreak: 0 }; // no sensor
-  if (temp > TEMPERATURE_THRESHOLD) {
+  if (temp > policy.temperatureThreshold) {
     const streak = hotStreak + 1;
-    return { active: streak >= TEMPERATURE_OPEN_SAMPLES ? true : null, hotStreak: streak };
+    return { active: streak >= policy.temperatureOpenSamples ? true : null, hotStreak: streak };
   }
-  return { active: temp <= TEMPERATURE_RESOLVE_AT ? false : null, hotStreak: 0 };
+  return { active: temp <= policy.temperatureResolveAt ? false : null, hotStreak: 0 };
+}
+
+export function diskVerdict(value: unknown, streak: number, policy: { diskThreshold: number; diskResolveAt: number; diskOpenSamples: number }): { active: boolean | null; streak: number } {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) return { active: null, streak: 0 };
+  if (value > policy.diskThreshold) {
+    const next = streak + 1;
+    return { active: next >= policy.diskOpenSamples ? true : null, streak: next };
+  }
+  return { active: value <= policy.diskResolveAt ? false : null, streak: 0 };
+}
+
+export function diskMessage(value: number, threshold: number) {
+  return `Disk usage above ${threshold}% (${value.toFixed(1)}%)`;
 }
 
 async function lazy() {

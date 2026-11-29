@@ -1,0 +1,37 @@
+import type { Express, RequestHandler } from "express";
+import { alertPolicySchema, quietWindowCreateSchema } from "@shared/schema";
+import type { HostHub } from "../hosts";
+import { activeQuietWindows, createQuietWindow, getAlertPolicy, saveAlertPolicy } from "../services/alert-policies";
+
+export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHandler, hostHub: Pick<HostHub, "has">, now: () => number = Date.now) {
+  app.get("/api/alert-policies", requireAuth, async (_req, res) => {
+    try { res.json(await getAlertPolicy()); }
+    catch (error) { console.error("[alert-policies] read failed", error instanceof Error ? error.message : "unknown"); res.status(500).json({ message: "Failed to read alert policies" }); }
+  });
+
+  app.put("/api/alert-policies", requireAuth, async (req, res) => {
+    const parsed = alertPolicySchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Invalid alert policy", errors: parsed.error.issues });
+    try { res.json(await saveAlertPolicy(parsed.data)); }
+    catch (error) { console.error("[alert-policies] update failed", error instanceof Error ? error.message : "unknown"); res.status(500).json({ message: "Failed to update alert policies" }); }
+  });
+
+  app.get("/api/quiet-windows", requireAuth, async (_req, res) => {
+    try { res.json(await activeQuietWindows(new Date(now()))); }
+    catch (error) { console.error("[quiet-windows] read failed", error instanceof Error ? error.message : "unknown"); res.status(500).json({ message: "Failed to read quiet windows" }); }
+  });
+
+  app.post("/api/quiet-windows", requireAuth, async (req, res) => {
+    const parsed = quietWindowCreateSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Invalid quiet window", errors: parsed.error.issues });
+    const { hostId, durationMinutes } = parsed.data;
+    if (hostId !== undefined && hostId !== "local" && !hostHub.has(hostId)) return res.status(404).json({ message: "No such host" });
+    try { res.status(201).json(await createQuietWindow({ hostId, durationMinutes }, new Date(now()))); }
+    catch (error) {
+      const message = error instanceof Error && error.message === "Too many active quiet windows" ? error.message : "Failed to create quiet window";
+      if (message === "Too many active quiet windows") return res.status(429).json({ message });
+      console.error("[quiet-windows] create failed", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message });
+    }
+  });
+}

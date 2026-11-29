@@ -99,6 +99,12 @@ describe("privileged hub route authz (AUTHZ-002)", () => {
       ["POST", "/api/pm2/processes/demo/stop"],
       ["GET", "/api/cron/jobs"],
       ["POST", "/api/cron/run"],
+      ["GET", "/api/alert-policies"],
+      ["PUT", "/api/alert-policies"],
+      ["GET", "/api/quiet-windows"],
+      ["POST", "/api/quiet-windows"],
+      ["GET", "/api/inventory"],
+      ["POST", "/api/diagnostics/bundle"],
     ] as const) {
       const res = await fetch(base + p, { method });
       expect(res.status, `${method} ${p}`).toBe(401);

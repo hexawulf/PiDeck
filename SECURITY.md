@@ -2,12 +2,15 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes.
+The 3.x release line is the supported line. The latest 2.x release remains
+supported for security fixes through the 3.0.0 release transition; once 3.0.0
+is published, 2.x will no longer receive fixes.
 
 | Version | Supported |
 |---|---|
-| latest 2.x | yes |
-| < 2.0 | no |
+| 3.x | yes |
+| latest 2.x (2.14.1) | through 3.0.0 release transition |
+| < 2.14.1 | no |
 
 ## Reporting a vulnerability
 

@@ -81,9 +81,15 @@ describe("GET /api/hosts (list)", () => {
     expect(remote).toMatchObject({ id: "piapps2", local: false, status: "online", version: "2.4.1" });
     expect(remote.lastSeen).toBe(new Date(1_000_000).toISOString());
   });
-  it("flags a different major version", async () => {
-    const { h } = hub(async () => json({ version: "3.0.0" }));
-    expect((await h.list())[1].status).toBe("version-mismatch");
+  it("keeps a live 2.x agent online when the hub runs 3.x", async () => {
+    const { h } = hub(async () => json({ version: "2.14.1", capabilities: { sample: true, logs: true, services: true, paths: ["/api/agent/sample"] } }), { hubVersion: "3.0.0" });
+    const remote = (await h.list())[1];
+    expect(remote.status).toBe("online");
+    expect(remote).toMatchObject({ protocolVersion: null, capabilities: { sample: true, logs: true, services: true, paths: true } });
+  });
+  it("reports the advertised wire protocol and missing optional capabilities", async () => {
+    const { h } = hub(async () => json({ version: "3.0.0", protocolVersion: 1, capabilities: { sample: true, logs: false, services: true, paths: [] } }));
+    expect((await h.list())[1]).toMatchObject({ status: "online", protocolVersion: 1, capabilities: { sample: true, logs: false, services: true, paths: false } });
   });
   it("auth-error on 401, offline on refusal or timeout", async () => {
     expect((await hub(async () => new Response("", { status: 401 })).h.list())[1].status).toBe("auth-error");

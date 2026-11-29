@@ -1,427 +1,63 @@
-# PiDeck API Documentation
+# PiDeck API
 
-RESTful API documentation for PiDeck admin dashboard backend.
-
-## Base URL
-
-```
-http://localhost:5006/api
-```
+PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, persistence, alert evaluation, and fleet aggregation. All API routes require an authenticated session except `GET /api/health`, `POST /api/auth/login`, `POST /api/auth/firebase-login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Mutations require JSON and pass the global same-origin check.
 
 ## Authentication
 
-All API endpoints (except auth endpoints) require session-based authentication.
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/login` | Password login; JSON `{ "password": "…" }` |
+| `POST` | `/api/auth/firebase-login` | Exchange a Firebase ID token for a session |
+| `POST` | `/api/auth/logout` | End the session |
+| `GET` | `/api/auth/me` | Return the current authentication state |
+| `GET` | `/api/health` | Public process/database health probe |
 
-### Login
-```http
-POST /api/auth/login
-Content-Type: application/json
+Sessions are cookie based. Do not send credentials or bearer tokens in URLs.
 
-{
-  "password": "admin"
-}
-```
+## Fleet overview and hosts
 
-**Response:**
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/hosts` | Configured host status, agent version, protocol, platform, and capabilities |
+| `GET` | `/api/overview` | Fleet samples, open alerts, service summaries, `generatedAt`, and quiet-window status |
+| `GET` | `/api/history?host=local&range=24h` | Host history; ranges are `15m`, `1h`, `6h`, `24h`, `3d`, `7d` |
+| `GET` | `/api/alerts?host=all` | Recent open and resolved alert records; host may be `local`, configured ID, or `all` |
+| `GET` | `/api/inventory` | Latest and previous inventory snapshots and changed fields per host |
+| `GET` | `/api/hosts/{id}/{agent-path}` | Read-only proxy to an allowlisted agent GET path |
+
+Overview host entries include `sample` (with its own `at` timestamp), `alerts`, and `quietUntil`. A client should compare `sample.at` with top-level `generatedAt` to identify stale samples. Alert objects include `suppressed` while a quiet window applies; quiet windows suppress notifications, not monitoring or alert recording.
+
+The proxy accepts only the documented agent GET allowlist. It rejects non-GET requests and unknown paths. Remote log listing and reads use `/api/hosts/{id}/agent/logs` and `/api/hosts/{id}/agent/logs/{sourceId}?lines=N&filter=...`; source IDs and query values are validated and bounded.
+
+## Alert policies and quiet windows
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/alert-policies` | Read temperature and disk thresholds and consecutive-sample settings |
+| `PUT` | `/api/alert-policies` | Replace policy values after schema and bounds validation |
+| `GET` | `/api/quiet-windows` | List currently active fleet/host quiet windows |
+| `POST` | `/api/quiet-windows` | Create a bounded quiet window; JSON `{ "hostId": "local", "durationMinutes": 60 }` |
+
+Quiet windows accept an optional `hostId` (omit it for fleet-wide silence) and durations from 5 minutes through 7 days. Active windows are capped; the API returns `429` if the cap is reached. Policies cover temperature and disk usage, with separate trigger and clear thresholds to provide hysteresis. Alert types include `temperature`, `disk`, and `offline`.
+
+## Diagnostic bundle
+
+`POST /api/diagnostics/bundle` creates a server-side, allowlisted JSON attachment for a configured host. Example body:
+
 ```json
-{
-  "message": "Login successful"
-}
+{"hostId":"local","includeLogs":false,"lines":50,"hours":24}
 ```
 
-### Logout
-```http
-POST /api/auth/logout
-```
+`hostId` is required. `includeLogs` defaults to false; when enabled, remote logs are read only from a configured agent source. `lines` is limited to 1–50 and `hours` to 1–24. The bundle omits alert messages and host labels, redacts included log lines, and is capped at 256 KiB, 50 lines, and 4096 bytes per line. Unknown hosts return `404`; invalid input returns `400`.
 
-**Response:**
-```json
-{
-  "message": "Logout successful"
-}
-```
+## Host and system APIs
 
-### Check Authentication Status
-```http
-GET /api/auth/me
-```
+The authenticated hub also exposes the local monitoring and management endpoints, including `GET /api/system/info`, `GET /api/services`, `GET /api/reboot-check`, `GET /api/docker/containers`, `GET /api/pm2/processes`, metrics under `/api/metrics/*`, and configured log readers. State-changing operations include Docker container start/stop/restart, PM2 actions, cron execution, and system update. These are authenticated hub operations; agent paths remain read-only.
 
-**Response:**
-```json
-{
-  "authenticated": true
-}
-```
+## Agent API contract
 
-## System Information
+Agents authenticate hub requests with their configured bearer token. The agent accepts **GET only** for `/api/agent/info`, `/api/agent/sample`, `/api/agent/logs` and a validated log source, `/api/system/info`, supported `/api/metrics/*` paths, `/api/reboot-check`, `/api/docker/containers`, `/api/pm2/processes`, and `/api/services`. The exact path allowlist is maintained in `server/agent-api.ts`. The agent does not connect to the hub database and does not expose mutation endpoints.
 
-### Get System Info
-```http
-GET /api/system/info
-```
+`GET /api/agent/info` reports `version`, `protocolVersion`, `platform`, and boolean `capabilities` (`sample`, `logs`, `services`, `paths`). Hub/agent app versions can differ; capability availability, rather than matching semver majors, determines which features the hub can use.
 
-**Response:**
-```json
-{
-  "hostname": "raspberrypi",
-  "os": "Ubuntu 24.10",
-  "kernel": "6.8.0-1013-raspi",
-  "architecture": "aarch64",
-  "uptime": "2 days, 14 hours, 23 minutes",
-  "cpu": 15.6,
-  "memory": {
-    "used": 1024,
-    "total": 4096,
-    "percentage": 25
-  },
-  "temperature": 42.5,
-  "network": {
-    "ip": "192.168.1.100",
-    "status": "Connected"
-  },
-  "diskIO": {
-    "readSpeed": 256,
-    "writeSpeed": 128,
-    "utilization": 5
-  },
-  "networkBandwidth": {
-    "rx": 64,
-    "tx": 32
-  }
-}
-```
-
-- **diskIO.readSpeed** – disk read speed in KiB/s.
-- **diskIO.writeSpeed** – disk write speed in KiB/s.
-- **diskIO.utilization** – disk utilization percentage.
-- **networkBandwidth.rx** – receive rate in KiB/s.
-- **networkBandwidth.tx** – transmit rate in KiB/s.
-
-## Log Management
-
-### Get Log Files
-```http
-GET /api/logs
-```
-
-**Response:**
-```json
-[
-  {
-    "name": "app.log",
-    "path": "/home/pi/logs/app.log",
-    "size": "2.5 KB"
-  },
-  {
-    "name": "error.log",
-    "path": "/home/pi/logs/error.log",
-    "size": "1.2 KB"
-  }
-]
-```
-
-### Get Log File Content
-```http
-GET /api/logs/{filename}
-```
-
-**Response:**
-```json
-{
-  "content": "2025-06-20 12:30:15 INFO Application started\n2025-06-20 12:30:16 INFO Server listening on port 5006\n..."
-}
-```
-
-## Docker Management
-
-### Get Docker Containers
-```http
-GET /api/docker/containers
-```
-
-**Response:**
-```json
-[
-  {
-    "id": "a1b2c3d4e5f6",
-    "name": "webapp",
-    "image": "nginx:latest",
-    "status": "Up 2 hours",
-    "state": "running"
-  },
-  {
-    "id": "f6e5d4c3b2a1",
-    "name": "database",
-    "image": "postgres:13",
-    "status": "Exited (0) 5 minutes ago",
-    "state": "stopped"
-  }
-]
-```
-
-### Restart Container
-```http
-POST /api/docker/containers/{id}/restart
-```
-
-**Response:**
-```json
-{
-  "message": "Container restarted successfully"
-}
-```
-
-### Stop Container
-```http
-POST /api/docker/containers/{id}/stop
-```
-
-**Response:**
-```json
-{
-  "message": "Container stopped successfully"
-}
-```
-
-### Start Container
-```http
-POST /api/docker/containers/{id}/start
-```
-
-**Response:**
-```json
-{
-  "message": "Container started successfully"
-}
-```
-
-## PM2 Process Management
-
-### Get PM2 Processes
-```http
-GET /api/pm2/processes
-```
-
-**Response:**
-```json
-[
-  {
-    "id": 0,
-    "name": "app",
-    "status": "online",
-    "cpu": "5.2%",
-    "memory": "125MB",
-    "uptime": "2h"
-  },
-  {
-    "id": 1,
-    "name": "worker",
-    "status": "stopped",
-    "cpu": "0%",
-    "memory": "0MB",
-    "uptime": "0s"
-  }
-]
-```
-
-### Restart Process
-```http
-POST /api/pm2/processes/{name}/restart
-```
-
-**Response:**
-```json
-{
-  "message": "Process restarted successfully"
-}
-```
-
-### Stop Process
-```http
-POST /api/pm2/processes/{name}/stop
-```
-
-**Response:**
-```json
-{
-  "message": "Process stopped successfully"
-}
-```
-
-## Cron Job Management
-
-### Get Cron Jobs
-```http
-GET /api/cron/jobs
-```
-
-**Response:**
-```json
-[
-  {
-    "schedule": "0 2 * * *",
-    "command": "/usr/local/bin/backup.sh",
-    "description": "Backup routine",
-    "lastRun": "2025-06-20 02:00:00",
-    "status": "Active"
-  },
-  {
-    "schedule": "*/15 * * * *",
-    "command": "/usr/local/bin/health-check.sh",
-    "description": "Health check",
-    "status": "Active"
-  }
-]
-```
-
-### Run Cron Job
-```http
-POST /api/cron/run
-Content-Type: application/json
-
-{
-  "command": "/usr/local/bin/backup.sh"
-}
-```
-
-**Response:**
-```json
-{
-  "message": "Cron job executed successfully"
-}
-```
-
-## Error Responses
-
-### Authentication Required
-```http
-HTTP/1.1 401 Unauthorized
-Content-Type: application/json
-
-{
-  "message": "Authentication required"
-}
-```
-
-### Invalid Input
-```http
-HTTP/1.1 400 Bad Request
-Content-Type: application/json
-
-{
-  "message": "Invalid input",
-  "errors": [
-    {
-      "field": "password",
-      "message": "Password is required"
-    }
-  ]
-}
-```
-
-### Server Error
-```http
-HTTP/1.1 500 Internal Server Error
-Content-Type: application/json
-
-{
-  "message": "Internal server error"
-}
-```
-
-## Rate Limiting
-
-- **Authentication endpoints**: 5 requests per minute per IP
-- **System info**: 60 requests per minute per session
-- **Container/Process actions**: 10 requests per minute per session
-- **Cron execution**: 5 requests per minute per session
-
-## WebSocket Events (Future)
-
-Future versions may include WebSocket support for real-time updates:
-
-```javascript
-// Example WebSocket connection
-const ws = new WebSocket('ws://localhost:5006/api/ws');
-
-ws.on('system-update', (data) => {
-  console.log('System metrics updated:', data);
-});
-```
-
-## SDK Examples
-
-### JavaScript/Node.js
-```javascript
-class PiDeckAPI {
-  constructor(baseURL = 'http://localhost:5006/api') {
-    this.baseURL = baseURL;
-    this.sessionCookie = null;
-  }
-
-  async login(password) {
-    const response = await fetch(`${this.baseURL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-      credentials: 'include'
-    });
-    return response.json();
-  }
-
-  async getSystemInfo() {
-    const response = await fetch(`${this.baseURL}/system/info`, {
-      credentials: 'include'
-    });
-    return response.json();
-  }
-
-  async restartContainer(id) {
-    const response = await fetch(`${this.baseURL}/docker/containers/${id}/restart`, {
-      method: 'POST',
-      credentials: 'include'
-    });
-    return response.json();
-  }
-}
-```
-
-### Python
-```python
-import requests
-
-class PiDeckAPI:
-    def __init__(self, base_url='http://localhost:5006/api'):
-        self.base_url = base_url
-        self.session = requests.Session()
-
-    def login(self, password):
-        response = self.session.post(f'{self.base_url}/auth/login', 
-                                   json={'password': password})
-        return response.json()
-
-    def get_system_info(self):
-        response = self.session.get(f'{self.base_url}/system/info')
-        return response.json()
-
-    def restart_container(self, container_id):
-        response = self.session.post(f'{self.base_url}/docker/containers/{container_id}/restart')
-        return response.json()
-```
-
-### cURL Examples
-```bash
-# Login
-curl -X POST http://localhost:5006/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"password": "admin"}' \
-  -c cookies.txt
-
-# Get system info
-curl -X GET http://localhost:5006/api/system/info \
-  -b cookies.txt
-
-# Restart container
-curl -X POST http://localhost:5006/api/docker/containers/abc123/restart \
-  -b cookies.txt
-```
+For implementation details and trust boundaries, see [Architecture](./ARCHITECTURE.md).

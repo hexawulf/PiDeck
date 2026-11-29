@@ -94,6 +94,19 @@ describe.skipIf(!hasPg)("migrations on a real Postgres", () => {
     expect(await catalog(pushInstall.client, ["user_sessions"])).toEqual(shape);
   });
 
+  it("0004 adds timestamptz inventory snapshots and preserves the open-alert uniqueness index", async () => {
+    const { client } = await db();
+    await migrate(client, { log: quiet });
+    const cols = await client.query(`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'fleet_inventory_snapshots'`);
+    expect(cols.rows.find((r) => r.column_name === "captured_at")?.data_type).toBe("timestamp with time zone");
+    const indexes = (await client.query(`SELECT indexdef FROM pg_indexes WHERE tablename = 'alerts'`)).rows.map((r) => r.indexdef);
+    expect(indexes.some((def) => def.includes("alerts_one_open_per_host_type") && def.includes("WHERE (resolved_at IS NULL)") )).toBe(true);
+    await client.query(`INSERT INTO fleet_inventory_snapshots (host_id, captured_at, fingerprint, capabilities) VALUES
+      ('local', '2026-11-29T00:00:00.000Z', 'sha256-test', '{"sample":true,"logs":false,"services":true,"paths":true}')`);
+    const saved = await client.query(`SELECT captured_at::text AS captured_at FROM fleet_inventory_snapshots WHERE host_id = 'local'`);
+    expect(new Date(saved.rows[0].captured_at).toISOString()).toBe("2026-11-29T00:00:00.000Z");
+  });
+
   it("concurrent runs serialise on the advisory lock (each migration applied once)", async () => {
     const { name } = await db();
     const a = await connect(dbUrl(name));

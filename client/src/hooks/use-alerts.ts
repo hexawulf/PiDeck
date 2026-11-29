@@ -18,6 +18,7 @@ export const alertSchema = z.object({
   message: z.string(),
   startedAt: z.string(),
   resolvedAt: z.string().nullable(),
+  suppressed: z.boolean().optional(),
 });
 export type AlertView = z.infer<typeof alertSchema>;
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
@@ -26,7 +27,7 @@ const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 export function useAlerts() {
   return useQuery<AlertView[]>({
     queryKey: [ALERTS_URL],
-    queryFn: async (ctx) => z.array(alertSchema).parse(await fetchJson(ctx)),
+    queryFn: async (ctx) => z.array(alertSchema).parse(await fetchJson(ctx)).filter((a) => !a.suppressed),
     refetchInterval: ALERTS_INTERVAL_MS,
   });
 }

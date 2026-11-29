@@ -113,17 +113,72 @@ test.describe("multi-host", () => {
     await expect(page.locator('[data-widget] [role="alert"]')).toHaveCount(0);
   });
 
-  test("version mismatch: amber dot with a tooltip", async ({ page }) => {
+  test("mixed 3.x hub and 2.x agent remain online", async ({ page }) => {
     await page.route("**/api/hosts", async (route) => {
       const res = await route.fetch();
       const hosts = (await res.json()) as { id: string; status: string; version: string | null }[];
-      await route.fulfill({ response: res, json: hosts.map((h) => (h.id === "e2e-agent" ? { ...h, status: "version-mismatch", version: "3.0.0" } : h)) });
+      await route.fulfill({ response: res, json: hosts.map((h) => h.id === "local" ? { ...h, version: "3.0.0" } : h.id === "e2e-agent" ? { ...h, status: "online", version: "2.14.1" } : h) });
     });
     await page.goto("/dashboard");
     await openSwitcher(page);
-    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-status="version-mismatch"]');
+    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-status="online"]');
     await expect(dot).toBeVisible();
-    await expect(dot).toHaveAttribute("title", /version mismatch — update the agent \(agent 3\.0\.0/);
+    await expect(dot).toHaveAttribute("title", "online");
+  });
+
+  test("hosts view explains agent capabilities and last contact", async ({ page }) => {
+    await page.route("**/api/overview", async (route) => {
+      const res = await route.fetch();
+      const overview = await res.json();
+      overview.hosts = overview.hosts.map((h: { id: string; version: string | null }) => h.id === "e2e-agent" ? { ...h, version: "2.14.1" } : h);
+      await route.fulfill({ response: res, json: overview });
+    });
+    await page.goto("/hosts");
+    const diagnostics = page.getByTestId("agent-capabilities-e2e-agent");
+    await expect(diagnostics).toBeVisible();
+    await expect(diagnostics).toContainText("Agent 2.14.1");
+    await expect(diagnostics).toContainText("protocol 1");
+    await expect(diagnostics).toContainText("Last successful contact:");
+    await expect(diagnostics).toContainText("sample: available");
+  });
+
+  test("fleet summary filters stale samples, prioritizes attention, and deep-links metric alerts", async ({ page }) => {
+    await page.route("**/api/overview", async (route) => {
+      const res = await route.fetch();
+      const overview = await res.json();
+      const staleAt = new Date(Date.now() - 120_000).toISOString();
+      overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => {
+        if (h.id === "e2e-agent") return {
+          ...h,
+          sample: h.sample ? { ...h.sample, at: staleAt } : { at: staleAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
+          alerts: [{ id: 9901, hostId: h.id, hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }],
+        };
+        if (h.id === "local") return {
+          ...h,
+          sample: { at: overview.generatedAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
+          alerts: [],
+          servicesSummary: { listed: 0, ok: 0, failed: [], down: [] },
+        };
+        return { ...h, status: "offline", sample: null, alerts: [] };
+      });
+      await route.fulfill({ response: res, json: overview });
+    });
+    await page.goto("/hosts");
+    await expect(page.getByTestId("fleet-summary")).toContainText("Attention");
+    await expect(page.getByTestId("stale-sample-e2e-agent")).toBeVisible();
+    await page.getByRole("button", { name: "Attention (1)" }).click();
+    await expect(page.getByTestId("host-tile-e2e-agent")).toBeVisible();
+    await expect(page.locator('[data-testid="hosts-overview"] > li')).toHaveCount(1);
+    await page.getByRole("link", { name: /temperature above threshold/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test("All hosts can be selected as the signed-in home page", async ({ page }) => {
+    await page.goto("/hosts");
+    await page.getByLabel("Start on All hosts").check();
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/hosts$/);
+    await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
   });
 
   test("unknown host id: No such host page", async ({ page }) => {

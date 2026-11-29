@@ -25,7 +25,9 @@ import { hubRuntime, type HubRuntime, type LastSample } from "../runtime";
 import type { SampleOutcome } from "../hosts";
 import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./counters";
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
-import { offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict } from "./alerts";
+import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict } from "./alerts";
+import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
+import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
 
 export const SAMPLE_INTERVAL_MS = 60_000;
@@ -138,6 +140,9 @@ export type TickDeps = {
   logger?: Logger;
   hostTimeoutMs?: number;
   tickBudgetMs?: number;
+  loadAlertPolicy?: typeof getAlertPolicy;
+  pruneQuietWindows?: typeof pruneExpiredQuietWindows;
+  inventoryStore?: InventoryStore;
 };
 
 /** The production tick for every host. Each host keeps its own previous counters. */
@@ -151,11 +156,15 @@ export function createSampleTick({
   logger = console,
   hostTimeoutMs = HOST_TIMEOUT_MS,
   tickBudgetMs = TICK_BUDGET_MS,
+  loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
+  pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
+  inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
   const failingSince = new Map<string, number>(); // first failed poll of the current streak
   const hotStreak = new Map<string, number>(); // host → samples in a row above the temperature threshold
+  const diskStreak = new Map<string, number>();
   const serviceDownSince = new Map<string, number>(); // host \0 alert type → first non-ok sample of the streak
   const serviceMinutes = runtime.serviceMinutes ?? 3;
   const lastServices = runtime.lastServices ?? new Map<string, CompactService[]>();
@@ -168,19 +177,30 @@ export function createSampleTick({
     return isRawCounters(out.body) ? { id, outcome: "ok", counters: out.body } : { id, outcome: "bad", counters: null };
   }
 
-  async function evaluateAlerts(p: Poll, t: number) {
+  async function evaluateAlerts(p: Poll, t: number, policy: Awaited<ReturnType<typeof getAlertPolicy>>) {
     // Temperature: only when this tick read the host; otherwise unknown (no
     // change, and the hot streak is kept). Hysteresis: see temperatureVerdict.
     const temp = p.counters?.temperature;
     let active: boolean | null = null;
     if (p.counters) {
-      const v = temperatureVerdict(temp, hotStreak.get(p.id) ?? 0);
+      const v = temperatureVerdict(temp, hotStreak.get(p.id) ?? 0, policy);
       hotStreak.set(p.id, v.hotStreak);
       active = v.active;
     }
     await alerts.evaluate(p.id, "temperature", active, {
       severity: "warning",
       message: typeof temp === "number" ? temperatureMessage(temp) : "",
+    });
+    let diskActive: boolean | null = null;
+    if (p.counters) {
+      const verdict = diskVerdict(p.counters.diskUsage, diskStreak.get(p.id) ?? 0, policy);
+      diskStreak.set(p.id, verdict.streak);
+      diskActive = verdict.active;
+    }
+    const disk = p.counters?.diskUsage;
+    await alerts.evaluate(p.id, "disk", diskActive, {
+      severity: "warning",
+      message: typeof disk === "number" ? diskMessage(disk, policy.diskThreshold) : "",
     });
     await evaluateServiceAlerts(p, t);
     if (p.id === "local") return;
@@ -240,6 +260,7 @@ export function createSampleTick({
 
   return async (): Promise<boolean> => {
     if (!isReady()) return false; // pending migrations: no DB work (see server/db-schema.ts)
+    const policy = await loadAlertPolicy();
     if (!seeded) {
       await alerts.load(); // open alerts survive a restart
       // …but not their host's removal: nothing polls a host that is no longer in
@@ -272,6 +293,14 @@ export function createSampleTick({
 
     const t = now();
     const at = new Date(t).toISOString();
+    const hostSummaries = hostHub.snapshot();
+    const byHost = new Map(hostSummaries.map((host) => [host.id, host]));
+    const inventory = polls.flatMap((p) => {
+      const host = byHost.get(p.id);
+      if (!p.counters || !host) return [];
+      const services = parseCompactServices(p.counters.services)?.map((s) => ({ unit: s.unit, user: s.user, listed: s.listed })) ?? null;
+      return [createInventorySnapshot(host, services, new Date(t))];
+    });
     const points: HistoryPoint[] = [];
     for (const p of polls) {
       if (!p.counters) continue;
@@ -297,7 +326,10 @@ export function createSampleTick({
       const keepMs = runtime.historyHours * 3_600_000;
       await history.prune(utcCutoff(keepMs, t)); // UTC ISO cutoff computed here, never now() in SQL
       await alerts.pruneResolved(new Date(t - keepMs));
-      for (const p of polls) await evaluateAlerts(p, t);
+      await pruneQuietWindows(new Date(t));
+      await recordInventorySnapshots(inventory, inventoryStore, new Date(t));
+      await inventoryStore.prune(new Date(t - INVENTORY_RETENTION_MS));
+      for (const p of polls) await evaluateAlerts(p, t, policy);
     });
   };
 }

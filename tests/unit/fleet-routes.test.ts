@@ -11,6 +11,7 @@ import { createHostHub } from "../../server/hosts";
 import { createAlertManager, memoryAlertStore } from "../../server/services/alerts";
 import type { HistoryPoint } from "../../server/services/history";
 import { registerFleetRoutes } from "../../server/routes/fleet";
+import type { QuietWindowView } from "../../server/services/alert-policies";
 import type { LastSample } from "../../server/runtime";
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
@@ -44,6 +45,7 @@ const latestPerHost = vi.fn(async () => new Map<string, HistoryPoint>([
 
 let server: Server;
 let base = "";
+let quiet: QuietWindowView[] = [];
 beforeAll(async () => {
   const app = express();
   const requireAuth: RequestHandler = (req, res, next) => (req.headers["x-auth"] === "yes" ? next() : res.status(401).json({ message: "Authentication required" }));
@@ -55,7 +57,7 @@ beforeAll(async () => {
     ]],
   ]);
   const localServiceList = async () => [{ unit: "ssh", user: false, health: "ok" as const, listed: true, state: "active", since: null }];
-  registerFleetRoutes(app, requireAuth, { hostHub, alerts, lastSample, historyHours: 6, lastServices }, { history: { range, latestPerHost } as never, now: () => NOW, localServiceList });
+  registerFleetRoutes(app, requireAuth, { hostHub, alerts, lastSample, historyHours: 6, lastServices }, { history: { range, latestPerHost } as never, now: () => NOW, localServiceList, quietWindows: async () => quiet });
   server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -116,6 +118,21 @@ describe("fleet APIs", () => {
     expect(body).toEqual([expect.objectContaining({ hostLabel: "piapps2", resolvedAt: new Date(NOW).toISOString() })]);
   });
 
+  it("quiet windows suppress alert notification state while preserving open rows", async () => {
+    await alerts.evaluate("p2", "temperature", true, { severity: "warning", message: "Temperature above 70 °C (75.0 °C)" });
+    const original = alerts.openAlerts("p2")[0];
+    quiet = [{ id: 1, hostId: "p2", startsAt: new Date(NOW - MIN), endsAt: new Date(NOW + MIN) }];
+    try {
+      const { body } = await get("/api/alerts?host=p2");
+      expect(body.find((a: { resolvedAt: string | null }) => a.resolvedAt === null).suppressed).toBe(true);
+      const overview = (await get("/api/overview")).body;
+      const p2 = overview.hosts.find((h: { id: string }) => h.id === "p2");
+      expect(p2.quietUntil).toBe(new Date(NOW + MIN).toISOString());
+      expect(p2.alerts[0].suppressed).toBe(true);
+      expect(alerts.openAlerts("p2")[0]).toEqual(original);
+    } finally { quiet = []; }
+  });
+
   it("/api/system/alerts: local open alerts in the 2.4 shape", async () => {
     const { body } = await get("/api/system/alerts");
     expect(body).toEqual([{ id: expect.any(String), message: "Temperature above 70 °C (71.0 °C)", timestamp: new Date(NOW).toISOString(), type: "temperature" }]);
@@ -128,6 +145,7 @@ describe("fleet APIs", () => {
     const by = Object.fromEntries(body.hosts.map((h: { id: string }) => [h.id, h]));
     expect(Object.keys(by)).toEqual(["local", "p2", "down", "badtoken", "old"]);
     expect(by.p2).toMatchObject({ label: "piapps2", status: "online", history: "ok", sample: { cpu: 12, temperature: 56, diskUsage: 78 } });
+    expect(by.p2.quietUntil).toBeNull();
     expect(by.local).toMatchObject({ local: true, sample: { cpu: 9, temperature: 47, diskUsage: null } }); // from the DB when not sampled yet
     expect(by.down).toMatchObject({ status: "offline", sample: null, alerts: [expect.objectContaining({ type: "offline" })] });
     expect(by.badtoken).toMatchObject({ status: "auth-error", alerts: [] });

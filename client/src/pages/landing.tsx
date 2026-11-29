@@ -189,6 +189,13 @@ export default function Landing() {
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" /> Sign in
               </Link>
+              <Link
+                href="/demo"
+                className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 font-semibold text-pi-text hover:bg-pi-card-hover"
+                data-testid="landing-demo"
+              >
+                Explore synthetic demo
+              </Link>
               <a
                 href={REPO_URL}
                 className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 font-semibold text-pi-text hover:bg-pi-card-hover"
