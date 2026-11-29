@@ -28,6 +28,7 @@ export type AgentInfo = {
   version: string;
   protocolVersion: 1;
   hostname: string;
+  platform: { os: string; kernel: string; architecture: string };
   /**
    * sample: serves /api/agent/sample, so the hub records history for it (2.5+).
    * logs: serves /api/agent/logs (PIDECK_AGENT_LOGS=on, 2.6+).
@@ -41,6 +42,7 @@ export function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled):
     version: PIDECK_VERSION,
     protocolVersion: 1,
     hostname: os.hostname(),
+    platform: { os: os.type(), kernel: os.release(), architecture: os.arch() },
     capabilities: { read: true, sample: true, actions: false, logs, services: true, paths: AGENT_PATHS },
   };
 }

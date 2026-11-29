@@ -22,6 +22,17 @@ const alertPolicyClientSchema = z.object({
   temperatureThreshold: z.number().int(), temperatureResolveAt: z.number().int(), temperatureOpenSamples: z.number().int(),
   diskThreshold: z.number().int(), diskResolveAt: z.number().int(), diskOpenSamples: z.number().int(),
 });
+const inventoryClientSchema = z.object({
+  retentionDays: z.number(),
+  hosts: z.array(z.object({
+    hostId: z.string(), current: z.object({
+      capturedAt: z.string(), os: z.string().nullable(), kernel: z.string().nullable(), architecture: z.string().nullable(),
+      version: z.string().nullable(), protocolVersion: z.number().nullable(), capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }),
+      services: z.array(z.object({ unit: z.string(), user: z.boolean(), listed: z.boolean() })).nullable(),
+      dockerCount: z.number().nullable(), pm2Count: z.number().nullable(),
+    }).nullable(), previousAt: z.string().nullable(), changedFields: z.array(z.string()),
+  })),
+});
 type AlertPolicyForm = z.infer<typeof alertPolicyClientSchema>;
 const overviewSchema = z.object({
   generatedAt: z.string(),
@@ -238,6 +249,29 @@ function AlertPolicyEditor() {
   );
 }
 
+function InventoryDrift() {
+  const query = useQuery({ queryKey: ["/api/inventory"], queryFn: async (ctx) => inventoryClientSchema.parse(await fetchJson(ctx)), staleTime: 60_000 });
+  return (
+    <section className="mb-5 rounded-xl border border-pi-border bg-pi-card p-4" aria-labelledby="inventory-title" data-testid="fleet-inventory">
+      <h2 id="inventory-title" className="font-semibold text-pi-text">Fleet inventory and drift</h2>
+      <p className="mt-1 text-xs text-pi-text-muted">Changed snapshots are retained for {query.data?.retentionDays ?? 30} days. Docker and PM2 counts are unknown until a bounded sampler source is available.</p>
+      {query.isPending ? <p className="mt-2 text-sm text-pi-text-muted">Loading inventory…</p> : query.isError ? <p role="alert" className="mt-2 text-sm text-pi-error">Couldn't load inventory: {query.error.message}</p> : query.data.hosts.length === 0 ? <p className="mt-2 text-sm text-pi-text-muted">No inventory snapshot yet. The sampler will capture one after its next successful host sample.</p> : (
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          {query.data.hosts.map(({ hostId, current, previousAt, changedFields }) => current && (
+            <li key={hostId} className="rounded-lg border border-pi-border p-3 text-sm" data-testid={`inventory-${hostId}`}>
+              <h3 className="font-medium text-pi-text">{hostId}</h3>
+              <p className="mt-1 text-xs text-pi-text-muted">Captured {formatLastSeen(current.capturedAt)} · {current.os ?? "OS unknown"} · {current.kernel ?? "kernel unknown"} · {current.architecture ?? "architecture unknown"}</p>
+              <p className="mt-1 text-xs text-pi-text-muted">PiDeck {current.version ?? "unknown"} · protocol {current.protocolVersion ?? "legacy"} · Docker {current.dockerCount ?? "unknown"} · PM2 {current.pm2Count ?? "unknown"}</p>
+              <p className="mt-2 text-xs text-pi-text">Services: {current.services === null ? "unknown" : current.services.length ? current.services.map((s) => s.unit).join(", ") : "none reported"}</p>
+              <p className="mt-2 text-xs text-pi-text-muted">{previousAt ? changedFields.length ? `Changed since ${formatLastSeen(previousAt)}: ${changedFields.join(", ")}` : `No drift since ${formatLastSeen(previousAt)}` : "Baseline snapshot; waiting for the next change or interval."}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function HostsOverview() {
   const q = useOverview();
   const [filter, setFilter] = useState<FleetFilter>("all");
@@ -275,6 +309,7 @@ export default function HostsOverview() {
         </label>
       </div>
       <AlertPolicyEditor />
+      <InventoryDrift />
       <CapabilityDiagnostics hosts={q.data.hosts} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
         {ordered.map(({ id }) => {

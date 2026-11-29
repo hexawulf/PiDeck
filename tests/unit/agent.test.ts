@@ -84,6 +84,7 @@ describe("agent HTTP", () => {
     const body = await res.json();
     expect(body.version).toBe(PIDECK_VERSION);
     expect(body.protocolVersion).toBe(1);
+    expect(body.platform).toMatchObject({ os: expect.any(String), kernel: expect.any(String), architecture: expect.any(String) });
     expect(typeof body.hostname).toBe("string");
     expect(body.capabilities).toMatchObject({ read: true, actions: false, logs: false });
   });

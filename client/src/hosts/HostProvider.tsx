@@ -27,6 +27,7 @@ export const hostSummarySchema = z
     /** Protocol and individual read-only capabilities (absent on older hubs). */
     protocolVersion: z.number().int().positive().nullable().optional(),
     capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }).optional(),
+    platform: z.object({ os: z.string().nullable(), kernel: z.string().nullable(), architecture: z.string().nullable() }).optional(),
   })
   .strict();
 export const hostsSchema = z.array(hostSummarySchema);

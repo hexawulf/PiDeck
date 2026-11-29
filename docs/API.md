@@ -319,6 +319,16 @@ The `POST` is hub-only, authenticated, JSON-only, and protected by the global sa
 
 ## Multi-host and agent compatibility
 
+### Fleet inventory
+
+```http
+GET /api/inventory
+```
+
+Returns the latest two normalized inventory snapshots per host and changed field names. The hub captures OS, kernel, architecture, PiDeck/protocol versions, advertised read-only capabilities, and listed services from its existing sampler and cached agent info. It stores a baseline, a new record when the fingerprint changes, and a periodic snapshot every six hours. Snapshots older than 30 days are pruned under the sampler's existing advisory lock. Docker/PM2 counts remain `null` (unknown) because the sampler does not currently collect those counts.
+
+The endpoint is authenticated, hub-only, and read-only; it does not poll hosts itself.
+
 ### List hosts
 
 ```http
@@ -344,7 +354,7 @@ GET /api/agent/info
 Authorization: Bearer <agent-token>
 ```
 
-Returns the agent version and hostname plus a `capabilities` object. `protocolVersion: 1` identifies the current read-only agent wire contract. A legacy agent may omit this field; the hub continues to use any supported capabilities it does advertise.
+Returns the agent version and hostname plus `platform` (`os`, `kernel`, and `architecture`) and a `capabilities` object. `protocolVersion: 1` identifies the current read-only agent wire contract. A legacy agent may omit these newer fields; the hub continues to use any supported capabilities it does advertise.
 
 The agent is DB-free and read-only. It accepts authenticated `GET` requests on an exact path allowlist; mutations are not supported.
 

@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "@shared/zod";
@@ -196,6 +196,24 @@ export const quietWindows = pgTable("quiet_windows", {
   endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
 }, (t) => [index("quiet_windows_host_end_idx").on(t.hostId, t.endsAt)]);
+
+export type InventoryCapabilities = { sample: boolean; logs: boolean; services: boolean; paths: boolean };
+export type InventoryService = { unit: string; user: boolean; listed: boolean };
+export const fleetInventorySnapshots = pgTable("fleet_inventory_snapshots", {
+  id: serial("id").primaryKey(),
+  hostId: text("host_id").notNull(),
+  capturedAt: timestamp("captured_at", { withTimezone: true, mode: "date" }).notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  os: text("os"),
+  kernel: text("kernel"),
+  architecture: text("architecture"),
+  version: text("version"),
+  protocolVersion: integer("protocol_version"),
+  capabilities: jsonb("capabilities").$type<InventoryCapabilities>().notNull(),
+  services: jsonb("services").$type<InventoryService[] | null>(),
+  dockerCount: integer("docker_count"),
+  pm2Count: integer("pm2_count"),
+}, (t) => [index("fleet_inventory_host_captured_idx").on(t.hostId, t.capturedAt.desc())]);
 
 export const alertPolicySchema = z.object({
   temperatureThreshold: z.number().int().min(30).max(100),

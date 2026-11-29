@@ -27,6 +27,7 @@ import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./c
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict } from "./alerts";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
+import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
 
 export const SAMPLE_INTERVAL_MS = 60_000;
@@ -141,6 +142,7 @@ export type TickDeps = {
   tickBudgetMs?: number;
   loadAlertPolicy?: typeof getAlertPolicy;
   pruneQuietWindows?: typeof pruneExpiredQuietWindows;
+  inventoryStore?: InventoryStore;
 };
 
 /** The production tick for every host. Each host keeps its own previous counters. */
@@ -156,6 +158,7 @@ export function createSampleTick({
   tickBudgetMs = TICK_BUDGET_MS,
   loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
   pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
+  inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
@@ -290,6 +293,14 @@ export function createSampleTick({
 
     const t = now();
     const at = new Date(t).toISOString();
+    const hostSummaries = hostHub.snapshot();
+    const byHost = new Map(hostSummaries.map((host) => [host.id, host]));
+    const inventory = polls.flatMap((p) => {
+      const host = byHost.get(p.id);
+      if (!p.counters || !host) return [];
+      const services = parseCompactServices(p.counters.services)?.map((s) => ({ unit: s.unit, user: s.user, listed: s.listed })) ?? null;
+      return [createInventorySnapshot(host, services, new Date(t))];
+    });
     const points: HistoryPoint[] = [];
     for (const p of polls) {
       if (!p.counters) continue;
@@ -316,6 +327,8 @@ export function createSampleTick({
       await history.prune(utcCutoff(keepMs, t)); // UTC ISO cutoff computed here, never now() in SQL
       await alerts.pruneResolved(new Date(t - keepMs));
       await pruneQuietWindows(new Date(t));
+      await recordInventorySnapshots(inventory, inventoryStore, new Date(t));
+      await inventoryStore.prune(new Date(t - INVENTORY_RETENTION_MS));
       for (const p of polls) await evaluateAlerts(p, t, policy);
     });
   };

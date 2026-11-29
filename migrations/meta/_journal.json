@@ -29,6 +29,13 @@
       "when": 1795921031043,
       "tag": "0003_alert_policies_and_quiet_windows",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795921628845,
+      "tag": "0004_fleet_inventory_snapshots",
+      "breakpoints": true
     }
   ]
 }
