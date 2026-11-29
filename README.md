@@ -141,6 +141,17 @@ npm run db:migrate
 npm run dev                         # http://localhost:5006, log in as admin / admin
 ```
 
+### Try the synthetic demo
+
+The read-only browser demo uses only bundled fixtures; it needs no database, login, agents, or backend server:
+
+```bash
+npm ci
+npm run dev:client
+```
+
+Open `http://localhost:5173/demo`. The demo banner identifies all values as synthetic. This path makes no `/api` requests and cannot reach a configured fleet.
+
 ### Running tests
 ```bash
 npm run check          # TypeScript

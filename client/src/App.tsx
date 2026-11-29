@@ -25,6 +25,7 @@ function Loading() {
 
 // Public landing page for signed-out visitors (own chunk: signed-in users never load it).
 const Landing = lazy(() => import("@/pages/landing"));
+const Demo = lazy(() => import("@/pages/demo"));
 
 /** "/": the landing page when signed out, the dashboard when signed in. */
 function Home() {
@@ -87,6 +88,9 @@ export function AppRoutes() {
       {/* Public routes */}
       <Route path="/login" component={Login} />
       <Route path="/" component={Home} />
+      <Route path="/demo">
+        <Suspense fallback={<Loading />}><Demo /></Suspense>
+      </Route>
 
       {/* Password change lives in Settings since 2.0 */}
       <Route path="/change-password">
