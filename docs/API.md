@@ -291,6 +291,32 @@ Content-Type: application/json
 }
 ```
 
+## Alert policies and quiet windows
+
+### Read or update alert policies
+
+```http
+GET /api/alert-policies
+PUT /api/alert-policies
+Content-Type: application/json
+```
+
+The policy object contains bounded temperature and disk thresholds, resolve thresholds, and consecutive-sample counts. Defaults preserve the existing temperature rule (open above 70 °C after two samples; resolve at or below 67 °C). Disk alerts default to open above 90% after two samples and resolve at or below 85%. Resolve thresholds must be below their matching open thresholds. Invalid values return `400`; updates persist in PostgreSQL.
+
+The `PUT` is hub-only, authenticated, JSON-only, and protected by the global same-origin guard.
+
+### Quiet windows
+
+```http
+GET /api/quiet-windows
+POST /api/quiet-windows
+Content-Type: application/json
+```
+
+`POST` accepts `{ "hostId": "node-1", "durationMinutes": 60 }`; omit `hostId` for a fleet-wide window. Durations are limited to 5 minutes through 7 days and at most 100 active windows are allowed. The server records explicit `startsAt` and `endsAt` instants. Expiry suppresses notification/attention state while the underlying open alert remains open and visible; the sampler prunes expired windows under its existing advisory lock.
+
+The `POST` is hub-only, authenticated, JSON-only, and protected by the global same-origin guard. Unknown hosts return `404`, invalid bounds return `400`, and the active-window cap returns `429`.
+
 ## Multi-host and agent compatibility
 
 ### List hosts

@@ -8,6 +8,7 @@ import type { HubRuntime } from "../runtime";
 import type { Alert } from "../services/alerts";
 import { compactServices, localServices, type CompactService } from "../services/systemd";
 import { downsampleRows, historyStore, isRangeId, RANGE_BUCKET_MS, RANGES_MS, utcCutoff, type HistoryStore } from "../services/history";
+import { activeQuietWindows, isQuiet, quietUntilForHost, type QuietWindowView } from "../services/alert-policies";
 
 /** Resolved alerts stay listed this long (so the UI can toast "resolved"). */
 export const RECENT_RESOLVED_MS = 60 * 60_000;
@@ -21,6 +22,7 @@ export type AlertView = {
   message: string;
   startedAt: string;
   resolvedAt: string | null;
+  suppressed: boolean;
 };
 
 /** The overview chip: listed units ok of listed, and what's failed or down (listed or not). null = nothing known. */
@@ -45,17 +47,19 @@ export function registerFleetRoutes(
     history = historyStore,
     now = Date.now,
     localServiceList = async () => compactServices(await localServices().get()),
+    quietWindows = activeQuietWindows,
   }: {
     history?: Pick<HistoryStore, "range" | "latestPerHost">;
     now?: () => number;
     /** The hub's own units, read live (cached 10 s): the overview works with the sampler off too. */
     localServiceList?: () => Promise<CompactService[] | undefined>;
+    quietWindows?: (at: Date) => Promise<QuietWindowView[]>;
   } = {},
 ) {
   const known = (id: unknown): id is string => typeof id === "string" && (id === "local" || rt.hostHub.has(id));
   const view = (a: Alert): AlertView => ({
     id: a.id, hostId: a.hostId, hostLabel: rt.hostHub.label(a.hostId), type: a.type, severity: a.severity, message: a.message,
-    startedAt: a.startedAt.toISOString(), resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
+    startedAt: a.startedAt.toISOString(), resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null, suppressed: false,
   });
   const keepMs = () => rt.historyHours * 3_600_000;
 
@@ -88,8 +92,9 @@ export function registerFleetRoutes(
     const host = req.query.host ?? "all";
     if (host !== "all" && !known(host)) return res.status(404).json({ message: "No such host" });
     try {
+      const quiet = await quietWindows(new Date(now()));
       const recent = await rt.alerts.listRecent(new Date(now() - RECENT_RESOLVED_MS));
-      res.json(recent.filter((a) => host === "all" || a.hostId === host).map(view));
+      res.json(recent.filter((a) => host === "all" || a.hostId === host).map((a) => ({ ...view(a), suppressed: !a.resolvedAt && isQuiet(quiet, a.hostId) })));
     } catch (error) {
       console.error("[alerts]", error);
       res.status(500).json({ message: "Failed to read alerts" });
@@ -104,6 +109,7 @@ export function registerFleetRoutes(
   app.get("/api/overview", requireAuth, async (_req, res) => {
     try {
       const hosts = await rt.hostHub.list();
+      const quiet = await quietWindows(new Date(now()));
       const needDb = hosts.some((h) => !rt.lastSample.has(h.id));
       const latest = needDb ? await history.latestPerHost().catch(() => new Map()) : new Map();
       const localSvc = await localServiceList().catch(() => undefined);
@@ -119,7 +125,11 @@ export function registerFleetRoutes(
             : row
               ? { at: row.timestamp, cpu: row.cpuUsage, memory: row.memoryUsage, temperature: row.temperature, diskUsage: null, rxKBs: row.networkRx, txKBs: row.networkTx }
               : null;
-          return { ...h, sample, alerts: rt.alerts.openAlerts(h.id).map(view), servicesSummary: serviceSummary(servicesOf(h.id)) };
+          return {
+            ...h, sample, quietUntil: quietUntilForHost(quiet, h.id)?.toISOString() ?? null,
+            alerts: rt.alerts.openAlerts(h.id).map((a) => ({ ...view(a), suppressed: isQuiet(quiet, h.id) })),
+            servicesSummary: serviceSummary(servicesOf(h.id)),
+          };
         }),
       });
     } catch (error) {

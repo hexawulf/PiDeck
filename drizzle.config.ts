@@ -6,7 +6,7 @@ import { defineConfig } from "drizzle-kit";
 //                           one transaction each, baseline mark for pre-2.5 databases)
 // Only the tables declared in schema.ts are ever managed. user_sessions
 // (connect-pg-simple) is not, so no generated migration can touch it.
-export const MANAGED_TABLES = ["users", "sessions", "historical_metrics", "alerts"];
+export const MANAGED_TABLES = ["users", "sessions", "historical_metrics", "alerts", "alert_policies", "quiet_windows"];
 
 export default defineConfig({
   out: "./migrations",

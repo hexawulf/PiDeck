@@ -35,6 +35,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
   let clock = T0;
   let tickNo = 0;
   const agentTemp: Record<string, number> = {};
+  const localDisk = { value: 40 };
   const agentBoot: Record<string, string> = {};
   const agentServices: Record<string, CompactService[] | undefined> = {};
   const withSvc = (host: string) => (agentServices[host] ? { services: agentServices[host] } : {});
@@ -70,7 +71,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
   const tick = createSampleTick({
     runtime: { hostHub, alerts, lastSample, historyHours: 24, offlineMinutes, serviceMinutes: 3, lastServices },
     history,
-    readLocal: async () => counters(tickNo, { temperature: agentTemp.local ?? 45, ...withSvc("local") }),
+    readLocal: async () => counters(tickNo, { temperature: agentTemp.local ?? 45, diskUsage: localDisk.value, ...withSvc("local") }),
     withLock: async (fn) => (lock.held ? (await fn(), true) : false),
     isReady: () => true,
     now: () => clock,
@@ -86,7 +87,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
     }
   };
   const advance = (ms: number) => void (clock += ms);
-  return { run, advance, tick, rows, history, alerts, store, hostHub, lastSample, lastServices, logger, lock, agentTemp, agentBoot, agentServices, fetchImpl, clock: () => clock };
+  return { run, advance, tick, rows, history, alerts, store, hostHub, lastSample, lastServices, logger, lock, agentTemp, localDisk, agentBoot, agentServices, fetchImpl, clock: () => clock };
 }
 
 const open = (s: { store: { rows: Alert[] } }, type?: string) => s.store.rows.filter((a) => !a.resolvedAt && (!type || a.type === type));
@@ -164,6 +165,21 @@ describe("hub sampler: history for every host", () => {
 });
 
 describe("hub sampler: alerts per host", () => {
+  it("opens disk alert after two high samples, holds in hysteresis band, and resolves at clear threshold", async () => {
+    const s = setup({});
+    s.localDisk.value = 95;
+    await s.run(1);
+    expect(open(s)).toEqual([]);
+    await s.run(1);
+    expect(open(s)).toEqual([expect.objectContaining({ hostId: "local", type: "disk", message: "Disk usage above 90% (95.0%)" })]);
+    s.localDisk.value = 88;
+    await s.run(1);
+    expect(open(s)).toHaveLength(1);
+    s.localDisk.value = 85;
+    await s.run(1);
+    expect(open(s)).toEqual([]);
+  });
+
   it("temperature alert opens for the hot host only (named by host), updates, resolves", async () => {
     const s = setup({ good: "good" });
     await s.run(1);

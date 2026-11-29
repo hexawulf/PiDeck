@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "@shared/zod";
 import { AlertTriangle } from "lucide-react";
-import { getQueryFn } from "@/lib/queryClient";
+import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
 import { useRefetch } from "@/hooks/useRefetch";
 import { alertSchema, alertText } from "@/hooks/use-alerts";
 import { hostSummarySchema } from "@/hosts/HostProvider";
@@ -18,6 +18,11 @@ import { alertHref, filterAndSortHosts, hostNeedsAttention, hostsHomePreferenceE
 // Its own chunk (lazy in app-shell.tsx).
 
 const num = z.number().nullable();
+const alertPolicyClientSchema = z.object({
+  temperatureThreshold: z.number().int(), temperatureResolveAt: z.number().int(), temperatureOpenSamples: z.number().int(),
+  diskThreshold: z.number().int(), diskResolveAt: z.number().int(), diskOpenSamples: z.number().int(),
+});
+type AlertPolicyForm = z.infer<typeof alertPolicyClientSchema>;
 const overviewSchema = z.object({
   generatedAt: z.string(),
   historyHours: z.number(),
@@ -25,6 +30,7 @@ const overviewSchema = z.object({
     hostSummarySchema.extend({
       sample: z.object({ at: z.string(), cpu: num, memory: num, temperature: num, diskUsage: num, rxKBs: num, txKBs: num }).nullable(),
       alerts: z.array(alertSchema),
+      quietUntil: z.string().nullable().optional(),
       /** systemd units (2.8 hub): null = unknown (agent < 2.8, no systemd, not sampled yet). */
       servicesSummary: z.object({ listed: z.number(), ok: z.number(), failed: z.array(z.string()), down: z.array(z.string()) }).nullable().optional(),
     }),
@@ -71,6 +77,10 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
   const alerts = h.alerts;
   const chip = serviceChip(h.servicesSummary);
   const stale = reachable && sampleIsStale(s?.at, generatedAt);
+  const quietMutation = useMutation({
+    mutationFn: async () => apiRequest("POST", "/api/quiet-windows", { hostId: h.id, durationMinutes: 60 }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/overview"] }),
+  });
   return (
     <li className="relative">
       <Link
@@ -124,7 +134,7 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
       {alerts.length > 0 && (
         <ul className="mt-3 space-y-1 text-xs text-pi-text">
           {alerts.map((a) => (
-            <li key={a.id}><Link href={alertHref(h.id, a.type)} className="inline-flex rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">{alertText(a).slice(h.label.length + 2)}</Link></li>
+            <li key={a.id}><Link href={alertHref(h.id, a.type)} className="inline-flex rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">{h.quietUntil ? "Suppressed · " : ""}{alertText(a).slice(h.label.length + 2)}</Link></li>
           ))}
         </ul>
       )}
@@ -142,6 +152,11 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
           Services: {chip.text}
         </Link>
       )}
+      {h.quietUntil && <p className="mt-2 text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString()}</p>}
+      <button type="button" disabled={quietMutation.isPending} onClick={() => quietMutation.mutate()} className="mt-3 rounded-md border border-pi-border px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent" data-testid={`quiet-host-${h.id}`}>
+        {quietMutation.isPending ? "Starting quiet window…" : "Quiet alerts for 1 hour"}
+      </button>
+      {quietMutation.isError && <p role="alert" className="mt-1 text-xs text-pi-error">Couldn't start quiet window: {quietMutation.error.message}</p>}
     </li>
   );
 }
@@ -185,6 +200,44 @@ function CapabilityDiagnostics({ hosts }: { hosts: HostTile[] }) {
   );
 }
 
+function AlertPolicyEditor() {
+  const query = useQuery({ queryKey: ["/api/alert-policies"], queryFn: async (ctx) => alertPolicyClientSchema.parse(await fetchJson(ctx)) });
+  const update = useMutation({
+    mutationFn: async (value: AlertPolicyForm) => {
+      const res = await apiRequest("PUT", "/api/alert-policies", value);
+      return alertPolicyClientSchema.parse(await res.json());
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/alert-policies"] }),
+  });
+  if (query.isPending) return <p className="mb-5 text-sm text-pi-text-muted">Loading alert policies…</p>;
+  if (query.isError) return <p className="mb-5 text-sm text-pi-error" role="alert">Couldn't load alert policies: {query.error.message}</p>;
+  const fields: { key: keyof AlertPolicyForm; label: string; min: number; max: number }[] = [
+    { key: "temperatureThreshold", label: "Temperature opens above (°C)", min: 30, max: 100 },
+    { key: "temperatureResolveAt", label: "Temperature resolves at or below (°C)", min: 20, max: 99 },
+    { key: "temperatureOpenSamples", label: "Hot samples to open", min: 1, max: 10 },
+    { key: "diskThreshold", label: "Disk opens above (%)", min: 50, max: 99 },
+    { key: "diskResolveAt", label: "Disk resolves at or below (%)", min: 0, max: 98 },
+    { key: "diskOpenSamples", label: "High disk samples to open", min: 1, max: 10 },
+  ];
+  return (
+    <form key={JSON.stringify(query.data)} className="mb-5 rounded-xl border border-pi-border bg-pi-card p-4" onSubmit={(e) => {
+      e.preventDefault();
+      const data = new FormData(e.currentTarget);
+      const value = Object.fromEntries(fields.map(({ key }) => [key, Number(data.get(key))])) as AlertPolicyForm;
+      update.mutate(value);
+    }}>
+      <h2 className="font-semibold text-pi-text">Alert policies</h2>
+      <p className="mt-1 text-xs text-pi-text-muted">Resolve thresholds provide hysteresis. Defaults are 70/67 °C and 90/85% disk.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {fields.map(({ key, label, min, max }) => <label key={key} className="grid gap-1 text-xs text-pi-text-muted">{label}<input name={key} type="number" min={min} max={max} required defaultValue={query.data[key]} className="rounded-md border border-pi-border bg-pi-dark px-2 py-1.5 text-sm text-pi-text" /></label>)}
+      </div>
+      <button type="submit" disabled={update.isPending} className="mt-3 rounded-md bg-pi-accent px-3 py-1.5 text-sm font-medium text-pi-on-accent hover:bg-pi-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">{update.isPending ? "Saving…" : "Save alert policies"}</button>
+      {update.isSuccess && <span className="ml-3 text-xs text-pi-success" role="status">Policies saved.</span>}
+      {update.isError && <p className="mt-2 text-xs text-pi-error" role="alert">Couldn't save policies: {update.error.message}</p>}
+    </form>
+  );
+}
+
 export default function HostsOverview() {
   const q = useOverview();
   const [filter, setFilter] = useState<FleetFilter>("all");
@@ -195,7 +248,8 @@ export default function HostsOverview() {
   const rows = q.data.hosts.map((h) => {
     const chip = serviceChip(h.servicesSummary);
     const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data.generatedAt);
-    const attention = hostNeedsAttention({ status: h.status, alertCount: h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: chip?.tone === "warn" || chip?.tone === "fail" });
+    const quiet = !!h.quietUntil && Date.parse(h.quietUntil) > Date.parse(q.data.generatedAt);
+    const attention = hostNeedsAttention({ status: h.status, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
     return { h, attention, stale };
   });
   const ordered = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
@@ -220,6 +274,7 @@ export default function HostsOverview() {
           Start on All hosts
         </label>
       </div>
+      <AlertPolicyEditor />
       <CapabilityDiagnostics hosts={q.data.hosts} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
         {ordered.map(({ id }) => {

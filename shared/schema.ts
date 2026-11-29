@@ -178,6 +178,45 @@ export const alerts = pgTable("alerts", {
   index("alerts_resolved_at_idx").on(t.resolvedAt),
 ]);
 
+export const alertPolicies = pgTable("alert_policies", {
+  id: integer("id").primaryKey(),
+  temperatureThreshold: integer("temperature_threshold").notNull(),
+  temperatureResolveAt: integer("temperature_resolve_at").notNull(),
+  temperatureOpenSamples: integer("temperature_open_samples").notNull(),
+  diskThreshold: integer("disk_threshold").notNull(),
+  diskResolveAt: integer("disk_resolve_at").notNull(),
+  diskOpenSamples: integer("disk_open_samples").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+});
+
+export const quietWindows = pgTable("quiet_windows", {
+  id: serial("id").primaryKey(),
+  hostId: text("host_id"), // null = fleet-wide
+  startsAt: timestamp("starts_at", { withTimezone: true, mode: "date" }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+}, (t) => [index("quiet_windows_host_end_idx").on(t.hostId, t.endsAt)]);
+
+export const alertPolicySchema = z.object({
+  temperatureThreshold: z.number().int().min(30).max(100),
+  temperatureResolveAt: z.number().int().min(20).max(99),
+  temperatureOpenSamples: z.number().int().min(1).max(10),
+  diskThreshold: z.number().int().min(50).max(99),
+  diskResolveAt: z.number().int().min(0).max(98),
+  diskOpenSamples: z.number().int().min(1).max(10),
+}).superRefine((v, ctx) => {
+  if (v.temperatureResolveAt >= v.temperatureThreshold) ctx.addIssue({ code: "custom", path: ["temperatureResolveAt"], message: "Must be below temperature threshold" });
+  if (v.diskResolveAt >= v.diskThreshold) ctx.addIssue({ code: "custom", path: ["diskResolveAt"], message: "Must be below disk threshold" });
+});
+
+export const quietWindowCreateSchema = z.object({
+  hostId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/).optional(),
+  durationMinutes: z.number().int().min(5).max(7 * 24 * 60),
+}).strict();
+
+export type AlertPolicy = z.infer<typeof alertPolicySchema>;
+export type QuietWindow = typeof quietWindows.$inferSelect;
+
 export type AlertRow = typeof alerts.$inferSelect;
 
 export type HistoricalMetric = typeof historicalMetrics.$inferSelect;
