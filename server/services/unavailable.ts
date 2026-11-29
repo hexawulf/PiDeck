@@ -44,6 +44,5 @@ export function nvmeDevice(env: NodeJS.ProcessEnv = process.env, exists: (p: str
   for (let i = 0; i < 4; i++) if (exists(`/dev/nvme${i}`)) return `/dev/nvme${i}`;
   return null;
 }
-export const isValidNvmeDevice = (d: string) => NVME_DEVICE_RE.test(d);
 
 export const SUDOERS_HINT = "Needs a sudoers rule — run scripts/install.sh --sudoers (see docs/INSTALL.md).";

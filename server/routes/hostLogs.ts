@@ -210,12 +210,6 @@ function cachedLogs(fresh = false): Promise<LogItem[]> {
   return listCache!.logs;
 }
 
-/** Test hook: forget the cached list. */
-export function resetLogListCache(): void {
-  listCache = null;
-  lastForcedRefresh = 0;
-}
-
 // Get log file by ID. Reject malformed IDs early and throttle forced cache
 // refreshes so unknown-ID sprays cannot bypass the 5s scan cache (API-005).
 async function getLogById(id: string): Promise<LogItem | null> {

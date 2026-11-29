@@ -16,9 +16,3 @@ function readVersion(): string {
 }
 
 export const PIDECK_VERSION = readVersion();
-
-/** "2.4.1" → 2; anything unparsable → null. */
-export function majorVersion(v: string | null | undefined): number | null {
-  const m = /^(\d+)\./.exec(v ?? "");
-  return m ? Number(m[1]) : null;
-}
