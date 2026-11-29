@@ -113,17 +113,27 @@ test.describe("multi-host", () => {
     await expect(page.locator('[data-widget] [role="alert"]')).toHaveCount(0);
   });
 
-  test("version mismatch: amber dot with a tooltip", async ({ page }) => {
+  test("mixed 3.x hub and 2.x agent remain online", async ({ page }) => {
     await page.route("**/api/hosts", async (route) => {
       const res = await route.fetch();
       const hosts = (await res.json()) as { id: string; status: string; version: string | null }[];
-      await route.fulfill({ response: res, json: hosts.map((h) => (h.id === "e2e-agent" ? { ...h, status: "version-mismatch", version: "3.0.0" } : h)) });
+      await route.fulfill({ response: res, json: hosts.map((h) => h.id === "local" ? { ...h, version: "3.0.0" } : h.id === "e2e-agent" ? { ...h, status: "online", version: "2.14.1" } : h) });
     });
     await page.goto("/dashboard");
     await openSwitcher(page);
-    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-status="version-mismatch"]');
+    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-status="online"]');
     await expect(dot).toBeVisible();
-    await expect(dot).toHaveAttribute("title", /version mismatch — update the agent \(agent 3\.0\.0/);
+    await expect(dot).toHaveAttribute("title", "online");
+  });
+
+  test("hosts view explains agent capabilities and last contact", async ({ page }) => {
+    await page.goto("/hosts");
+    const diagnostics = page.getByTestId("agent-capabilities-e2e-agent");
+    await expect(diagnostics).toBeVisible();
+    await expect(diagnostics).toContainText("Agent 2.14.1");
+    await expect(diagnostics).toContainText("protocol 1");
+    await expect(diagnostics).toContainText("Last successful contact:");
+    await expect(diagnostics).toContainText("sample: available");
   });
 
   test("unknown host id: No such host page", async ({ page }) => {

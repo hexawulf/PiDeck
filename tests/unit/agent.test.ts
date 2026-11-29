@@ -83,6 +83,7 @@ describe("agent HTTP", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = await res.json();
     expect(body.version).toBe(PIDECK_VERSION);
+    expect(body.protocolVersion).toBe(1);
     expect(typeof body.hostname).toBe("string");
     expect(body.capabilities).toMatchObject({ read: true, actions: false, logs: false });
   });

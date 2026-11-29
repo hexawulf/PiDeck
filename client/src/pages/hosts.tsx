@@ -144,6 +144,45 @@ function Tile({ h, hubVersion }: { h: HostTile; hubVersion: string | null }) {
   );
 }
 
+function CapabilityDiagnostics({ hosts }: { hosts: HostTile[] }) {
+  const agents = hosts.filter((h) => !h.local);
+  if (agents.length === 0) return null;
+  return (
+    <section aria-labelledby="agent-compatibility-title" className="mb-5 rounded-xl border border-pi-border bg-pi-card p-4">
+      <h2 id="agent-compatibility-title" className="font-semibold text-pi-text">Agent compatibility</h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {agents.map((h) => {
+          const c = h.capabilities ?? { sample: h.history === "ok", logs: h.logs === true, services: h.services === true, paths: false };
+          const missing = [!c.sample && "sample/history", !c.logs && "remote logs", !c.services && "service status", !c.paths && "capability paths"].filter(Boolean);
+          return (
+            <li key={h.id} className="rounded-lg border border-pi-border p-3 text-sm" data-testid={`agent-capabilities-${h.id}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <h3 className="font-medium text-pi-text">{h.label}</h3>
+                <span className="text-xs text-pi-text-muted">Agent {h.version ?? "version unknown"} · protocol {h.protocolVersion == null ? "legacy/unspecified" : h.protocolVersion}</span>
+              </div>
+              <p className="mt-1 text-xs text-pi-text-muted">Last successful contact: {formatLastSeen(h.lastSeen)}</p>
+              <ul className="mt-2 flex flex-wrap gap-2" aria-label={`Capabilities for ${h.label}`}>
+                {(["sample", "logs", "services", "paths"] as const).map((name) => (
+                  <li key={name} className={cn("rounded-full px-2 py-0.5 text-xs", c[name] ? "bg-pi-success-soft text-pi-text" : "bg-pi-warning-soft text-pi-text")}>
+                    {name}: {c[name] ? "available" : "unavailable"}
+                  </li>
+                ))}
+              </ul>
+              {h.status !== "online" ? (
+                <p className="mt-2 text-xs text-pi-warning-text">{h.status === "auth-error" ? "Check the configured agent token and restart the agent." : "Check network access and confirm the agent service is running."}</p>
+              ) : missing.length > 0 ? (
+                <p className="mt-2 text-xs text-pi-warning-text">Missing {missing.join(", ")}. Update the agent to enable these read-only capabilities.</p>
+              ) : (
+                <p className="mt-2 text-xs text-pi-success-text">All advertised read-only capabilities are available.</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function HostsOverview() {
   const q = useOverview();
   if (q.isPending) return <p className="text-sm text-pi-text-muted">Loading hosts…</p>;
@@ -152,6 +191,7 @@ export default function HostsOverview() {
   return (
     <section aria-labelledby="hosts-title">
       <h1 id="hosts-title" className="mb-4 text-lg font-semibold text-pi-text">All hosts</h1>
+      <CapabilityDiagnostics hosts={q.data.hosts} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
         {q.data.hosts.map((h) => <Tile key={h.id} h={h} hubVersion={hubVersion} />)}
       </ul>

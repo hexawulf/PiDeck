@@ -26,6 +26,7 @@ import { agentLogConfig, listSources, parseTailQuery, readSource, SourceError, t
 
 export type AgentInfo = {
   version: string;
+  protocolVersion: 1;
   hostname: string;
   /**
    * sample: serves /api/agent/sample, so the hub records history for it (2.5+).
@@ -38,6 +39,7 @@ export type AgentInfo = {
 export function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled): AgentInfo {
   return {
     version: PIDECK_VERSION,
+    protocolVersion: 1,
     hostname: os.hostname(),
     capabilities: { read: true, sample: true, actions: false, logs, services: true, paths: AGENT_PATHS },
   };

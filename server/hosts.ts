@@ -12,7 +12,7 @@
 import os from "node:os";
 import { agentLogsPathFromHubUrl, agentPathFromHubUrl } from "./agent-api";
 import type { HostEntry } from "./config";
-import { majorVersion, PIDECK_VERSION } from "./version";
+import { PIDECK_VERSION } from "./version";
 
 export type HostStatus = "online" | "offline" | "auth-error" | "version-mismatch";
 export type HostSummary = {
@@ -28,6 +28,9 @@ export type HostSummary = {
   logs: boolean;
   /** The agent serves /api/services (capabilities.services, 2.8+); older agents: "update the agent". */
   services: boolean;
+  /** Wire protocol support is independent of the hub/agent application semver. */
+  protocolVersion: number | null;
+  capabilities: { sample: boolean; logs: boolean; services: boolean; paths: boolean };
 };
 export type HistorySupport = "ok" | "unsupported" | "unknown";
 
@@ -59,6 +62,8 @@ type HostState = {
   history: HistorySupport;
   logs: boolean;
   services: boolean;
+  protocolVersion: number | null;
+  paths: boolean;
   checkedAt: number;
   inflight?: Promise<void>;
 };
@@ -90,7 +95,7 @@ export function createHostHub({
 }: HubOptions) {
   const byId = new Map(hosts.map((h) => [h.id, h]));
   const state = new Map<string, HostState>(
-    hosts.map((h) => [h.id, { lastSeen: null, version: null, status: "offline", history: "unknown", logs: false, services: false, checkedAt: -Infinity }]),
+    hosts.map((h) => [h.id, { lastSeen: null, version: null, status: "offline", history: "unknown", logs: false, services: false, protocolVersion: null, paths: false, checkedAt: -Infinity }]),
   );
   const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
 
@@ -162,25 +167,21 @@ export function createHostHub({
     const s = state.get(id)!;
     s.lastSeen = now();
     if (version !== undefined) s.version = version;
-    s.status = versionStatus(s.version);
+    s.status = "online";
   }
-
-  const versionStatus = (v: string | null): HostStatus => {
-    const a = majorVersion(v);
-    const b = majorVersion(hubVersion);
-    return a !== null && b !== null && a !== b ? "version-mismatch" : "online";
-  };
 
   async function check(host: HostEntry) {
     const s = state.get(host.id)!;
     const out = await agentGet(host, "/api/agent/info", infoTimeoutMs);
     s.checkedAt = now();
     if (out.kind === "ok") {
-      const body = out.body as { version?: unknown; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown } };
+      const body = out.body as { version?: unknown; protocolVersion?: unknown; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown; paths?: unknown } };
       seen(host.id, typeof body?.version === "string" ? body.version.slice(0, 32) : null);
       s.history = body?.capabilities?.sample === true ? "ok" : "unsupported";
       s.logs = body?.capabilities?.logs === true;
       s.services = body?.capabilities?.services === true;
+      s.protocolVersion = body?.protocolVersion === 1 ? 1 : null;
+      s.paths = Array.isArray(body?.capabilities?.paths) && body.capabilities.paths.some((p) => typeof p === "string");
     } else {
       // The status check is the authority: a timeout here does mean offline.
       s.status = out.kind === "auth" ? "auth-error" : "offline";
@@ -196,7 +197,7 @@ export function createHostHub({
 
   function summary(h: HostEntry): HostSummary {
     const s = state.get(h.id)!;
-    return { id: h.id, label: h.label, local: false, status: s.status, version: s.version, lastSeen: iso(s.lastSeen), history: s.history, logs: s.logs, services: s.services };
+    return { id: h.id, label: h.label, local: false, status: s.status, version: s.version, lastSeen: iso(s.lastSeen), history: s.history, logs: s.logs, services: s.services, protocolVersion: s.protocolVersion, capabilities: { sample: s.history === "ok", logs: s.logs, services: s.services, paths: s.paths } };
   }
 
   return {
@@ -206,7 +207,7 @@ export function createHostHub({
     async list(): Promise<HostSummary[]> {
       await Promise.all(hosts.map(refresh)); // in parallel; each has its own timeout
       const local: HostSummary = {
-        id: "local", label: localLabel, local: true, status: "online", version: hubVersion, lastSeen: iso(now()), history: "ok", logs: true, services: true,
+        id: "local", label: localLabel, local: true, status: "online", version: hubVersion, lastSeen: iso(now()), history: "ok", logs: true, services: true, protocolVersion: 1, capabilities: { sample: true, logs: true, services: true, paths: true },
       };
       return [local, ...hosts.map(summary)];
     },

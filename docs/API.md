@@ -291,6 +291,29 @@ Content-Type: application/json
 }
 ```
 
+## Multi-host and agent compatibility
+
+### List hosts
+
+```http
+GET /api/hosts
+```
+
+Returns the hub followed by configured agents. A successful authenticated `GET /api/agent/info` marks an agent online regardless of the hub and agent application semver majors. Agent compatibility is determined by the read-only capabilities the agent advertises, not by comparing release numbers.
+
+Agent entries include `version`, `protocolVersion` (currently `1`, or `null` for legacy agents), `lastSeen`, and `capabilities` (`sample`, `logs`, `services`, `paths`). Missing optional capabilities remain visible to the operator; they do not make the whole agent offline. The `/hosts` page shows capability-specific upgrade guidance.
+
+### Agent information
+
+```http
+GET /api/agent/info
+Authorization: Bearer <agent-token>
+```
+
+Returns the agent version and hostname plus a `capabilities` object. `protocolVersion: 1` identifies the current read-only agent wire contract. A legacy agent may omit this field; the hub continues to use any supported capabilities it does advertise.
+
+The agent is DB-free and read-only. It accepts authenticated `GET` requests on an exact path allowlist; mutations are not supported.
+
 ## Error Responses
 
 ### Authentication Required
