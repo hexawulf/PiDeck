@@ -195,8 +195,8 @@ Single-key shortcuts are ignored while typing or when a dialog is open.
 - **Command Execution**: The application uses `child_process` to execute certain system commands for monitoring and management. This functionality has been reviewed to prevent command injection vulnerabilities (e.g., by validating inputs for PM2 process names and ensuring only predefined cron jobs can be executed).
 - **Network Access**: By default, the application server binds to `0.0.0.0`, making it accessible on your local network. Configure firewall rules (e.g., `ufw`) to restrict access as needed, especially if the device is connected to a public network.
 - **HTTPS**: For production deployments, always use a reverse proxy like NGINX or Caddy to enable HTTPS with valid SSL certificates. This encrypts traffic between clients and the server. See `deploy/nginx/pideck.conf.example` and [docs/INSTALL.md](./docs/INSTALL.md#https-recommended-or-plain-lan-http).
-- **Session Security**: Sessions are configured to be HTTP-only (reducing XSS risk) and use `SameSite=Lax` cookies. Ensure your `SESSION_SECRET` is strong and unique. Sessions expire after 24 hours of inactivity.
-- **Dependencies**: Regularly update dependencies (`npm update`) and audit them (`npm audit`) to patch known vulnerabilities. As of 2.1.1, `npm audit --omit=dev` reports no known vulnerabilities; ongoing vigilance is still required.
+- **Session Security**: Sessions are configured to be HTTP-only (reducing XSS risk) and use `SameSite=Strict` cookies. Ensure your `SESSION_SECRET` is strong and unique. Sessions expire after 24 hours of inactivity.
+- **Dependencies**: Review current advisories with `npm audit --omit=dev` and update dependencies to address known vulnerabilities. Audit results can change as new advisories are published.
 
 ## 🚀 Production Deployment
 
@@ -205,9 +205,9 @@ systemd service, and health-checks the result. See
 [docs/INSTALL.md](./docs/INSTALL.md) for HTTPS with nginx
 (`deploy/nginx/pideck.conf.example`) or Caddy.
 
-## 🔄 Live Demo
+## 🌐 Public Landing Page
 
-🌐 **[View Live Demo](https://pideck.dev)** *(pideck.dev)*
+**[Visit pideck.dev](https://pideck.dev)** for PiDeck's public landing page. It is not a live, interactive PiDeck hub.
 
 ## 📚 Documentation
 
