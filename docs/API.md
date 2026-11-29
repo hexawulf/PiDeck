@@ -317,6 +317,17 @@ Content-Type: application/json
 
 The `POST` is hub-only, authenticated, JSON-only, and protected by the global same-origin guard. Unknown hosts return `404`, invalid bounds return `400`, and the active-window cap returns `429`.
 
+## Diagnostic bundle
+
+```http
+POST /api/diagnostics/bundle
+Content-Type: application/json
+```
+
+Accepts `{ "hostId": "node-1", "includeLogs": false, "lines": 50, "hours": 24 }` and returns a downloadable JSON bundle. `hostId` must be `local` or a configured agent. Time range is capped at 24 hours; log excerpts require explicit `includeLogs: true`, are available only from a configured remote agent source, and are capped at 50 lines and 4 KiB per line. The complete response is capped at 256 KiB.
+
+The bundle uses a field allowlist: host status/version/capabilities, selected metrics, alert type/severity/timestamps, and optional redacted log lines. It excludes alert messages, environment/config values, credentials, tokens, filesystem paths, session IDs, and database contents. It is generated locally and never uploaded. The route is hub-only, authenticated, JSON-only, and guarded by same-origin; invalid and oversized requests fail closed.
+
 ## Multi-host and agent compatibility
 
 ### Fleet inventory

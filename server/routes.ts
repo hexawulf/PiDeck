@@ -31,6 +31,7 @@ import { servicesHandler } from "./routes/services";
 import { registerFleetRoutes } from "./routes/fleet";
 import { registerAlertPolicyRoutes } from "./routes/alert-policies";
 import { registerInventoryRoutes } from "./routes/inventory";
+import { registerDiagnosticRoutes } from "./routes/diagnostics";
 import { schemaReady, schemaState } from "./db-schema";
 import { adminPasswordIsDefault, pool } from "./storage";
 import { createHealthHandler } from "./routes/health";
@@ -396,6 +397,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const hostHub = runtime.hostHub;
   registerAlertPolicyRoutes(app, requireAuth, hostHub);
   registerInventoryRoutes(app, requireAuth);
+  registerDiagnosticRoutes(app, requireAuth, runtime);
   // History, alerts and the overview for every host (hub DB + memory, not proxied).
   registerFleetRoutes(app, requireAuth, runtime);
   app.get("/api/hosts", requireAuth, async (_req, res) => {

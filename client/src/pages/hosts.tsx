@@ -83,6 +83,7 @@ export function serviceChip(sum: ServicesSummary | null | undefined): { text: st
 const CHIP_TONE = { ok: "bg-pi-success-soft", warn: "bg-pi-warning-soft", fail: "bg-pi-error-soft", none: "bg-pi-card-hover" } as const;
 
 function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string | null; generatedAt: string }) {
+  const [includeLogs, setIncludeLogs] = useState(false);
   const reachable = h.status === "online";
   const s = h.sample;
   const alerts = h.alerts;
@@ -91,6 +92,17 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
   const quietMutation = useMutation({
     mutationFn: async () => apiRequest("POST", "/api/quiet-windows", { hostId: h.id, durationMinutes: 60 }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/overview"] }),
+  });
+  const diagnosticMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/diagnostics/bundle", { hostId: h.id, includeLogs, lines: 50, hours: 24 });
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `pideck-diagnostic-${h.id}.json`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
   });
   return (
     <li className="relative">
@@ -168,6 +180,11 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
         {quietMutation.isPending ? "Starting quiet window…" : "Quiet alerts for 1 hour"}
       </button>
       {quietMutation.isError && <p role="alert" className="mt-1 text-xs text-pi-error">Couldn't start quiet window: {quietMutation.error.message}</p>}
+      {h.capabilities?.logs && <label className="mt-3 inline-flex items-center gap-2 text-xs text-pi-text-muted"><input type="checkbox" checked={includeLogs} onChange={(e) => setIncludeLogs(e.target.checked)} />Include up to 50 redacted log lines</label>}
+      <button type="button" disabled={diagnosticMutation.isPending} onClick={() => diagnosticMutation.mutate()} className="mt-2 block rounded-md border border-pi-border px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent" data-testid={`diagnostic-host-${h.id}`}>
+        {diagnosticMutation.isPending ? "Preparing bundle…" : "Download redacted diagnostic bundle"}
+      </button>
+      {diagnosticMutation.isError && <p role="alert" className="mt-1 text-xs text-pi-error">Couldn't create bundle: {diagnosticMutation.error.message}</p>}
     </li>
   );
 }
