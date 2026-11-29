@@ -144,11 +144,6 @@ export class CronRunConflictError extends Error {
 
 const activeCronRuns = new Set<string>();
 
-/** Test hook: clear tracked in-flight cron runs. */
-export function resetActiveCronRuns(): void {
-  activeCronRuns.clear();
-}
-
 export type CronRunResult =
   | { state: "finished"; exitCode: number | null; log: string | null }
   | { state: "running"; log: string };
