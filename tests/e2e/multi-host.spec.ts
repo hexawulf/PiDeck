@@ -127,6 +127,12 @@ test.describe("multi-host", () => {
   });
 
   test("hosts view explains agent capabilities and last contact", async ({ page }) => {
+    await page.route("**/api/overview", async (route) => {
+      const res = await route.fetch();
+      const overview = await res.json();
+      overview.hosts = overview.hosts.map((h: { id: string; version: string | null }) => h.id === "e2e-agent" ? { ...h, version: "2.14.1" } : h);
+      await route.fulfill({ response: res, json: overview });
+    });
     await page.goto("/hosts");
     const diagnostics = page.getByTestId("agent-capabilities-e2e-agent");
     await expect(diagnostics).toBeVisible();
@@ -140,9 +146,10 @@ test.describe("multi-host", () => {
     await page.route("**/api/overview", async (route) => {
       const res = await route.fetch();
       const overview = await res.json();
+      const staleAt = new Date(Date.now() - 120_000).toISOString();
       overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => h.id === "e2e-agent" ? {
         ...h,
-        sample: h.sample ? { ...h.sample, at: new Date(Date.now() - 120_000).toISOString() } : h.sample,
+        sample: h.sample ? { ...h.sample, at: staleAt } : { at: staleAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
         alerts: [{ id: 9901, hostId: h.id, hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }],
       } : h);
       await route.fulfill({ response: res, json: overview });
