@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "@shared/zod";
@@ -10,6 +11,7 @@ import { formatLastSeen, hostHref } from "@/hosts/host-path";
 import { hostStatusText, needsAgentUpdate, StatusDot } from "@/components/host-switcher";
 import { formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { alertHref, filterAndSortHosts, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setHostsHomePreference, type FleetFilter } from "@/hosts/fleet-view";
 
 // The All hosts overview (docs/plans/multi-host-h2.md › UI): one tile per
 // host from GET /api/overview (one request; the hub's sampler numbers).
@@ -63,11 +65,12 @@ export function serviceChip(sum: ServicesSummary | null | undefined): { text: st
 }
 const CHIP_TONE = { ok: "bg-pi-success-soft", warn: "bg-pi-warning-soft", fail: "bg-pi-error-soft", none: "bg-pi-card-hover" } as const;
 
-function Tile({ h, hubVersion }: { h: HostTile; hubVersion: string | null }) {
+function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string | null; generatedAt: string }) {
   const reachable = h.status === "online";
   const s = h.sample;
   const alerts = h.alerts;
   const chip = serviceChip(h.servicesSummary);
+  const stale = reachable && sampleIsStale(s?.at, generatedAt);
   return (
     <li className="relative">
       <Link
@@ -79,7 +82,6 @@ function Tile({ h, hubVersion }: { h: HostTile; hubVersion: string | null }) {
           needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
           // Offline is grey, not an error; a darker surface keeps text contrast (no opacity).
           h.status === "offline" ? "border-dashed bg-pi-darker" : "bg-pi-card",
-          chip && "pb-12", // room for the services chip (its own link, below)
         )}
       >
         <div className="mb-3 flex items-center gap-2">
@@ -108,15 +110,9 @@ function Tile({ h, hubVersion }: { h: HostTile; hubVersion: string | null }) {
         ) : reachable ? (
           <p className="text-sm text-pi-text-muted">No sample yet</p>
         ) : null}
+        {stale && <p className="mt-2 text-xs font-medium text-pi-warning" data-testid={`stale-sample-${h.id}`}>Sample is stale · sampled {formatLastSeen(s?.at ?? null)}</p>}
         {s && reachable && s.rxKBs !== null && s.txKBs !== null && (
           <p className="mt-2 text-xs text-pi-text-muted tabular-nums">↓ {formatRate(s.rxKBs)} · ↑ {formatRate(s.txKBs)}</p>
-        )}
-        {alerts.length > 0 && (
-          <ul className="mt-3 space-y-1 text-xs text-pi-text">
-            {alerts.map((a) => (
-              <li key={a.id}>{alertText(a).slice(h.label.length + 2)}</li>
-            ))}
-          </ul>
         )}
         {/* Offline tiles already say "offline, last seen …" in their status line. */}
         {h.status !== "offline" && (
@@ -125,15 +121,21 @@ function Tile({ h, hubVersion }: { h: HostTile; hubVersion: string | null }) {
           </p>
         )}
       </Link>
+      {alerts.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-pi-text">
+          {alerts.map((a) => (
+            <li key={a.id}><Link href={alertHref(h.id, a.type)} className="inline-flex rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">{alertText(a).slice(h.label.length + 2)}</Link></li>
+          ))}
+        </ul>
+      )}
       {chip && (
-        // A sibling of the tile's link (links can't nest), placed over its bottom edge.
         <Link
           href={hostHref(h.id, "apps")}
           data-testid={`services-chip-${h.id}`}
           data-tone={chip.tone}
           aria-label={`Services on ${h.label}: ${chip.text}`}
           className={cn(
-            "absolute bottom-3 left-4 right-4 truncate rounded-full px-2 py-0.5 text-xs text-pi-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
+            "mt-3 block truncate rounded-full px-2 py-0.5 text-xs text-pi-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
             CHIP_TONE[chip.tone],
           )}
         >
@@ -169,11 +171,11 @@ function CapabilityDiagnostics({ hosts }: { hosts: HostTile[] }) {
                 ))}
               </ul>
               {h.status !== "online" ? (
-                <p className="mt-2 text-xs text-pi-warning-text">{h.status === "auth-error" ? "Check the configured agent token and restart the agent." : "Check network access and confirm the agent service is running."}</p>
+                <p className="mt-2 text-xs text-pi-warning">{h.status === "auth-error" ? "Check the configured agent token and restart the agent." : "Check network access and confirm the agent service is running."}</p>
               ) : missing.length > 0 ? (
-                <p className="mt-2 text-xs text-pi-warning-text">Missing {missing.join(", ")}. Update the agent to enable these read-only capabilities.</p>
+                <p className="mt-2 text-xs text-pi-warning">Missing {missing.join(", ")}. Update the agent to enable these read-only capabilities.</p>
               ) : (
-                <p className="mt-2 text-xs text-pi-success-text">All advertised read-only capabilities are available.</p>
+                <p className="mt-2 text-xs text-pi-success">All advertised read-only capabilities are available.</p>
               )}
             </li>
           );
@@ -185,15 +187,45 @@ function CapabilityDiagnostics({ hosts }: { hosts: HostTile[] }) {
 
 export default function HostsOverview() {
   const q = useOverview();
+  const [filter, setFilter] = useState<FleetFilter>("all");
+  const [hostsHome, setHostsHome] = useState(hostsHomePreferenceEnabled);
   if (q.isPending) return <p className="text-sm text-pi-text-muted">Loading hosts…</p>;
   if (q.isError) return <p className="text-sm text-pi-text-muted" role="alert">Couldn't load the overview: {q.error.message}</p>;
   const hubVersion = q.data.hosts.find((h) => h.local)?.version ?? null;
+  const rows = q.data.hosts.map((h) => {
+    const chip = serviceChip(h.servicesSummary);
+    const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data.generatedAt);
+    const attention = hostNeedsAttention({ status: h.status, alertCount: h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: chip?.tone === "warn" || chip?.tone === "fail" });
+    return { h, attention, stale };
+  });
+  const ordered = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
+  const counts = {
+    healthy: rows.filter(({ attention }) => !attention).length,
+    attention: rows.filter(({ attention, h }) => attention && h.status !== "offline").length,
+    offline: rows.filter(({ h }) => h.status === "offline").length,
+  };
+  const filters: { id: FleetFilter; label: string }[] = [{ id: "all", label: `All (${rows.length})` }, { id: "healthy", label: `Healthy (${counts.healthy})` }, { id: "attention", label: `Attention (${counts.attention})` }, { id: "offline", label: `Offline (${counts.offline})` }];
   return (
     <section aria-labelledby="hosts-title">
       <h1 id="hosts-title" className="mb-4 text-lg font-semibold text-pi-text">All hosts</h1>
+      <dl className="mb-4 grid grid-cols-3 gap-3 rounded-xl border border-pi-border bg-pi-card p-4" data-testid="fleet-summary">
+        <Stat label="Healthy" value={String(counts.healthy)} />
+        <Stat label="Attention" value={String(counts.attention)} />
+        <Stat label="Offline" value={String(counts.offline)} />
+      </dl>
+      <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filter hosts">
+        {filters.map(({ id, label }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={cn("rounded-full border px-3 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent", filter === id ? "border-pi-accent bg-pi-accent text-pi-on-accent" : "border-pi-border bg-pi-card text-pi-text hover:bg-pi-card-hover")}>{label}</button>)}
+        <label className="ml-auto inline-flex items-center gap-2 text-sm text-pi-text">
+          <input type="checkbox" checked={hostsHome} onChange={(e) => { setHostsHome(e.target.checked); setHostsHomePreference(e.target.checked); }} className="accent-pi-accent" />
+          Start on All hosts
+        </label>
+      </div>
       <CapabilityDiagnostics hosts={q.data.hosts} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
-        {q.data.hosts.map((h) => <Tile key={h.id} h={h} hubVersion={hubVersion} />)}
+        {ordered.map(({ id }) => {
+          const row = rows.find(({ h }) => h.id === id)!;
+          return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;
+        })}
       </ul>
       <p className="mt-4 text-xs text-pi-text-muted">
         Numbers are the hub's one-minute samples; history is kept {q.data.historyHours} h.

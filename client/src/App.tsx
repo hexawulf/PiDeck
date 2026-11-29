@@ -13,6 +13,7 @@ import NotFound from "@/pages/not-found";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 import { HostProvider, useHosts } from "@/hosts/HostProvider";
 import { HOST_ID_RE, hostHref, isLocalHost, remoteTabs } from "@/hosts/host-path";
+import { hostsHomePreferenceEnabled } from "@/hosts/fleet-view";
 
 function Loading() {
   return (
@@ -30,7 +31,7 @@ function Home() {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) return <Loading />;
-  if (isAuthenticated) return <Redirect to="/dashboard" replace />;
+  if (isAuthenticated) return <Redirect to={hostsHomePreferenceEnabled() ? "/hosts" : "/dashboard"} replace />;
   return (
     <Suspense fallback={<Loading />}>
       <Landing />

@@ -303,6 +303,14 @@ Returns the hub followed by configured agents. A successful authenticated `GET /
 
 Agent entries include `version`, `protocolVersion` (currently `1`, or `null` for legacy agents), `lastSeen`, and `capabilities` (`sample`, `logs`, `services`, `paths`). Missing optional capabilities remain visible to the operator; they do not make the whole agent offline. The `/hosts` page shows capability-specific upgrade guidance.
 
+### Fleet overview
+
+```http
+GET /api/overview
+```
+
+Returns `generatedAt`, `historyHours`, and host entries with the existing host status/capability fields, latest sampled metrics and timestamp, open alerts, and an optional read-only service summary. The page derives stale samples from `sample.at` relative to `generatedAt` (90 seconds after the 60-second sampler cadence) and links service alerts to the Apps tab and other alerts to the host dashboard. Filters and the optional start-page preference are browser-side only.
+
 ### Agent information
 
 ```http

@@ -136,6 +136,35 @@ test.describe("multi-host", () => {
     await expect(diagnostics).toContainText("sample: available");
   });
 
+  test("fleet summary filters stale samples, prioritizes attention, and deep-links metric alerts", async ({ page }) => {
+    await page.route("**/api/overview", async (route) => {
+      const res = await route.fetch();
+      const overview = await res.json();
+      overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => h.id === "e2e-agent" ? {
+        ...h,
+        sample: h.sample ? { ...h.sample, at: new Date(Date.now() - 120_000).toISOString() } : h.sample,
+        alerts: [{ id: 9901, hostId: h.id, hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }],
+      } : h);
+      await route.fulfill({ response: res, json: overview });
+    });
+    await page.goto("/hosts");
+    await expect(page.getByTestId("fleet-summary")).toContainText("Attention");
+    await expect(page.getByTestId("stale-sample-e2e-agent")).toBeVisible();
+    await page.getByRole("button", { name: "Attention (1)" }).click();
+    await expect(page.getByTestId("host-tile-e2e-agent")).toBeVisible();
+    await expect(page.locator('[data-testid="hosts-overview"] > li')).toHaveCount(1);
+    await page.getByRole("link", { name: /temperature above threshold/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test("All hosts can be selected as the signed-in home page", async ({ page }) => {
+    await page.goto("/hosts");
+    await page.getByLabel("Start on All hosts").check();
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/hosts$/);
+    await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
+  });
+
   test("unknown host id: No such host page", async ({ page }) => {
     await page.goto("/h/nope/dashboard");
     await expect(page.getByTestId("no-such-host")).toContainText("No such host");
