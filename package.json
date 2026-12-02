@@ -108,6 +108,8 @@
     },
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
-    }
+    },
+    "websocket-driver": "^0.8.3",
+    "ws": "^8.23.0"
   }
 }

@@ -2,6 +2,16 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [Unreleased]
+
+### Security
+- `websocket-driver` pinned to `^0.8.3` with an npm override (GHSA-c4gv-fww2-jp3r, GHSA-v36f-rjg3-3v46, GHSA-9g4r-f5gq-qjrr, GHSA-7487-9gcw-9w8w, GHSA-v674-7268-hvqh). It is a runtime dependency through `firebase-admin` → `@firebase/database` → `faye-websocket`.
+- `ws` overridden to `^8.23.0`, now 8.23.1 (GHSA-37g9-w4hg-h9qr). pm2 7.1.2 pins `ws` to exactly 8.21.0.
+- `fast-xml-parser` 5.12.0 → 5.12.1 (GHSA-7cfw-w2rf-f3jc, moderate, optional dependency through `@google-cloud/storage`). `npm audit`: 0 vulnerabilities.
+
+### Changed
+- Dependabot ignores major updates of `typescript` and `tailwindcss`. Both are planned migrations.
+
 ## [3.0.0] - 2026-11-29
 
 ### Added
