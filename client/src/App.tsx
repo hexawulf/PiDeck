@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Switch, Route, Redirect, Link } from "wouter";
+import { lazy, Suspense, useEffect } from "react";
+import { Switch, Route, Redirect, Link, useLocation } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
@@ -14,6 +14,7 @@ import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 import { HostProvider, useHosts } from "@/hosts/HostProvider";
 import { HOST_ID_RE, hostHref, isLocalHost, remoteTabs } from "@/hosts/host-path";
 import { hostsHomePreferenceEnabled } from "@/hosts/fleet-view";
+import { applyRouteSeo } from "@/lib/seo";
 
 function Loading() {
   return (
@@ -81,6 +82,15 @@ function RemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   );
 }
 
+/** Keeps <link rel="canonical"> and the robots meta in sync with the current route. */
+function RouteSeo() {
+  const [location] = useLocation();
+  useEffect(() => {
+    applyRouteSeo(document, { origin: window.location.origin, pathname: window.location.pathname });
+  }, [location]);
+  return null;
+}
+
 // Renamed to avoid confusion with wouter's <Router>
 export function AppRoutes() {
   return (
@@ -143,6 +153,7 @@ export default function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Toaster />
+          <RouteSeo />
           <AppRoutes />
         </TooltipProvider>
       </ThemeProvider>
