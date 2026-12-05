@@ -28,6 +28,7 @@ async function openWithKeys(page: Page, url = "/dashboard") {
 
 async function run(page: Page, query: string) {
   await input(page).fill(query);
+  await expect(palette(page).getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(palette(page)).toHaveCount(0);
 }
