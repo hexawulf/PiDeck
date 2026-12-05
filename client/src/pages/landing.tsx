@@ -136,11 +136,21 @@ function DashboardPreview() {
       <div className="mt-2 rounded-md border border-pi-border bg-pi-card px-3 py-2">
         <div className="text-xs text-pi-text-muted">All hosts</div>
         <ul className="divide-y divide-pi-border">
-          <DemoHost name="pi-hub" detail="18% CPU · 47°C" />
-          <DemoHost name="pi-media" detail="6% CPU · 41°C" />
-          <DemoHost name="vps-edge" detail="3% CPU · agent" />
-          <DemoHost name="nas" detail="last seen 3 min ago" online={false} />
+          <DemoHost name="hub" detail="18% CPU · 47°C" />
+          <DemoHost name="pi-media" detail="34% CPU · 72°C" />
+          <DemoHost name="vps-edge" detail="7% CPU · agent" />
+          <DemoHost name="nas" detail="/volume1 93%" online={false} />
         </ul>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+        <span className="text-pi-text-muted">Synthetic fleet · live in your browser</span>
+        <Link
+          href="/demo"
+          className="font-semibold text-pi-accent-text underline underline-offset-4 hover:opacity-80"
+          data-testid="landing-preview-demo"
+        >
+          Open interactive demo →
+        </Link>
       </div>
       <figcaption className="sr-only">Demo data only</figcaption>
     </figure>

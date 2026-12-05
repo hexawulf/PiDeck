@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, isDemoInterceptorActive } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 
 export interface FirebaseClientConfig {
@@ -82,6 +82,7 @@ export function useAuth() {
       return apiRequest("POST", "/api/auth/logout");
     },
     onSuccess: () => {
+      if (isDemoInterceptorActive()) return;
       queryClient.clear();
       setLocation("/login");
     },
