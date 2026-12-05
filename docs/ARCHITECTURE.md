@@ -1,52 +1,87 @@
-# PiDeck architecture and trust boundaries
+# PiDeck Architecture and Trust Boundaries
 
-PiDeck has two deployment roles. The **hub** provides the browser UI, session authentication, database-backed history and alerts, fleet aggregation, and the explicitly enabled host-management operations. A **remote agent** is a small read-only HTTP service on another Linux host. The browser talks only to its same-origin hub; the hub proxies selected reads to agents.
+PiDeck has two deployment roles plus an in-browser synthetic demo mode:
+
+- **Hub**: Serves the React SPA, session authentication (password + optional Firebase Google OAuth), PostgreSQL-backed history, 90-day hourly rollups, alerts, alert notifications, fleet inventory, and explicitly authorized hub-only actions.
+- **Remote agent** (`PIDECK_MODE=agent`): A small, database-free, read-only HTTP service on another Linux host (or a deterministic synthetic fixture agent via `PIDECK_AGENT_FIXTURE=<host-id>`).
+- **Interactive demo** (`/demo`): Runs the real PiDeck React UI in-browser against a pure deterministic 4-host model (`shared/demo-fleet/`), with zero `/api/*` network requests and isolated `pideck.demo.*` storage.
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|Same-origin HTTPS session| H[Hub API and UI]
-  H -->|Hub-only database access| DB[(PostgreSQL)]
-  H -->|Bearer token; fixed GET allowlist| A[Remote agent]
-  H -->|Local reads and bounded hub actions| OS[Hub host]
-  A -->|Read-only probes| AO[Agent host]
+  B[Browser] -->|Same-origin HTTPS session| H[Hub API & SPA]
+  H -->|Hub-only DB access| DB[(PostgreSQL 18)]
+  H -->|Bearer token; fixed GET allowlist| A[Remote Agent / Fixture Agent]
+  H -->|DNS-pinned HTTPS egress| N[Webhook / ntfy]
+  H -->|Local /proc, /sys & bounded actions| OS[Hub Host]
+  A -->|Read-only probes| AO[Agent Host]
 ```
 
-## Boundary responsibilities
+## Boundary Responsibilities
 
-| Component | Authentication and data boundary | Allowed work |
+| Component | Authentication & Data Boundary | Allowed Work |
 |---|---|---|
-| Browser | Same-origin session cookie; no direct agent credentials | Read hub APIs and submit authenticated hub operations |
-| Hub | Session auth, Firebase allowlist where enabled, same-origin checks on every mutation | Read/write hub-owned records; aggregate fleet data; proxy allowlisted agent GETs; run explicitly supported hub management actions |
-| Agent | Hub bearer token; token digest stored locally | Serve allowlisted GETs and redact log output before returning it |
-| PostgreSQL | Hub process only | Store users, sessions, history, alerts, alert policies, quiet windows, and inventory snapshots |
+| Browser | Same-origin `HttpOnly` `SameSite=Strict` cookie; never receives agent tokens or notification secrets | Call hub APIs; run authenticated hub actions |
+| Hub | Session auth, optional Firebase email allowlist, same-origin CSRF guard on mutations, strict CSP | Persist history/rollups/alerts/notifications/inventory; proxy allowlisted agent GETs; execute bounded hub actions |
+| Agent | Bearer token verified against SHA-256 digest (`timingSafeEqual`); ESLint-enforced no-DB boundary | Serve allowlisted GETs; redact secrets before returning log tails |
+| Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
+| PostgreSQL 18 | Hub process only; forward-only Drizzle migrations (`0000`–`0006`) | Store users, sessions, `historical_metrics`, `historical_rollups`, `alerts`, `alert_policies`, `quiet_windows`, `fleet_inventory_snapshots`, `notification_channels`, `notification_deliveries` |
 
-The agent path is deliberately database-free: agent startup and handlers must not import `server/storage` or call `getDb()`. `server/agent-api.ts` is the method/path boundary on both sides of the proxy. It accepts GET only, validates paths and log parameters, and rejects mutations. Agent app semver is informational; protocol and per-feature capabilities decide whether the hub can use sampling, logs, services, or paths.
+## Sampling and 90-Day Hourly Rollups
 
-## Hub and agent behavior
+```mermaid
+sequenceDiagram
+  participant S as Hub Sampler (60s)
+  participant A as Remote Agents
+  participant DB as PostgreSQL 18
+  S->>A: Parallel GET /api/agent/sample (5s per-host budget)
+  A-->>S: Raw kernel counters + compact systemd states
+  S->>DB: Acquire pg_try_advisory_xact_lock
+  S->>DB: INSERT historical_metrics (UTC ISO)
+  S->>DB: Upsert historical_rollups (UTC hour avg + max)
+  S->>DB: Prune raw > PIDECK_HISTORY_HOURS & rollups > PIDECK_ROLLUP_DAYS
+  S->>DB: Evaluate temperature / disk / service / offline alerts
+```
 
-| Feature | Hub behavior | Agent behavior |
-|---|---|---|
-| Authentication | Session cookie for browser API; verifies Firebase tokens server-side when configured | Requires the configured hub bearer token |
-| Database | Owns schema migrations, queries, sampler, and retention | No database dependency or connection |
-| Metrics and history | Samples local host and configured agents; stores fleet history | Answers read-only current metric requests and sample data |
-| Alerts | Evaluates configured temperature/disk policies and offline state; applies bounded quiet windows to notification state | Does not create or persist alerts |
-| Inventory | Stores normalized snapshots, detects drift, and prunes retention under the sampler advisory lock | Reports host platform and capabilities through agent info |
-| Logs | Authenticated local/remote reads; diagnostic exports require explicit log opt-in and are redacted | Reads only configured sources and redacts before returning lines |
-| Management | Hub-only authenticated Docker, PM2, cron, and system update routes, guarded by same-origin checks | No mutation routes; remote host proxy rejects non-GET requests |
+- Raw `historical_metrics` (`timestamp without time zone` storing UTC wall time) serves `15m`, `1h`, `6h`, `24h`, and `3d`.
+- Hourly `historical_rollups` (`hour timestamptz` with unique index `(host_id, hour)`) stores avg + max counters for `7d`, `30d`, and `90d` (`PIDECK_ROLLUP_DAYS`, default 90, 1–365). Empty hours have no row, preserving outage gaps on charts.
+- All cutoff math is computed in JS/UTC (`date_trunc('hour', ("timestamp" AT TIME ZONE 'UTC'), 'UTC')`), verified under non-UTC PostgreSQL `TimeZone` (`Asia/Taipei`).
 
-## Persistence and time
+## Alert Notification Delivery Flow
 
-Database schema changes are forward-only migrations. Alert timestamps, quiet-window bounds, and inventory capture times are absolute `timestamptz` instants written explicitly from JavaScript. Historical metric timestamps retain their existing UTC wall-time representation; do not use SQL `now()` for that column. The partial unique index `alerts_one_open_per_host_type` ensures at most one unresolved alert per host and type.
+```mermaid
+sequenceDiagram
+  participant AM as AlertManager
+  participant D as NotificationDispatcher
+  participant QW as Quiet Windows / Dedupe
+  participant E as DNS-Pinned Egress Guard
+  participant R as Webhook / ntfy Receiver
+  AM->>D: onTransition("opened" | "resolved", alert)
+  D->>QW: Check active quiet windows & (channel, alert, event) dedupe
+  alt Suppressed or Rate-Limited
+    D-->>D: Record delivery status (no outbound socket)
+  else Allowed
+    D->>E: Resolve DNS once -> validate ALL IPs -> connect to pinned IP
+    E->>R: POST (HMAC-SHA256 or Bearer token, no redirects, 5s timeout)
+    R-->>E: 2xx (or retry up to 3x on 5xx/429/network error)
+    D-->>D: Scrub secret from error & retain last 50 deliveries/channel
+  end
+```
 
-## Demo mode
+## Container Deployment & Fixture Agents
 
-`/demo` is a client-only synthetic preview. Its fixtures live in the frontend and its interactions do not call `/api`; it does not load host configuration, credentials, or Firebase state. Production authentication and API checks are unchanged. See the README for the local launch command.
+- `Dockerfile` builds a multi-arch (`linux/amd64`, `linux/arm64`) non-root (`UID 10001`) image under `tini`, digest-pinned to `node:22-bookworm-slim`, stripping `npm`/`corepack`/`yarn` from the runtime layer.
+- `compose.yaml` runs hub + PostgreSQL 18 bound to `127.0.0.1` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`).
+- `compose.host.yaml` mounts host `/proc` and `/sys` read-only via `PIDECK_PROC_ROOT` / `PIDECK_SYS_ROOT`.
+- `compose.demo.yaml` boots a zero-config 4-host stack (`hub` + `pi-media`, `vps-edge`, `nas` running with `PIDECK_MODE=agent` and `PIDECK_AGENT_FIXTURE=<id>`). Fixture agents print a loud startup banner and return `fixture: true` in `/api/agent/info` so the UI badges them `synthetic`.
 
-## Key implementation boundaries
+## Interactive Demo Isolation (`/demo`)
 
-- Agent method/path checks: `server/agent-api.ts` and `server/agent.ts`.
-- Hub authentication and same-origin enforcement: `server/routes.ts` and `server/middleware/sameOrigin.ts`.
-- Hub/agent compatibility and capability reporting: `server/hosts.ts`.
-- Alert policies and quiet windows: `server/services/alert-policies.ts` and `server/services/alerts.ts`.
-- Inventory collection and retention: `server/services/fleet-inventory.ts` and the hub sampler.
-- Diagnostic field allowlist and redaction: `server/services/diagnostic-bundle.ts`.
+- `/demo` and `/demo/*` mount the real `AppShell` inside Wouter `<Route path="/demo" nest>` with an isolated `QueryClient`, isolated `pideck.demo.*` `localStorage` keys, and a centralized `clientFetch` interceptor (`client/src/demo/demo-adapter.ts`).
+- Every read is served synchronously in-browser from `shared/demo-fleet/`; mutations toast `"Demo is read-only"` and never contact `/api/*`. Real user sessions, cookies, and `pideck:prefs:v1` are untouched.
+
+## Key Code Boundaries (Enforced by ESLint)
+
+- `client/src/**` may never import from `server/**`.
+- `shared/**` may never import from `client/**` or `server/**`.
+- `server/agent.ts` and `server/services/agent-logs/**` may never import `db`, `storage`, `runtime`, `drizzle-orm`, `pg`, or `postgres`.
+- `server/routes.ts` is pure wiring; domain handlers live in `server/routes/*` and domain services in `server/services/*`.
