@@ -1,12 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "wouter";
 import { Check, LayoutGrid, RotateCcw, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
+import { useHost } from "@/hosts/HostProvider";
 import { mergeVisible, moveInOrder, visibleLayout, type LayoutItem } from "@/prefs/prefs";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
 import { DashboardCard, type EditAction } from "@/widgets/DashboardCard";
 import { GridSkeleton } from "@/widgets/GridSkeleton";
 import { WIDGETS } from "@/widgets/registry";
+import { UnavailableWidgetsProvider, useUnavailableWidgets } from "@/widgets/unavailable-context";
 import { WidgetVisibilityList } from "@/widgets/WidgetVisibilityList";
 
 // react-grid-layout loads only with the dashboard at ≥md (see DashboardGrid.tsx).
@@ -38,10 +41,13 @@ function StackedDashboard({ layout }: { layout: LayoutItem[] }) {
   );
 }
 
-export default function Dashboard() {
+function DashboardInner() {
   const prefs = useUiPrefs();
   const dispatch = useUiPrefsDispatch();
   const isGrid = useMediaQuery(MD_QUERY);
+  const unavailableCtx = useUnavailableWidgets();
+  const [showUnavailable, setShowUnavailable] = useState(false);
+
   // Edit mode lives in UiPrefs (session-only) so the palette and the `e` shortcut can toggle it.
   const editing = prefs.editing;
   const setEditing = (next: boolean) => dispatch({ type: "setEditing", editing: next });
@@ -49,7 +55,18 @@ export default function Dashboard() {
   const pendingFocus = useRef<{ id: string; action: EditAction } | null>(null);
 
   const { layout, hidden } = prefs;
-  const visible = useMemo(() => visibleLayout({ layout, hidden }), [layout, hidden]);
+  const userVisible = useMemo(() => visibleLayout({ layout, hidden }), [layout, hidden]);
+
+  const autoHiddenIds = useMemo(() => {
+    if (editing || showUnavailable || !unavailableCtx) return new Set<string>();
+    return unavailableCtx.unavailableIds;
+  }, [editing, showUnavailable, unavailableCtx]);
+
+  const visible = useMemo(
+    () => (autoHiddenIds.size === 0 ? userVisible : userVisible.filter((item) => !autoHiddenIds.has(item.i))),
+    [userVisible, autoHiddenIds],
+  );
+  const autoHiddenCount = userVisible.length - visible.length;
 
   // Edit mode exists only with the grid; Esc or Done leaves it.
   useEffect(() => {
@@ -59,7 +76,6 @@ export default function Dashboard() {
   useEffect(() => {
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
-      // Esc inside a dialog (palette, confirm) only closes that dialog.
       if (e.key === "Escape" && !document.querySelector('[role="dialog"], [role="alertdialog"]')) {
         dispatch({ type: "setEditing", editing: false });
         editToggle.current?.focus();
@@ -69,8 +85,6 @@ export default function Dashboard() {
     return () => window.removeEventListener("keydown", onKey);
   }, [editing, dispatch]);
 
-  // After a keyboard move the card's DOM node moves; put focus back on the
-  // button that was pressed (or its sibling if that one is now disabled).
   useEffect(() => {
     const p = pendingFocus.current;
     if (!p) return;
@@ -151,6 +165,41 @@ export default function Dashboard() {
       ) : (
         <StackedDashboard layout={visible} />
       )}
+
+      {(autoHiddenCount > 0 || (showUnavailable && (unavailableCtx?.unavailableIds.size ?? 0) > 0)) && !editing && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pi-border bg-pi-card px-4 py-2.5 text-xs text-pi-text-muted"
+          data-testid="unavailable-widgets-note"
+        >
+          <span>
+            {showUnavailable
+              ? `Showing ${unavailableCtx?.unavailableIds.size ?? 0} unavailable hardware widget(s) on this host.`
+              : `${autoHiddenCount} ${autoHiddenCount === 1 ? "widget" : "widgets"} hidden on this host (not available).`}
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowUnavailable((s) => !s)}
+              className="font-medium text-pi-accent-text hover:underline"
+              data-testid="toggle-unavailable-widgets"
+            >
+              {showUnavailable ? "Hide unavailable" : "Show anyway"}
+            </button>
+            <Link href="/settings" className="font-medium text-pi-accent-text hover:underline">
+              Settings
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function Dashboard() {
+  const host = useHost();
+  return (
+    <UnavailableWidgetsProvider key={host.id}>
+      <DashboardInner />
+    </UnavailableWidgetsProvider>
   );
 }

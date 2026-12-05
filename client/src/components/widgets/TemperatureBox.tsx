@@ -1,4 +1,4 @@
-import { useSystemInfo } from "@/hooks/use-system-info";
+import { useSparklineSeries, useSystemInfo } from "@/hooks/use-system-info";
 import { QueryState, UnavailableNotice } from "@/widgets/WidgetFrame";
 import { Meter } from "./Meter";
 
@@ -11,6 +11,7 @@ export function temperatureLevel(c: number) {
 
 export function TemperatureBox() {
   const query = useSystemInfo();
+  const spark = useSparklineSeries((r) => r.temperature);
   return (
     <QueryState query={query}>
       {({ temperature }) => {
@@ -23,6 +24,8 @@ export function TemperatureBox() {
             label="CPU temperature"
             value={`${temperature.toFixed(1)}°C`}
             valueClassName={level.text}
+            sparkline={spark}
+            sparklineClassName={level.text}
             caption={
               <span className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${level.dot}`} aria-hidden />

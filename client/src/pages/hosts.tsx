@@ -11,6 +11,7 @@ import { formatLastSeen, hostHref } from "@/hosts/host-path";
 import { hostStatusText, needsAgentUpdate, StatusDot } from "@/components/host-switcher";
 import { formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Sparkline } from "@/components/widgets/Sparkline";
 import { alertHref, filterAndSortHosts, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setHostsHomePreference, type FleetFilter } from "@/hosts/fleet-view";
 
 // The All hosts overview (docs/plans/multi-host-h2.md › UI): one tile per
@@ -40,6 +41,7 @@ const overviewSchema = z.object({
   hosts: z.array(
     hostSummarySchema.extend({
       sample: z.object({ at: z.string(), cpu: num, memory: num, temperature: num, diskUsage: num, rxKBs: num, txKBs: num }).nullable(),
+      cpuSparkline: z.array(z.number()).optional(),
       alerts: z.array(alertSchema),
       quietUntil: z.string().nullable().optional(),
       /** systemd units (2.8 hub): null = unknown (agent < 2.8, no systemd, not sampled yet). */
@@ -105,16 +107,21 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
     },
   });
   return (
-    <li className="relative">
+    <li
+      className={cn(
+        "flex flex-col rounded-xl border text-pi-text overflow-hidden",
+        needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
+        h.status === "offline" ? "border-dashed bg-pi-darker" : "bg-pi-card",
+      )}
+    >
       <Link
         href={hostHref(h.id, "dashboard")}
         data-testid={`host-tile-${h.id}`}
         data-status={h.status}
         className={cn(
-          "block h-full rounded-xl border p-4 text-pi-text transition-colors hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
+          "block flex-1 p-4 transition-colors hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pi-accent",
           needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
-          // Offline is grey, not an error; a darker surface keeps text contrast (no opacity).
-          h.status === "offline" ? "border-dashed bg-pi-darker" : "bg-pi-card",
+          h.status === "offline" ? "bg-pi-darker" : "bg-pi-card",
         )}
       >
         <div className="mb-3 flex items-center gap-2">
@@ -139,12 +146,19 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
           {hostStatusText(h, hubVersion)}
         </p>
         {s && reachable ? (
-          <dl className="grid grid-cols-4 gap-2">
-            <Stat label="CPU" value={pct(s.cpu)} />
-            <Stat label="Temp" value={s.temperature === null ? "—" : `${Math.round(s.temperature)}°`} />
-            <Stat label="RAM" value={pct(s.memory)} />
-            <Stat label="Disk" value={pct(s.diskUsage)} />
-          </dl>
+          <>
+            <dl className="grid grid-cols-4 gap-2">
+              <Stat label="CPU" value={pct(s.cpu)} />
+              <Stat label="Temp" value={s.temperature === null ? "—" : `${Math.round(s.temperature)}°`} />
+              <Stat label="RAM" value={pct(s.memory)} />
+              <Stat label="Disk" value={pct(s.diskUsage)} />
+            </dl>
+            {h.cpuSparkline && h.cpuSparkline.length >= 2 && (
+              <div className="mt-2.5">
+                <Sparkline values={h.cpuSparkline} min={0} max={100} label={`1 hour CPU trend for ${h.label}`} />
+              </div>
+            )}
+          </>
         ) : reachable ? (
           <p className="text-sm text-pi-text-muted">No sample yet</p>
         ) : null}
@@ -152,44 +166,69 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
         {s && reachable && s.rxKBs !== null && s.txKBs !== null && (
           <p className="mt-2 text-xs text-pi-text-muted tabular-nums">↓ {formatRate(s.rxKBs)} · ↑ {formatRate(s.txKBs)}</p>
         )}
-        {/* Offline tiles already say "offline, last seen …" in their status line. */}
         {h.status !== "offline" && (
           <p className="mt-3 text-xs text-pi-text-muted">
             {h.local ? "Sampled by the hub" : `Last seen ${formatLastSeen(h.lastSeen)}`}
           </p>
         )}
       </Link>
-      {alerts.length > 0 && (
-        <ul className="mt-3 space-y-1 text-xs text-pi-text">
-          {alerts.map((a) => (
-            <li key={a.id}><Link href={alertHref(h.id, a.type)} className="inline-flex rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">{h.quietUntil ? "Suppressed · " : ""}{alertText(a).slice(h.label.length + 2)}</Link></li>
-          ))}
-        </ul>
-      )}
-      {chip && (
-        <Link
-          href={hostHref(h.id, "apps")}
-          data-testid={`services-chip-${h.id}`}
-          data-tone={chip.tone}
-          aria-label={`Services on ${h.label}: ${chip.text}`}
-          className={cn(
-            "mt-3 block truncate rounded-full px-2 py-0.5 text-xs text-pi-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
-            CHIP_TONE[chip.tone],
-          )}
-        >
-          Services: {chip.text}
-        </Link>
-      )}
-      {h.quietUntil && <p className="mt-2 text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString()}</p>}
-      <button type="button" disabled={quietMutation.isPending} onClick={() => quietMutation.mutate()} className="mt-3 rounded-md border border-pi-border px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent" data-testid={`quiet-host-${h.id}`}>
-        {quietMutation.isPending ? "Starting quiet window…" : "Quiet alerts for 1 hour"}
-      </button>
-      {quietMutation.isError && <p role="alert" className="mt-1 text-xs text-pi-error">Couldn't start quiet window: {quietMutation.error.message}</p>}
-      {h.capabilities?.logs && <label className="mt-3 inline-flex items-center gap-2 text-xs text-pi-text-muted"><input type="checkbox" checked={includeLogs} onChange={(e) => setIncludeLogs(e.target.checked)} />Include up to 50 redacted log lines</label>}
-      <button type="button" disabled={diagnosticMutation.isPending} onClick={() => diagnosticMutation.mutate()} className="mt-2 block rounded-md border border-pi-border px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent" data-testid={`diagnostic-host-${h.id}`}>
-        {diagnosticMutation.isPending ? "Preparing bundle…" : "Download redacted diagnostic bundle"}
-      </button>
-      {diagnosticMutation.isError && <p role="alert" className="mt-1 text-xs text-pi-error">Couldn't create bundle: {diagnosticMutation.error.message}</p>}
+
+      <div className="border-t border-pi-border bg-pi-darker/40 px-4 py-3 space-y-2">
+        {alerts.length > 0 && (
+          <ul className="space-y-1 text-xs text-pi-text">
+            {alerts.map((a) => (
+              <li key={a.id}>
+                <Link href={alertHref(h.id, a.type)} className="inline-flex rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">
+                  {h.quietUntil ? "Suppressed · " : ""}{alertText(a).slice(h.label.length + 2)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {chip && (
+          <Link
+            href={hostHref(h.id, "apps")}
+            data-testid={`services-chip-${h.id}`}
+            data-tone={chip.tone}
+            aria-label={`Services on ${h.label}: ${chip.text}`}
+            className={cn(
+              "block truncate rounded-full px-2.5 py-0.5 text-xs text-pi-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
+              CHIP_TONE[chip.tone],
+            )}
+          >
+            Services: {chip.text}
+          </Link>
+        )}
+        {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString()}</p>}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            disabled={quietMutation.isPending}
+            onClick={() => quietMutation.mutate()}
+            className="rounded-md border border-pi-border bg-pi-card px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent"
+            data-testid={`quiet-host-${h.id}`}
+          >
+            {quietMutation.isPending ? "Starting quiet window…" : "Quiet alerts for 1 hour"}
+          </button>
+          <button
+            type="button"
+            disabled={diagnosticMutation.isPending}
+            onClick={() => diagnosticMutation.mutate()}
+            className="rounded-md border border-pi-border bg-pi-card px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent"
+            data-testid={`diagnostic-host-${h.id}`}
+          >
+            {diagnosticMutation.isPending ? "Preparing bundle…" : "Download redacted diagnostic bundle"}
+          </button>
+        </div>
+        {h.capabilities?.logs && (
+          <label className="inline-flex items-center gap-2 text-xs text-pi-text-muted">
+            <input type="checkbox" checked={includeLogs} onChange={(e) => setIncludeLogs(e.target.checked)} />
+            Include up to 50 redacted log lines
+          </label>
+        )}
+        {quietMutation.isError && <p role="alert" className="text-xs text-pi-error">Couldn't start quiet window: {quietMutation.error.message}</p>}
+        {diagnosticMutation.isError && <p role="alert" className="text-xs text-pi-error">Couldn't create bundle: {diagnosticMutation.error.message}</p>}
+      </div>
     </li>
   );
 }
@@ -297,6 +336,7 @@ function InventoryDrift() {
 export default function HostsOverview() {
   const q = useOverview();
   const [filter, setFilter] = useState<FleetFilter>("all");
+  const [sortBy, setSortBy] = useState<"attention" | "name" | "cpu" | "temp">("attention");
   const [hostsHome, setHostsHome] = useState(hostsHomePreferenceEnabled);
   if (q.isPending) return <p className="text-sm text-pi-text-muted">Loading hosts…</p>;
   if (q.isError) return <p className="text-sm text-pi-text-muted" role="alert">Couldn't load the overview: {q.error.message}</p>;
@@ -308,7 +348,14 @@ export default function HostsOverview() {
     const attention = hostNeedsAttention({ status: h.status, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
     return { h, attention, stale };
   });
-  const ordered = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
+  const baseOrdered = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
+  const ordered = sortBy === "attention"
+    ? baseOrdered
+    : [...baseOrdered].sort((a, b) => {
+        if (sortBy === "name") return a.label.localeCompare(b.label);
+        if (sortBy === "cpu") return (b.sample?.cpu ?? -1) - (a.sample?.cpu ?? -1);
+        return (b.sample?.temperature ?? -1) - (a.sample?.temperature ?? -1);
+      });
   const counts = {
     healthy: rows.filter(({ attention }) => !attention).length,
     attention: rows.filter(({ attention, h }) => attention && h.status !== "offline").length,
@@ -316,32 +363,65 @@ export default function HostsOverview() {
   };
   const filters: { id: FleetFilter; label: string }[] = [{ id: "all", label: `All (${rows.length})` }, { id: "healthy", label: `Healthy (${counts.healthy})` }, { id: "attention", label: `Attention (${counts.attention})` }, { id: "offline", label: `Offline (${counts.offline})` }];
   return (
-    <section aria-labelledby="hosts-title">
-      <h1 id="hosts-title" className="mb-4 text-lg font-semibold text-pi-text">All hosts</h1>
-      <dl className="mb-4 grid grid-cols-3 gap-3 rounded-xl border border-pi-border bg-pi-card p-4" data-testid="fleet-summary">
+    <section aria-labelledby="hosts-title" className="space-y-5">
+      <h1 id="hosts-title" className="text-lg font-semibold text-pi-text">All hosts</h1>
+      <dl className="grid grid-cols-3 gap-3 rounded-xl border border-pi-border bg-pi-card p-4" data-testid="fleet-summary">
         <Stat label="Healthy" value={String(counts.healthy)} />
         <Stat label="Attention" value={String(counts.attention)} />
         <Stat label="Offline" value={String(counts.offline)} />
       </dl>
-      <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filter hosts">
-        {filters.map(({ id, label }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={cn("rounded-full border px-3 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent", filter === id ? "border-pi-accent bg-pi-accent text-pi-on-accent" : "border-pi-border bg-pi-card text-pi-text hover:bg-pi-card-hover")}>{label}</button>)}
-        <label className="ml-auto inline-flex items-center gap-2 text-sm text-pi-text">
-          <input type="checkbox" checked={hostsHome} onChange={(e) => { setHostsHome(e.target.checked); setHostsHomePreference(e.target.checked); }} className="accent-pi-accent" />
-          Start on All hosts
-        </label>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Filter hosts">
+        {filters.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            onClick={() => setFilter(id)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
+              filter === id ? "border-pi-accent bg-pi-accent text-pi-on-accent" : "border-pi-border bg-pi-card text-pi-text hover:bg-pi-card-hover",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-1.5 text-xs text-pi-text-muted">
+            Sort
+            <select
+              aria-label="Sort hosts"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "attention" | "name" | "cpu" | "temp")}
+              className="h-8 rounded-md border border-pi-border bg-pi-card px-2 text-xs text-pi-text"
+              data-testid="hosts-sort"
+            >
+              <option value="attention">Attention first</option>
+              <option value="name">Name (A–Z)</option>
+              <option value="cpu">CPU (high–low)</option>
+              <option value="temp">Temperature (high–low)</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-pi-text">
+            <input type="checkbox" checked={hostsHome} onChange={(e) => { setHostsHome(e.target.checked); setHostsHomePreference(e.target.checked); }} className="accent-pi-accent" />
+            Start on All hosts
+          </label>
+        </div>
       </div>
-      <AlertPolicyEditor />
-      <InventoryDrift />
-      <CapabilityDiagnostics hosts={q.data.hosts} />
+
+      {/* Host tiles appear first (above fleet admin panels) so status is visible above the fold. */}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
         {ordered.map(({ id }) => {
           const row = rows.find(({ h }) => h.id === id)!;
           return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;
         })}
       </ul>
-      <p className="mt-4 text-xs text-pi-text-muted">
-        Numbers are the hub's one-minute samples; history is kept {q.data.historyHours} h.
+      <p className="text-xs text-pi-text-muted">
+        Numbers are the hub's one-minute samples; history is kept {q.data.historyHours} h (hourly rollups up to 90 d).
       </p>
+
+      <AlertPolicyEditor />
+      <InventoryDrift />
+      <CapabilityDiagnostics hosts={q.data.hosts} />
     </section>
   );
 }
