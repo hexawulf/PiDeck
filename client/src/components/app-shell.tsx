@@ -3,7 +3,8 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Clock, FileText, Grid, KeySquare, LogOut, RefreshCw, Server, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/toaster";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import AboutModal from "@/components/modals/about-modal";
 import { RefreshControl } from "@/components/refresh-control";
@@ -20,13 +21,12 @@ import { useHost, useHostSummary, useHosts } from "@/hosts/HostProvider";
 import { compactUptime } from "@/lib/format";
 import { hostHref, remoteTabs } from "@/hosts/host-path";
 import { widgetQueryKey } from "@/widgets/useWidgetQuery";
-import Dashboard from "@/pages/dashboard";
-import LogViewer from "@/components/log-viewer";
-import AppMonitor from "@/components/app-monitor";
-import CronManager from "@/components/cron-manager";
-import Settings from "@/pages/settings";
-
-// The overview and remote logs are their own chunks: most visits never open them.
+// Route tabs are lazy chunks so /dashboard does not download LogViewer, Settings forms, or Cron.
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const LogViewer = lazy(() => import("@/components/log-viewer"));
+const AppMonitor = lazy(() => import("@/components/app-monitor"));
+const CronManager = lazy(() => import("@/components/cron-manager"));
+const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
 
@@ -102,7 +102,9 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
   }, [tab, current.label, host.isLocal, hostLabel]);
 
   return (
-    <div className="min-h-screen bg-pi-dark">
+    <TooltipProvider>
+      <Toaster />
+      <div className="min-h-screen bg-pi-dark">
       <AlertToasts />
       <header className="z-10 w-full bg-pi-dark px-4 py-3 text-pi-text shadow-md">
         <div className="mx-auto max-w-7xl sm:px-6 lg:px-8">
@@ -230,6 +232,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
         </div>
       </main>
       {commands.dialogs}
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }

@@ -1,0 +1,8 @@
+{
+  "routes": {
+    "/": { "maxGzKb": 120 },
+    "/login": { "maxGzKb": 150 },
+    "/dashboard": { "maxGzKb": 230 }
+  },
+  "maxSingleChunkGzKb": 200
+}

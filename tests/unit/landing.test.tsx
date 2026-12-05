@@ -6,9 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
-const auth = vi.hoisted(() => ({ state: { isAuthenticated: false, isLoading: false } }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ ...auth.state, user: undefined }) }));
+const auth = vi.hoisted(() => ({ state: { isAuthenticated: false, isLoading: false }, hint: false }));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ ...auth.state, user: undefined }),
+  hasSignedInHint: () => auth.hint,
+}));
 // The protected shell and the login page aren't under test here; keep them trivial.
+vi.mock("@/components/authenticated-app", () => ({ default: () => <div data-testid="shell" /> }));
 vi.mock("@/components/app-shell", () => ({ default: () => <div data-testid="shell" />, isTabId: (t: string) => t === "dashboard" || t === "logs" }));
 vi.mock("@/pages/login", () => ({ default: () => <div data-testid="login-page" /> }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button type="button">theme</button> }));
@@ -30,6 +34,7 @@ function renderAt(path: string) {
 afterEach(() => {
   cleanup();
   auth.state = { isAuthenticated: false, isLoading: false };
+  auth.hint = false;
 });
 
 describe("landing page on /", () => {
@@ -60,8 +65,17 @@ describe("landing page on /", () => {
     expect(screen.queryByTestId("landing-preview")).toBeNull();
   });
 
-  it("waits for the session check before deciding", () => {
+  it("paints the landing page immediately for unknown visitors while auth is loading", async () => {
     auth.state = { isAuthenticated: false, isLoading: true };
+    auth.hint = false;
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "PiDeck" })).toBeTruthy();
+    expect(screen.getByTestId("landing-preview")).toBeTruthy();
+  });
+
+  it("avoids flashing the landing page when a returning signed-in hint is present", () => {
+    auth.state = { isAuthenticated: false, isLoading: true };
+    auth.hint = true;
     renderAt("/");
     expect(screen.getByText("Loading...")).toBeTruthy();
     expect(screen.queryByTestId("landing-preview")).toBeNull();
