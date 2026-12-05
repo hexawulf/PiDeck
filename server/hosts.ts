@@ -1,7 +1,7 @@
 // The hub side of multi-host (docs/plans/multi-host.md): host status for
 // GET /api/hosts and the read-only proxy behind GET /api/hosts/:id/*.
 //
-//   browser ─► hub /api/hosts/piapps2/metrics/ram
+//   browser ─► hub /api/hosts/pi-media/metrics/ram
 //                │ host from the registry only (never a URL from the client)
 //                │ path: exact allowlist match on the raw URL (agent-api.ts)
 //                ▼

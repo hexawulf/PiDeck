@@ -61,8 +61,8 @@ describe("agent token", () => {
     expect(agentConfig({ PIDECK_AGENT_TOKEN_SHA256: HASH })).toEqual({ port: 5016, bind: "127.0.0.1", tokenSha256: HASH });
     expect(agentConfig({ PIDECK_AGENT_TOKEN_SHA256: HASH, PIDECK_AGENT_PORT: "0" })).toHaveProperty("error");
     expect(agentConfig({ PIDECK_AGENT_TOKEN_SHA256: HASH, PIDECK_AGENT_BIND: "1.2.3.4; rm" })).toHaveProperty("error");
-    expect(agentConfig({ PIDECK_AGENT_TOKEN_SHA256: HASH, PIDECK_AGENT_BIND: "192.168.50.120", PIDECK_AGENT_PORT: "6000" }))
-      .toEqual({ port: 6000, bind: "192.168.50.120", tokenSha256: HASH });
+    expect(agentConfig({ PIDECK_AGENT_TOKEN_SHA256: HASH, PIDECK_AGENT_BIND: "192.0.2.20", PIDECK_AGENT_PORT: "6000" }))
+      .toEqual({ port: 6000, bind: "192.0.2.20", tokenSha256: HASH });
   });
 });
 
@@ -206,32 +206,32 @@ describe("allowlist and hub path normalisation", () => {
     expect(agentAllows("GET", "/api/system/history")).toBe(false);
   });
   it("maps hub URLs to agent paths", () => {
-    expect(agentPathFromHubUrl("/api/hosts/piapps2/metrics/ram", "piapps2")).toBe("/api/metrics/ram");
-    expect(agentPathFromHubUrl("/api/hosts/piapps2/metrics/ram/", "piapps2")).toBe("/api/metrics/ram");
-    expect(agentPathFromHubUrl("/api/hosts/piapps2/agent/info", "piapps2")).toBe("/api/agent/info");
-    expect(agentPathFromHubUrl("/api/hosts/piapps2/docker/containers", "piapps2")).toBe("/api/docker/containers");
+    expect(agentPathFromHubUrl("/api/hosts/pi-media/metrics/ram", "pi-media")).toBe("/api/metrics/ram");
+    expect(agentPathFromHubUrl("/api/hosts/pi-media/metrics/ram/", "pi-media")).toBe("/api/metrics/ram");
+    expect(agentPathFromHubUrl("/api/hosts/pi-media/agent/info", "pi-media")).toBe("/api/agent/info");
+    expect(agentPathFromHubUrl("/api/hosts/pi-media/docker/containers", "pi-media")).toBe("/api/docker/containers");
   });
   it.each([
-    "/api/hosts/piapps2/metrics/../auth/me",
-    "/api/hosts/piapps2/metrics/%2e%2e/auth/me",
-    "/api/hosts/piapps2/metrics%2Fram",
-    "/api/hosts/piapps2/metrics/%72am",
-    "/api/hosts/piapps2//metrics/ram",
-    "/api/hosts/piapps2/metrics//ram",
-    "/api/hosts/piapps2/metrics\\ram",
-    "/api/hosts/piapps2/metrics/ram?x=1",
-    "/api/hosts/piapps2/metrics/ram#x",
-    "/api/hosts/piapps2/metrics/ram;x",
-    "/api/hosts/piapps2/METRICS/RAM",
-    "/api/hosts/piapps2/metrics/ram/.",
-    "/api/hosts/piapps2/system/history",
-    "/api/hosts/piapps2/system/update",
-    "/api/hosts/piapps2/auth/login",
-    "/api/hosts/piapps2/",
-    "/api/hosts/piapps2",
+    "/api/hosts/pi-media/metrics/../auth/me",
+    "/api/hosts/pi-media/metrics/%2e%2e/auth/me",
+    "/api/hosts/pi-media/metrics%2Fram",
+    "/api/hosts/pi-media/metrics/%72am",
+    "/api/hosts/pi-media//metrics/ram",
+    "/api/hosts/pi-media/metrics//ram",
+    "/api/hosts/pi-media/metrics\\ram",
+    "/api/hosts/pi-media/metrics/ram?x=1",
+    "/api/hosts/pi-media/metrics/ram#x",
+    "/api/hosts/pi-media/metrics/ram;x",
+    "/api/hosts/pi-media/METRICS/RAM",
+    "/api/hosts/pi-media/metrics/ram/.",
+    "/api/hosts/pi-media/system/history",
+    "/api/hosts/pi-media/system/update",
+    "/api/hosts/pi-media/auth/login",
+    "/api/hosts/pi-media/",
+    "/api/hosts/pi-media",
     "/api/hosts/other/metrics/ram",
   ])("rejects %s", (url) => {
-    expect(agentPathFromHubUrl(url, "piapps2")).toBeNull();
+    expect(agentPathFromHubUrl(url, "pi-media")).toBeNull();
   });
   it("rejects a bad host id", () => {
     expect(agentPathFromHubUrl("/api/hosts/../metrics/ram", "..")).toBeNull();

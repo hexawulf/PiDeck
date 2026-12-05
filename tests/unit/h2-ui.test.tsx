@@ -25,19 +25,19 @@ afterEach(() => {
 });
 
 const alert = (over: Partial<AlertView>): AlertView => ({
-  id: 1, hostId: "piapps2", hostLabel: "piapps2", type: "temperature", severity: "warning",
+  id: 1, hostId: "pi-media", hostLabel: "pi-media", type: "temperature", severity: "warning",
   message: "Temperature above 70 °C (75.0 °C)", startedAt: "2026-09-29T00:12:00.000Z", resolvedAt: null, ...over,
 });
 
 describe("alert texts name the host", () => {
   it("temperature and offline", () => {
-    expect(alertText(alert({}))).toBe("piapps2: temperature above 70 °C (75.0 °C)");
+    expect(alertText(alert({}))).toBe("pi-media: temperature above 70 °C (75.0 °C)");
     const off = alertText(alert({ type: "offline", severity: "critical", message: "x" }));
-    expect(off).toMatch(/^piapps2: offline since \d\d:\d\d/);
+    expect(off).toMatch(/^pi-media: offline since \d\d:\d\d/);
   });
   it("resolved", () => {
-    expect(resolvedText(alert({ type: "offline" }))).toBe("piapps2: back online");
-    expect(resolvedText(alert({}))).toBe("piapps2: temperature back to normal");
+    expect(resolvedText(alert({ type: "offline" }))).toBe("pi-media: back online");
+    expect(resolvedText(alert({}))).toBe("pi-media: temperature back to normal");
   });
 });
 
@@ -47,12 +47,12 @@ describe("AlertToasts", () => {
     client.setQueryData([ALERTS_URL], [alert({})]);
     render(<QueryClientProvider client={client}><AlertToasts /></QueryClientProvider>);
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
-    expect(toast.mock.calls[0][0].description).toBe("piapps2: temperature above 70 °C (75.0 °C)");
+    expect(toast.mock.calls[0][0].description).toBe("pi-media: temperature above 70 °C (75.0 °C)");
     act(() => client.setQueryData([ALERTS_URL], [alert({})]));
     expect(toast).toHaveBeenCalledTimes(1);
     act(() => client.setQueryData([ALERTS_URL], [alert({ resolvedAt: "2026-09-29T00:20:00.000Z" })]));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
-    expect(toast.mock.calls[1][0].description).toBe("piapps2: temperature back to normal");
+    expect(toast.mock.calls[1][0].description).toBe("pi-media: temperature back to normal");
   });
   it("never toasts 'resolved' for an alert it didn't see open", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => new Promise(() => {}) } } });
@@ -115,14 +115,14 @@ describe("navigation", () => {
   });
   it("switching host from /hosts opens its dashboard", () => {
     expect(tabOnHost("hosts", "local")).toBe("dashboard");
-    expect(tabOnHost("hosts", "piapps2")).toBe("dashboard");
+    expect(tabOnHost("hosts", "pi-media")).toBe("dashboard");
   });
   it("g o goes to the overview", () => {
     expect(resolveKey({ key: "o", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, "g", { typing: false, dialogOpen: false }).action).toBe("go-overview");
   });
   it("the palette offers All hosts when there are remote hosts", () => {
     const navigate = vi.fn();
-    const hosts = [{ id: "local", label: "piapps", status: "online" }, { id: "p2", label: "piapps2", status: "online" }];
+    const hosts = [{ id: "local", label: "hub", status: "online" }, { id: "p2", label: "pi-media", status: "online" }];
     const actions = buildActions({
       navigate, path: "/hosts", canEdit: false, editing: false, setEditing: vi.fn(), resolvedTheme: "light", toggleTheme: vi.fn(),
       density: "comfortable", setDensity: vi.fn(), paused: false, setPaused: vi.fn(), refresh: vi.fn(), logs: [], pins: [],

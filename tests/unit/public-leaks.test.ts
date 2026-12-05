@@ -1,0 +1,74 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SCRIPT = path.resolve(__dirname, "../../scripts/check-public-leaks.sh");
+
+function runGuard(files: string[]): { ok: boolean; output: string } {
+  try {
+    const out = execFileSync("bash", [SCRIPT, ...files], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { ok: true, output: out };
+  } catch (err) {
+    const e = err as { stdout?: string; stderr?: string };
+    return { ok: false, output: `${e.stdout ?? ""}${e.stderr ?? ""}` };
+  }
+}
+
+function withTempFile(content: string, fn: (file: string) => void) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pideck-leaks-"));
+  const file = path.join(dir, "sample.txt");
+  try {
+    fs.writeFileSync(file, content, "utf8");
+    fn(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("scripts/check-public-leaks.sh", () => {
+  it("passes on clean documentation addresses, neutral paths, allowlisted emails and systemd units", () => {
+    withTempFile(
+      [
+        "host=192.0.2.10",
+        "tunnel=10.20.0.1",
+        "path=/home/pi/logs/app.log",
+        "contact=dev@0xwulf.dev",
+        "example=admin@example.com",
+        "unit=wg-quick@wg-pideck.service",
+        "pg=postgresql@18-main.service",
+      ].join("\n"),
+      (file) => {
+        const res = runGuard([file]);
+        expect(res.ok, res.output).toBe(true);
+        expect(res.output).toContain("check-public-leaks: OK");
+      },
+    );
+  });
+
+  it("fails on private 192.168.x.x IPv4 addresses", () => {
+    const privateIp = ["192", "168", "99", "10"].join(".");
+    withTempFile(`PIDECK_AGENT_BIND=${privateIp}\n`, (file) => {
+      const res = runGuard([file]);
+      expect(res.ok).toBe(false);
+      expect(res.output).toContain("192.168");
+    });
+  });
+
+  it("fails on non-placeholder /home/<user>/ paths", () => {
+    withTempFile("LOG=/home/alice/logs/pideck.log\n", (file) => {
+      const res = runGuard([file]);
+      expect(res.ok).toBe(false);
+      expect(res.output).toContain("/home/<user>/");
+    });
+  });
+
+  it("fails on non-allowlisted e-mail addresses", () => {
+    withTempFile("Author: alice@personal.net\n", (file) => {
+      const res = runGuard([file]);
+      expect(res.ok).toBe(false);
+      expect(res.output).toContain("Non-allowlisted e-mail");
+    });
+  });
+});

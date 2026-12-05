@@ -8,7 +8,7 @@
 //   neither header (curl, scripts/install.sh) → pass: no browser, so no ambient cookie
 //
 // Browsers send Origin on every POST, so a page on another origin — another
-// *.piapps.dev app included, which SameSite cookies do not stop — is refused.
+// *.example.com app included, which SameSite cookies do not stop — is refused.
 // Only hosts are compared, never the scheme: a proxy that doesn't forward the
 // scheme must not lock everyone out, and the session cookie is Secure anyway.
 import type { NextFunction, Request, Response } from "express";

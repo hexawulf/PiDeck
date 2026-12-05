@@ -5,7 +5,7 @@ decided 2026-09-29 (see "Decisions"). Owner: 0xWulf.
 Base: v2.4.0 (032f015). Parent plan: [multi-host.md](./multi-host.md) (H1 shipped as 2.4.0).
 
 ## Goal
-Every machine gets what piapps already has: history charts, alerts, and
+Every machine gets what hub already has: history charts, alerts, and
 data recorded even when no tab is open. Plus an **"All hosts" overview**:
 one tile per machine, click through to its dashboard.
 
@@ -17,14 +17,14 @@ one tile per machine, click through to its dashboard.
 5. **Overview page** `/hosts` and history/alerts on remote dashboards.
 
 ## Non-goals (later phases)
-- WireGuard, piapps3/piapps4 (H3); remote actions and remote logs (H4).
+- WireGuard, vps-edge/vps-west (H3); remote actions and remote logs (H4).
 - New alert types beyond temperature (keep the rule, make it per host).
 - Longer retention than 24 h (make it configurable, keep the default).
 
 ## Where we are (facts from prod, re-checked read-only 2026-09-29)
 | Item | State |
 |---|---|
-| Postgres | 18.6 on piapps (hub) and piapps2; only schema `public`; tables `users`, `sessions`, `user_sessions`, `historical_metrics` |
+| Postgres | 18.6 on hub (hub) and pi-media; only schema `public`; tables `users`, `sessions`, `user_sessions`, `historical_metrics` |
 | `historical_metrics` | 1,437 rows, 352 kB, pruned to 24 h each tick; **only a PK index** (no timestamp index) |
 | **Timestamps** | `historical_metrics.timestamp` is `timestamp` **without time zone** (drizzle `mode: 'string'`) and holds **UTC** values written by the app as ISO strings. The DB `TimeZone` is **Asia/Taipei**. `now()`/`defaultNow()`/`localtimestamp` in SQL give **Taipei local** time → never compare this column with `now()`; see "Schema changes" |
 | `users` | 1 admin row; unique constraint `users_username_unique` (from `.unique()` in schema.ts) **and** a redundant non-unique `idx_users_username` from the old hand-written `migrations/0001_…sql`, **not declared in `shared/schema.ts`** (drift) |
@@ -35,8 +35,8 @@ one tile per machine, click through to its dashboard.
 | Alerts | in memory in `SystemService` (`activeAlerts`, `server/services/system.ts`), temperature only; served by `server/routes/system.ts` and `server/routes/compat.ts` as `/api/system/alerts`; client `use-alerts.ts` |
 | Sampler | `server/services/sampler.ts`: 60 s tick, `pg_try_advisory_xact_lock`, insert row + prune > 24 h (`SystemService.pruneHistory`, cutoff computed in JS as a UTC ISO string) + temperature check (per process, no DB) |
 | History | `/api/system/history` (`server/routes.ts`), client `use-system-info.ts` with `scope: "hub"` |
-| Agent | piapps2, 2.4.0 (systemd `pideck-agent`); allowlist in `server/agent-api.ts`; `/api/agent/info` already returns `capabilities: { read, actions, logs, paths }` → add `sample: true` there; no raw counters endpoint |
-| Hub | piapps, pm2 `pideck` 2.4.0 online; `main` = c391a8c (this plan on top of v2.4.0) |
+| Agent | pi-media, 2.4.0 (systemd `pideck-agent`); allowlist in `server/agent-api.ts`; `/api/agent/info` already returns `capabilities: { read, actions, logs, paths }` → add `sample: true` there; no raw counters endpoint |
+| Hub | hub, pm2 `pideck` 2.4.0 online; `main` = c391a8c (this plan on top of v2.4.0) |
 
 ## M0 — schema migrations (first; separate commit series)
 **Design**
@@ -73,7 +73,7 @@ one tile per machine, click through to its dashboard.
 
 **Testing M0 on a copy of prod (mandatory before rollout)**
 - `pg_dump -Fc` prod → restore into a scratch database (e.g. `pideck_migtest`
-  on piapps2's Postgres) → run baseline mark + all H2 migrations → run the app
+  on pi-media's Postgres) → run baseline mark + all H2 migrations → run the app
   against it → verify rows, users/login, `user_sessions` untouched.
 
 ## Schema changes (migrations 0001+ after the baseline)
@@ -126,9 +126,9 @@ tick (60 s, advisory lock)
   `(host_id, type)`.
 - `/api/system/alerts` keeps working for the local host; new
   `GET /api/alerts?host=<id|all>` for the UI.
-- Toasts name the host ("piapps2: temperature above 70 °C").
+- Toasts name the host ("pi-media: temperature above 70 °C").
 - Offline for > 5 minutes (decided; `PIDECK_OFFLINE_ALERT_MINUTES`, default
-  5) → an "offline" alert for that host, **with a toast** ("piapps2: offline
+  5) → an "offline" alert for that host, **with a toast** ("pi-media: offline
   since 08:12"); resolves when it's back (resolve toast too). A wrong token
   or an agent < 2.5 is not "offline" (it has its own status), and a hub
   restart must not raise offline alerts for hosts it simply hasn't polled yet.
@@ -185,15 +185,15 @@ tick (60 s, advisory lock)
   E2E under ~6 min.
 
 ## Rollout
-1. Cloud session on `feat/multi-host-h2`; review worktree on piapps; all suites.
+1. Cloud session on `feat/multi-host-h2`; review worktree on hub; all suites.
 2. **Migration dress rehearsal:** `pg_dump -Fc` prod → restore to
-   `pideck_migtest` on piapps2 → run the branch's `db:migrate` against it →
+   `pideck_migtest` on pi-media → run the branch's `db:migrate` against it →
    start a throwaway hub on it → check history, login, `user_sessions`.
-3. Update the piapps2 agent first (it must serve `/api/agent/sample`):
+3. Update the pi-media agent first (it must serve `/api/agent/sample`):
    `git pull && ./scripts/install.sh --update --yes`.
 4. Hub: backups (dist, `.env`, **pg_dump**), fast-forward, `install.sh
    --update` (migrates), restart; verify local history continuous,
-   piapps2 history filling in, overview page, alerts.
+   pi-media history filling in, overview page, alerts.
 5. Release 2.5.0; drop `pideck_migtest`.
 
 ## Decisions (operator, 2026-09-29; were the open questions)

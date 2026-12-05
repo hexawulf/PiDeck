@@ -61,7 +61,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 
 function hub(answer: (url: string) => Response | Promise<Response>) {
   const fetchImpl = vi.fn(async (url: string) => answer(url));
-  const h = createHostHub({ hosts: [{ id: "p2", label: "piapps2", url: "http://p2:5016", token: TOKEN }], fetchImpl: fetchImpl as unknown as typeof fetch, cacheMs: 0 });
+  const h = createHostHub({ hosts: [{ id: "p2", label: "pi-media", url: "http://p2:5016", token: TOKEN }], fetchImpl: fetchImpl as unknown as typeof fetch, cacheMs: 0 });
   return { h, fetchImpl };
 }
 
@@ -113,8 +113,8 @@ describe("hub proxy for remote logs", () => {
 
 describe("audit line", () => {
   it("names host, source, user; never anything the caller controls freely", () => {
-    expect(remoteLogAuditLine({ host: "p2", source: "docker_plex", user: 1, ip: "192.168.50.10", status: 200 })).toBe(
-      "[logs] remote read host=p2 source=docker_plex user=1 ip=192.168.50.10 status=200",
+    expect(remoteLogAuditLine({ host: "p2", source: "docker_plex", user: 1, ip: "192.0.2.10", status: 200 })).toBe(
+      "[logs] remote read host=p2 source=docker_plex user=1 ip=192.0.2.10 status=200",
     );
     expect(remoteLogAuditLine({ host: "p2", source: "x", user: "a b\n", ip: "evil\nline", status: 404 })).toBe("[logs] remote read host=p2 source=x user=? ip=? status=404");
   });
@@ -122,14 +122,14 @@ describe("audit line", () => {
 
 describe("audit throttle (2.6.1)", () => {
   const read = (over: Partial<{ host: string; source: string; user: unknown; ip: string; status: number }> = {}) =>
-    ({ host: "ds920", source: "docker_plex", user: 1, ip: "192.168.50.74", status: 200, ...over });
+    ({ host: "nas", source: "docker_plex", user: 1, ip: "192.0.2.74", status: 200, ...over });
   it("logs the first read, stays quiet while the log polls, then reports the polls after the window", () => {
     let t = 0;
     const audit = createRemoteLogAudit({ windowMs: 600_000, now: () => t });
-    expect(audit(read())).toBe("[logs] remote read host=ds920 source=docker_plex user=1 ip=192.168.50.74 status=200");
+    expect(audit(read())).toBe("[logs] remote read host=nas source=docker_plex user=1 ip=192.0.2.74 status=200");
     for (let i = 0; i < 99; i++) { t += 5_000; expect(audit(read())).toBeNull(); } // Live refresh for ~8 min
     t = 600_000;
-    expect(audit(read())).toBe("[logs] remote read host=ds920 source=docker_plex user=1 ip=192.168.50.74 status=200 polls=99");
+    expect(audit(read())).toBe("[logs] remote read host=nas source=docker_plex user=1 ip=192.0.2.74 status=200 polls=99");
     t += 5_000;
     expect(audit(read())).toBeNull();
   });
@@ -139,10 +139,10 @@ describe("audit throttle (2.6.1)", () => {
     expect(audit(read())).not.toBeNull();
     expect(audit(read({ source: "docker_sonarr" }))).not.toBeNull();
     expect(audit(read({ user: 2 }))).not.toBeNull();
-    expect(audit(read({ ip: "192.168.50.120" }))).not.toBeNull();
-    expect(audit(read({ host: "piapps2" }))).not.toBeNull();
+    expect(audit(read({ ip: "192.0.2.20" }))).not.toBeNull();
+    expect(audit(read({ host: "pi-media" }))).not.toBeNull();
     t += 1_000;
-    expect(audit(read({ status: 502 }))).toBe("[logs] remote read host=ds920 source=docker_plex user=1 ip=192.168.50.74 status=502");
+    expect(audit(read({ status: 502 }))).toBe("[logs] remote read host=nas source=docker_plex user=1 ip=192.0.2.74 status=502");
     expect(audit(read({ status: 404 }))).not.toBeNull();
     expect(audit(read())).toBeNull(); // the error line restarted the window
   });

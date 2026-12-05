@@ -29,10 +29,10 @@ describe("helpers", () => {
     expect(tabOnHost("cron", "p2", true)).toBe("dashboard");
   });
   it("remote pin ids are per host and never collide with local ids", () => {
-    expect(remotePinId("piapps2", "docker_plex")).toBe("h:piapps2:docker_plex");
-    expect(parseRemotePinId("h:piapps2:docker_plex")).toEqual({ hostId: "piapps2", sourceId: "docker_plex" });
+    expect(remotePinId("pi-media", "docker_plex")).toBe("h:pi-media:docker_plex");
+    expect(parseRemotePinId("h:pi-media:docker_plex")).toEqual({ hostId: "pi-media", sourceId: "docker_plex" });
     for (const bad of ["home_x", "h:PIAPPS:x", "h:p2:../x", "h:p2", "h::x"]) expect(parseRemotePinId(bad)).toBeNull();
-    expect(remoteLogHref("piapps2", "file_syslog", "sshd")).toBe("/h/piapps2/logs?log=file_syslog&grep=sshd");
+    expect(remoteLogHref("pi-media", "file_syslog", "sshd")).toBe("/h/pi-media/logs?log=file_syslog&grep=sshd");
     expect(isPinStale("h:p2:x", new Set(["home_a"]), new Set())).toBe(false); // not in the local list ≠ stale
     expect(isPinStale("h:p2:x", null, new Set(["h:p2:x"]))).toBe(true);
     expect(isPinStale("home_b", new Set(["home_a"]), new Set())).toBe(true);
@@ -53,9 +53,9 @@ describe("helpers", () => {
     const base = {
       navigate, canEdit: false, editing: false, setEditing: vi.fn(), resolvedTheme: "light", toggleTheme: vi.fn(), density: "comfortable", setDensity: vi.fn(),
       paused: false, setPaused: vi.fn(), refresh: vi.fn(), logs: [], requestUpdate: vi.fn(), showHelp: vi.fn(),
-      hosts: [{ id: "local", label: "hub", status: "online" }, { id: "p2", label: "piapps2", status: "online", logs: true }, { id: "p3", label: "old", status: "online" }],
+      hosts: [{ id: "local", label: "hub", status: "online" }, { id: "p2", label: "pi-media", status: "online", logs: true }, { id: "p3", label: "old", status: "online" }],
     };
-    const on = buildActions({ ...base, path: "/h/p2/dashboard", hostId: "p2", pins: [{ logId: "h:p2:file_syslog", grep: "sshd", label: "piapps2: Syslog" }] } as unknown as PaletteContext);
+    const on = buildActions({ ...base, path: "/h/p2/dashboard", hostId: "p2", pins: [{ logId: "h:p2:file_syslog", grep: "sshd", label: "pi-media: Syslog" }] } as unknown as PaletteContext);
     on.find((a) => a.id === "go-logs")!.perform();
     expect(navigate).toHaveBeenLastCalledWith("/h/p2/logs");
     on.find((a) => a.id.startsWith("pin:h:p2"))!.perform();
@@ -79,7 +79,7 @@ describe("RemoteLogs", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       seen.push(url);
       const body = url.includes("/api/hosts?") || url === "/api/hosts"
-        ? [{ id: "local", label: "hub", local: true, status: "online", version: "2.6.0", lastSeen: null }, { id: "p2", label: "piapps2", local: false, status: "online", version: "2.6.0", lastSeen: null, logs: true }]
+        ? [{ id: "local", label: "hub", local: true, status: "online", version: "2.6.0", lastSeen: null }, { id: "p2", label: "pi-media", local: false, status: "online", version: "2.6.0", lastSeen: null, logs: true }]
         : url.startsWith("/api/hosts/p2/agent/logs/file_syslog")
           ? { id: "file_syslog", label: "Syslog", lines: ["boot ok", "curl -H Authorization: [REDACTED]"], truncated: true, redacted: 1, redactedLines: [1] }
           : LIST;
@@ -117,7 +117,7 @@ describe("RemoteLogs", () => {
     expect(await blobs[0].text()).toBe("boot ok\ncurl -H Authorization: [REDACTED]\n");
     vi.restoreAllMocks();
     fireEvent.click(screen.getByRole("button", { name: "Pin" }));
-    await waitFor(() => expect(screen.getByTestId("remote-pins").textContent).toContain("piapps2: Syslog"));
+    await waitFor(() => expect(screen.getByTestId("remote-pins").textContent).toContain("pi-media: Syslog"));
     fireEvent.click(auth);
     expect((await screen.findByTestId("unreadable")).textContent).toContain("adm on Ubuntu");
   });

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Remove what scripts/install.sh set up: the pm2 app or systemd
 #              unit (hub) or the pideck-agent unit and the ufw rule the
 #              installer added (agent), and /etc/sudoers.d/pideck. Keeps the database, .env

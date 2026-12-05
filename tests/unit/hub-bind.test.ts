@@ -23,7 +23,7 @@ describe("hubBind", () => {
 
   it("accepts loopback, IPv4, IPv6 and localhost", () => {
     expect(hubBind({ PIDECK_BIND: "127.0.0.1" })).toBe("127.0.0.1");
-    expect(hubBind({ PIDECK_BIND: " 192.168.50.10 " })).toBe("192.168.50.10");
+    expect(hubBind({ PIDECK_BIND: " 192.0.2.10 " })).toBe("192.0.2.10");
     expect(hubBind({ PIDECK_BIND: "::1" })).toBe("::1");
     expect(hubBind({ PIDECK_BIND: "localhost" })).toBe("localhost");
   });

@@ -4,7 +4,7 @@ import { isRawCounters, MAX_INTERVAL_S, ratesBetween, readCounters, type RawCoun
 const base: RawCounters = {
   sampledAt: "2026-09-29T00:00:00.000Z",
   bootId: "boot-a",
-  hostname: "piapps2",
+  hostname: "pi-media",
   cpu: { total: 100_000, idle: 80_000 },
   disk: { readSectors: 1_000, writeSectors: 2_000 },
   net: { rxBytes: 1_000_000, txBytes: 500_000 },

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Shared output, command execution, templating, .env, and host
 #              probe helpers sourced by scripts/install.sh.
 # Modified:    2026-11-20

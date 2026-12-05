@@ -387,13 +387,13 @@ Findings are ordered by severity (**High → Medium → Low → Info**) and grou
 - **Status:** `Fixed (aee1947)`
 
 #### [LOW] SECRETS-005 — Operator emails, internal LAN/tunnel IPs, hostnames, and local usernames exposed in public config templates, deploy scripts, docs, and tests
-- **Location:** `.env.example:35-37,86-100`, `deploy/dsm/start-agent.sh:1-21`, `docs/nginx/pideck.piapps.dev.conf:3-12`, `scripts/install.sh:15`, `docs/INSTALL.md:380-428,560-788`, `tests/unit/firebase-auth.test.ts:25-30`
+- **Location:** `.env.example:35-37,86-100`, `deploy/dsm/start-agent.sh:1-21`, `docs/nginx/pideck.example.conf:3-12`, `scripts/install.sh:15`, `docs/INSTALL.md:380-428,560-788`, `tests/unit/firebase-auth.test.ts:25-30`
 - **Layer:** `secrets` | **CWE:** CWE-200 | **OWASP:** A05:2021 | **Confidence:** Confirmed *(merged: `INFRA-006`)*
 - **Description:** Publicly committed templates, scripts, documentation, and unit tests contain operator email addresses (including authorized `FIREBASE_ALLOWED_EMAILS` examples), hardcoded local usernames/home directories, real domain paths, and internal RFC 1918 IP/hostname mappings.
 - **Evidence:**
   ```text
   Real operator emails, local OS usernames, and internal RFC 1918 IP/hostname references found in .env.example,
-  deploy/dsm/start-agent.sh, docs/nginx/pideck.piapps.dev.conf, scripts/install.sh, docs/INSTALL.md, and tests/unit/firebase-auth.test.ts.
+  deploy/dsm/start-agent.sh, docs/nginx/pideck.example.conf, scripts/install.sh, docs/INSTALL.md, and tests/unit/firebase-auth.test.ts.
   ```
 - **Exploit scenario:** An attacker inspecting the public repository harvests authorized Google login emails for targeted phishing and maps internal hostnames, OS usernames, and network addressing.
 - **Preconditions:** Public repository access and production use of the documented emails, usernames, or internal layout.
@@ -617,16 +617,16 @@ Findings are ordered by severity (**High → Medium → Low → Info**) and grou
 - **Status:** `Partial — NoNewPrivileges/ProtectSystem not applied: conflicts with --sudoers` (`2a299fe`, adjusted for `--sudoers` compatibility)
 
 #### [LOW] INFRA-003 — Nginx reverse-proxy templates omit explicit TLS protocol/cipher hardening and docs config forwards unconditional Connection: upgrade
-- **Location:** `deploy/nginx/pideck.conf.example:17-38`, `docs/nginx/pideck.piapps.dev.conf:7-25`
+- **Location:** `deploy/nginx/pideck.conf.example:17-38`, `docs/nginx/pideck.example.conf:7-25`
 - **Layer:** `infra` | **CWE:** CWE-327 | **OWASP:** A02:2021 | **Confidence:** Confirmed
-- **Description:** Both nginx templates omit `ssl_protocols`, `ssl_session_tickets`, and `server_tokens`; `docs/nginx/pideck.piapps.dev.conf` also uses deprecated `listen 443 ssl http2;` syntax and unconditional `Connection "upgrade"`.
+- **Description:** Both nginx templates omit `ssl_protocols`, `ssl_session_tickets`, and `server_tokens`; `docs/nginx/pideck.example.conf` also uses deprecated `listen 443 ssl http2;` syntax and unconditional `Connection "upgrade"`.
 - **Evidence:**
   ```nginx
-  # deploy/nginx/pideck.conf.example & docs/nginx/pideck.piapps.dev.conf — missing TLS hardening directives
+  # deploy/nginx/pideck.conf.example & docs/nginx/pideck.example.conf — missing TLS hardening directives
   ```
 - **Exploit scenario:** Operators deploying with manual TLS certificates (without certbot's `options-ssl-nginx.conf`) may expose deprecated TLS protocols or session-ticket reuse depending on host nginx defaults.
 - **Preconditions:** Operator copies the nginx template with manual TLS certificates.
-- **Recommended fix:** Add `ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_session_tickets off;`, and `server_tokens off;` to both templates; modernize `docs/nginx/pideck.piapps.dev.conf` and remove unconditional `Upgrade`/`Connection` headers.
+- **Recommended fix:** Add `ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_session_tickets off;`, and `server_tokens off;` to both templates; modernize `docs/nginx/pideck.example.conf` and remove unconditional `Upgrade`/`Connection` headers.
 - **Status:** `Fixed (9df308c)`
 
 #### [LOW] INFRA-005 — Agent installer defaults PIDECK_AGENT_BIND to first IP from hostname -I, binding plain-HTTP agent to public IPv4 on VPS hosts

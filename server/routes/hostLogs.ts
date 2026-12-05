@@ -12,7 +12,7 @@ const r = Router();
 const LARGE_LOG_BYTES = 50 * 1024 * 1024;
 const MAX_TAIL_LINES = 5000;
 export const MAX_LOG_LINE_LENGTH = 8 * 1024;
-// The list scans ~/logs (160+ files on piapps), nginx and the configured
+// The list scans ~/logs (160+ files on hub), nginx and the configured
 // logs; reads and list refreshes within this window share one scan (PD-16).
 const LIST_CACHE_MS = 5_000;
 const NGINX_LOG_DIR = '/var/log/nginx';

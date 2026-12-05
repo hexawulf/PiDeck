@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-// The layout seen on piapps: an NVMe disk with one partition, an SD card with two, zram.
+// The layout seen on hub: an NVMe disk with one partition, an SD card with two, zram.
 const DISKSTATS = `
  259       0 nvme0n1 100 0 28000 0 200 0 42000 0 0 0 0 0 0 0 0 0 0
  259       1 nvme0n1p1 90 0 28000 0 190 0 42000 0 0 0 0 0 0 0 0 0 0
@@ -32,7 +32,7 @@ const DISKSTATS = `
    7       0 loop0 1 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 `;
 
-function piappsTree() {
+function hubTree() {
   for (const d of ["nvme0n1", "mmcblk0"]) mk(`sys/block/${d}/device`);
   for (const d of ["zram0", "loop0", "dm-0", "md0"]) mk(`sys/block/${d}`);
   mk("proc/diskstats", DISKSTATS);
@@ -52,7 +52,7 @@ const roots = () => ({ proc: path.join(root, "proc"), sys: path.join(root, "sys"
 
 describe("disk counters", () => {
   it("counts whole physical disks only: no partitions, zram, loop, dm or md", async () => {
-    piappsTree();
+    hubTree();
     expect([...(await physicalDisks(roots()))].sort()).toEqual(["mmcblk0", "nvme0n1"]);
     // nvme0n1 28000/42000 + mmcblk0 480/13 — the partitions would have doubled it
     expect(await readDisk(roots())).toEqual({ readSectors: 28_480, writeSectors: 42_013 });
@@ -71,13 +71,13 @@ describe("disk counters", () => {
 
 describe("network counters", () => {
   it("counts physical interfaces only: no bridges, veths, docker0, WireGuard or lo", async () => {
-    piappsTree();
+    hubTree();
     expect([...(await physicalInterfaces(roots()))]).toEqual(["eth0"]);
     expect(await readNet(roots())).toEqual({ rxBytes: 1000, txBytes: 2000 });
   });
 
   it("a veth going away does not change the sum", async () => {
-    piappsTree();
+    hubTree();
     const before = await readNet(roots());
     fs.rmSync(path.join(root, "sys/class/net/veth7756bea"), { recursive: true });
     clearDeviceCache();

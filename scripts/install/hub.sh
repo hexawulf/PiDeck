@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Hub installation steps (preflight, packages, .env, Postgres,
 #              migrations, admin password, build, service, sudoers, health,
 #              summary) sourced by scripts/install.sh.

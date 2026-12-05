@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Fail if client code uses raw colors instead of theme tokens.
 #              Light/dark only works when colors come from --pi-* tokens
 #              (see client/src/index.css). Allowed: components/ui (shadcn),
