@@ -98,7 +98,7 @@ export function AppRoutes() {
       {/* Public routes */}
       <Route path="/login" component={Login} />
       <Route path="/" component={Home} />
-      <Route path="/demo">
+      <Route path="/demo" nest>
         <Suspense fallback={<Loading />}><Demo /></Suspense>
       </Route>
 

@@ -7,6 +7,7 @@
 //                                                             └─ failed    → toast with the log's name
 //   POST → 200 without `state` (an older hub)  → treated as finished
 import { toast } from "@/hooks/use-toast";
+import { clientFetch } from "@/lib/queryClient";
 
 export type UpdateStatus = {
   state?: "idle" | "running" | "succeeded" | "failed";
@@ -43,7 +44,7 @@ let watching = false;
 /** Follow the running job and toast once when it ends. One watcher at a time. */
 export function watchSystemUpdate(
   fetchStatus: () => Promise<UpdateStatus> = async () => {
-    const res = await fetch("/api/system/update", { credentials: "include" });
+    const res = await clientFetch("/api/system/update", { credentials: "include" });
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
   },

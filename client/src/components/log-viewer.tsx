@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useLocation, useSearch } from "wouter";
+import { clientFetch, isDemoInterceptorActive } from "@/lib/queryClient";
 import { useHostLogs, type LogEntry } from "@/hooks/use-host-logs";
 import { LogListItem } from "@/components/logview/log-list-item";
 import { PinnedLogs } from "@/components/logview/pinned-logs";
@@ -121,8 +122,9 @@ export default function LogViewer() {
   const [sortBy, setSortBy] = useState<"name" | "modified">("modified");
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [mountTime] = useState(() => Date.now());
+  const storagePrefix = isDemoInterceptorActive() ? "pideck.demo." : "";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    localStorage.getItem("logViewer:sidebarCollapsed") === "true"
+    localStorage.getItem(`${storagePrefix}logViewer:sidebarCollapsed`) === "true"
   );
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     () => new Set(CATEGORY_ORDER)
@@ -152,7 +154,7 @@ export default function LogViewer() {
       try {
         const params = new URLSearchParams({ tail: tailLines });
         if (grep) params.append("grep", grep);
-        const response = await fetch(`/api/hostlogs/${logId}?${params.toString()}`, {
+        const response = await clientFetch(`/api/hostlogs/${logId}?${params.toString()}`, {
           credentials: "include",
         });
         if (response.status === 404) markLogMissing(logId); // pins show it as stale
@@ -189,7 +191,7 @@ export default function LogViewer() {
       setLogContent([]);
       setReadInfo({ redacted: 0, truncated: false });
       setError(null);
-      localStorage.setItem("logViewer:lastId", log.id);
+      localStorage.setItem(`${storagePrefix}logViewer:lastId`, log.id);
       await fetchLogContent(log.id, false, grep);
     },
     [fetchLogContent, searchFilter],
@@ -202,7 +204,7 @@ export default function LogViewer() {
 
   // Persist sidebar state
   useEffect(() => {
-    localStorage.setItem("logViewer:sidebarCollapsed", String(sidebarCollapsed));
+    localStorage.setItem(`${storagePrefix}logViewer:sidebarCollapsed`, String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
   const selectedLogRef = useRef(selectedLog);
@@ -226,7 +228,7 @@ export default function LogViewer() {
       });
       return () => { cancelled = true; };
     }
-    const lastId = localStorage.getItem("logViewer:lastId");
+    const lastId = localStorage.getItem(`${storagePrefix}logViewer:lastId`);
     const log = lastId ? logs.find((l) => l.id === lastId) : undefined;
     if (log && !selectedLogRef.current) {
       void Promise.resolve().then(() => {

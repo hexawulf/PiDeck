@@ -1,3 +1,4 @@
+import { isDemoInterceptorActive } from "@/lib/queryClient";
 import type { HostSummary } from "./HostProvider";
 
 export type FleetFilter = "all" | "healthy" | "attention" | "offline";
@@ -32,10 +33,12 @@ export function filterAndSortHosts<T extends Pick<HostSummary, "id" | "status"> 
   return selected.map((host, index) => ({ host, index })).sort((a, b) => rank(a.host) - rank(b.host) || a.index - b.index).map(({ host }) => host);
 }
 
+const hostsHomeKey = () => (isDemoInterceptorActive() ? `pideck.demo.${HOSTS_HOME_PREF_KEY}` : HOSTS_HOME_PREF_KEY);
+
 export function hostsHomePreferenceEnabled(): boolean {
-  try { return window.localStorage.getItem(HOSTS_HOME_PREF_KEY) === "true"; } catch { return false; }
+  try { return window.localStorage.getItem(hostsHomeKey()) === "true"; } catch { return false; }
 }
 
 export function setHostsHomePreference(enabled: boolean): void {
-  try { window.localStorage.setItem(HOSTS_HOME_PREF_KEY, String(enabled)); } catch { /* browser storage may be disabled */ }
+  try { window.localStorage.setItem(hostsHomeKey(), String(enabled)); } catch { /* browser storage may be disabled */ }
 }
