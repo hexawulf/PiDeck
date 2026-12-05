@@ -198,7 +198,7 @@ export function offlineMessage(since: Date) {
 
 /** The type of a listed unit's alert. */
 export const serviceAlertType = (unit: string, user: boolean): AlertType => `service:${user ? "user:" : ""}${unit}`;
-/** "piapps4-mail-listener (user) is inactive" — the UI adds the host and "since …" (startedAt). */
+/** "edge-mail-listener (user) is inactive" — the UI adds the host and "since …" (startedAt). */
 export function serviceMessage(s: { unit: string; user: boolean; state: string | null }) {
   const state = s.state === "not-found" ? "not found" : s.state ?? "unknown";
   return `${s.unit}${s.user ? " (user)" : ""} is ${state}`;

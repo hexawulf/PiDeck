@@ -67,8 +67,8 @@ describe("redactLine: secrets are replaced", () => {
 
 describe("redactLine: false positives stay untouched", () => {
   it.each([
-    "Sep 29 08:12:01 piapps2 sshd[123]: Failed password for invalid user admin from 1.2.3.4 port 22",
-    "Sep 29 08:12:01 piapps2 sshd[123]: Accepted publickey for zk from 192.168.50.102",
+    "Sep 29 08:12:01 pi-media sshd[123]: Failed password for invalid user admin from 1.2.3.4 port 22",
+    "Sep 29 08:12:01 pi-media sshd[123]: Accepted publickey for pi from 192.0.2.10",
     "pam_unix(sshd:auth): authentication failure; logname= uid=0",
     "openai usage: max_tokens=512 prompt_tokens: 12 completion_tokens: 30",
     "token_count: 3, tokens=7",
@@ -83,8 +83,8 @@ describe("redactLine: false positives stay untouched", () => {
     "The bearer of this letter",
     "Bearer ok", // too short to be a token
     "http://example.org:8080/path?q=1",
-    "ssh zk@192.168.50.120",
-    "email zk@hexawulf.dev sent",
+    "ssh pi@192.0.2.20",
+    "email dev@0xwulf.dev sent",
     "[sonarr] Info: Series refresh complete (token bucket: 5/10)",
     "2026-09-29T08:12:01Z INFO radarr: Import complete, keys=3",
   ])("%s", (line) => {

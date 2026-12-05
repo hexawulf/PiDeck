@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Author:      0xWulf (zk@hexawulf.dev)
+// Author:      0xWulf (dev@0xwulf.dev)
 // Description: Node side of scripts/install.sh — things bash can't do safely:
 //              talk to Postgres and bcrypt the admin password. Secrets come
 //              from the environment (DATABASE_URL) or a 0600 file, never from

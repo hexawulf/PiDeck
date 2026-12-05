@@ -30,8 +30,8 @@ function tree(devices: Record<string, Record<string, string>>): string {
   return root;
 }
 
-// The DS920+ (J4125): coretemp, temp1 = "Physical id 0", temp2..5 = cores.
-const DS920 = {
+// The NAS (J4125): coretemp, temp1 = "Physical id 0", temp2..5 = cores.
+const NAS = {
   hwmon0: {
     name: "coretemp",
     temp1_label: "Physical id 0", temp1_input: "56000",
@@ -43,8 +43,8 @@ const DS920 = {
 };
 
 describe("hwmon CPU temperature", () => {
-  it("DS920+ coretemp: the package sensor ('Physical id 0'), not the hottest core", async () => {
-    expect(await readHwmonTemperature(tree(DS920))).toBe(56);
+  it("NAS coretemp: the package sensor ('Physical id 0'), not the hottest core", async () => {
+    expect(await readHwmonTemperature(tree(NAS))).toBe(56);
   });
   it("Intel 'Package id 0' and AMD k10temp 'Tctl'", async () => {
     expect(await readHwmonTemperature(tree({ hwmon1: { name: "coretemp", temp1_label: "Package id 0", temp1_input: "61500", temp2_label: "Core 0", temp2_input: "70000" } }))).toBe(61.5);

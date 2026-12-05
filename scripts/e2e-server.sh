@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Build PiDeck into dist-dev/ and serve it on :5017 for E2E.
 #              Never writes dist/ (prod, served by pm2 on :5006). Logs in with a
 #              throwaway password from .e2e/password via APP_PASSWORD_FILE;

@@ -361,7 +361,7 @@ private static async getNetworkBandwidth(baseline: RateBaseline): Promise<Networ
   }
 
   private static async detectIPAddress(): Promise<string> {
-    // 1. Kernel routing table for primary outbound route (picks primary NIC on multi-NIC hosts like DS920+)
+    // 1. Kernel routing table for primary outbound route (picks primary NIC on multi-NIC hosts like NAS)
     try {
       const { stdout } = await execAsync("ip route get 1.1.1.1 2>/dev/null");
       const m = stdout.match(/\bsrc\s+(\d+\.\d+\.\d+\.\d+)\b/);

@@ -319,16 +319,16 @@ describe("hub sampler: service alerts (2.8)", () => {
   it("a listed unit down for PIDECK_SERVICE_ALERT_MINUTES opens one alert (since the unit's state change), resolves when active", async () => {
     const s = setup({ p4: "good" });
     const since = new Date(T0 - 10 * 60 * MIN).toISOString(); // down for 10 h already
-    s.agentServices.p4 = [svc("nginx", "ok"), svc("piapps4-mail-listener", "warn", { user: true, since })];
+    s.agentServices.p4 = [svc("nginx", "ok"), svc("edge-mail-listener", "warn", { user: true, since })];
     await s.run(3); // 0, 1, 2 minutes of "inactive" samples
-    expect(open(s, "service:user:piapps4-mail-listener")).toEqual([]);
+    expect(open(s, "service:user:edge-mail-listener")).toEqual([]);
     await s.run(1); // 3 minutes
     expect(open(s)).toEqual([expect.objectContaining({
-      hostId: "p4", type: "service:user:piapps4-mail-listener", severity: "warning", message: "piapps4-mail-listener (user) is inactive", startedAt: new Date(since),
+      hostId: "p4", type: "service:user:edge-mail-listener", severity: "warning", message: "edge-mail-listener (user) is inactive", startedAt: new Date(since),
     })]);
     await s.run(2);
     expect(s.store.rows).toHaveLength(1); // no duplicates
-    s.agentServices.p4 = [svc("nginx", "ok"), svc("piapps4-mail-listener", "ok", { user: true })];
+    s.agentServices.p4 = [svc("nginx", "ok"), svc("edge-mail-listener", "ok", { user: true })];
     await s.run(1);
     expect(open(s)).toEqual([]);
   });
@@ -341,11 +341,11 @@ describe("hub sampler: service alerts (2.8)", () => {
     ]);
   });
   it("unlisted failed units show (overview) but never alert", async () => {
-    const s = setup({ ds920: "good" });
-    s.agentServices.ds920 = [svc("nginx", "ok"), svc("pkgctl-HyperBackup-ED.service", "fail", { listed: false })];
+    const s = setup({ nas: "good" });
+    s.agentServices.nas = [svc("nginx", "ok"), svc("pkgctl-HyperBackup-ED.service", "fail", { listed: false })];
     await s.run(10);
     expect(open(s)).toEqual([]);
-    expect(s.lastServices.get("ds920")).toHaveLength(2);
+    expect(s.lastServices.get("nas")).toHaveLength(2);
   });
   it("an offline host: no service alerts (offline covers it); the streak doesn't grow while unknown", async () => {
     const fleet: Fleet = { p3: "good" };

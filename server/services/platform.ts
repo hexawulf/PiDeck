@@ -6,7 +6,7 @@
 //         productversion="7.4.1" → "DSM 7.4.1". Tools PiDeck shells out to
 //         (apt, ufw, vcgencmd, smartctl, systemd) aren't there or need root.
 //   hwmon /sys/class/hwmon/hwmonN/{name,temp*_label,temp*_input}: x86 hosts
-//         without thermal_zone0 (DS920+: coretemp, "Physical id 0").
+//         without thermal_zone0 (NAS: coretemp, "Physical id 0").
 import fsSync from "fs";
 import fs from "fs/promises";
 import path from "path";

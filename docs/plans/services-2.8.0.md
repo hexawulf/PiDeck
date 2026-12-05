@@ -12,8 +12,8 @@ empty. On the LAN hosts the services that matter most (nginx, PostgreSQL,
 pm2 itself, WireGuard, OpenClaw, Syncthing) aren't shown either.
 
 2.8.0 adds a **read-only Services view for systemd units on all hosts**:
-the hub (piapps), the LAN agents (piapps2, DS920+) and the WireGuard agents
-(piapps3, piapps4, hwca-ap02). It covers a curated list per host plus any
+the hub (hub), the LAN agents (pi-media, NAS) and the WireGuard agents
+(vps-edge, vps-west, vps-web). It covers a curated list per host plus any
 failed unit, shows them in the "All hosts" overview, and raises an alert when
 a listed service goes down.
 
@@ -24,15 +24,15 @@ timers/cron, editing unit files.
 
 | Host | systemd | Notable units (running) | User units (zk, linger) | Failed |
 |---|---|---|---|---|
-| piapps (hub) | 259 | nginx, docker, containerd, pm2-zk, postgresql@18-main, mysql, redis-server, fail2ban, ssh, filebeat, probplots-web, piapps2-static-sshfs, smartmontools, wg-quick@wg-pideck | none (linger yes) | – |
-| piapps2 | 259 | pideck-agent, docker, postgresql@18-main, ssh, net-watchdog, filebeat, smartmontools, netplan-wpa-wlan0 | openclaw-gateway, syncthing, ssh-agent | – |
-| piapps3 | 255 | pideck-agent, nginx, fail2ban, ssh, wg-quick@wg-pideck, do-agent, droplet-agent, vnstat | openclaw-gateway, syncthing | – |
-| piapps4 | 259 | pideck-agent, fail2ban, ssh, wg-quick@wg-pideck, wg-quick@wg0 (brixhouse), vnstat | openclaw-gateway, syncthing, **piapps4-mail-listener: enabled but inactive (dead) for 10 h** | – |
-| hwca-ap02 | 255 | pideck-agent, nginx, fail2ban, ssh, wg-quick@wg-pideck | none (no linger) | – |
-| DS920+ (DSM 7.4.1) | **219** | nginx, sshd, pkg-ContainerManager-dockerd, pkg-synosamba-smbd, synostoraged, synocrond, synoscgi | n/a | **pkgctl-HyperBackup-ED** |
+| hub (hub) | 259 | nginx, docker, containerd, pm2-pi, postgresql@18-main, mysql, redis-server, fail2ban, ssh, filebeat, probplots-web, media-static-sshfs, smartmontools, wg-quick@wg-pideck | none (linger yes) | – |
+| pi-media | 259 | pideck-agent, docker, postgresql@18-main, ssh, net-watchdog, filebeat, smartmontools, netplan-wpa-wlan0 | openclaw-gateway, syncthing, ssh-agent | – |
+| vps-edge | 255 | pideck-agent, nginx, fail2ban, ssh, wg-quick@wg-pideck, do-agent, droplet-agent, vnstat | openclaw-gateway, syncthing | – |
+| vps-west | 259 | pideck-agent, fail2ban, ssh, wg-quick@wg-pideck, wg-quick@wg0 (remote-site), vnstat | openclaw-gateway, syncthing, **edge-mail-listener: enabled but inactive (dead) for 10 h** | – |
+| vps-web | 255 | pideck-agent, nginx, fail2ban, ssh, wg-quick@wg-pideck | none (no linger) | – |
+| NAS (DSM 7.4.1) | **219** | nginx, sshd, pkg-ContainerManager-dockerd, pkg-synosamba-smbd, synostoraged, synocrond, synoscgi | n/a | **pkgctl-HyperBackup-ED** |
 
-The recon itself found two real problems (the piapps4 mail listener, and
-HyperBackup on the DS920). That's the case for this feature.
+The recon itself found two real problems (the vps-west mail listener, and
+HyperBackup on the NAS). That's the case for this feature.
 
 Facts that shape the code:
 - All agents run as **zk** (systemd `User=zk`; on DSM the supervisor as
@@ -106,7 +106,7 @@ view shows only failed units and a hint on how to add some.
   on the first ok sample. Only **listed** units alert. Unlisted failed units
   show in the UI and overview but don't page (avoids alert spam from DSM
   package units).
-- Toast like the other alerts: "piapps4: piapps4-mail-listener (user) is inactive since 16:26".
+- Toast like the other alerts: "vps-west: edge-mail-listener (user) is inactive since 16:26".
 - Offline host → no service alerts for it (offline already covers it).
 
 ### UI
@@ -152,28 +152,28 @@ view shows only failed units and a hint on how to add some.
 
 ## Rollout (CLI, after review: not the cloud session)
 
-1. Review the branch on a piapps worktree; run the whole suite.
-2. Deploy: piapps2 agent `--update`, DS920 bundle procedure, piapps3/
-   piapps4/hwca-ap02 prebuilt bundle (hwca-ap02: `--memory-max 160M`!),
+1. Review the branch on a hub worktree; run the whole suite.
+2. Deploy: pi-media agent `--update`, NAS bundle procedure, vps-edge/
+   vps-west/vps-web prebuilt bundle (vps-web: `--memory-max 160M`!),
    hub last (`install.sh --update`).
 3. Per-host `PIDECK_SERVICES` (proposal; operator confirms):
-   - piapps: `nginx,docker,pm2-zk,postgresql@18-main,mysql,redis-server,fail2ban,ssh,filebeat,probplots-web,piapps2-static-sshfs,smartmontools,wg-quick@wg-pideck`
-   - piapps2: `pideck-agent,docker,postgresql@18-main,ssh,net-watchdog,filebeat,smartmontools,user:openclaw-gateway,user:syncthing`
-   - piapps3: `pideck-agent,nginx,fail2ban,ssh,wg-quick@wg-pideck,do-agent,vnstat,user:openclaw-gateway,user:syncthing`
-   - piapps4: `pideck-agent,fail2ban,ssh,wg-quick@wg-pideck,wg-quick@wg0,vnstat,user:openclaw-gateway,user:syncthing,user:piapps4-mail-listener`
-   - hwca-ap02: `pideck-agent,nginx,fail2ban,ssh,wg-quick@wg-pideck`
-   - DS920: `nginx,sshd,pkg-ContainerManager-dockerd,pkg-synosamba-smbd,synostoraged,synocrond`
-4. Verify: the two known problems show up (piapps4 mail listener, DS920
+   - hub: `nginx,docker,pm2-pi,postgresql@18-main,mysql,redis-server,fail2ban,ssh,filebeat,probplots-web,media-static-sshfs,smartmontools,wg-quick@wg-pideck`
+   - pi-media: `pideck-agent,docker,postgresql@18-main,ssh,net-watchdog,filebeat,smartmontools,user:openclaw-gateway,user:syncthing`
+   - vps-edge: `pideck-agent,nginx,fail2ban,ssh,wg-quick@wg-pideck,do-agent,vnstat,user:openclaw-gateway,user:syncthing`
+   - vps-west: `pideck-agent,fail2ban,ssh,wg-quick@wg-pideck,wg-quick@wg0,vnstat,user:openclaw-gateway,user:syncthing,user:edge-mail-listener`
+   - vps-web: `pideck-agent,nginx,fail2ban,ssh,wg-quick@wg-pideck`
+   - NAS: `nginx,sshd,pkg-ContainerManager-dockerd,pkg-synosamba-smbd,synostoraged,synocrond`
+4. Verify: the two known problems show up (vps-west mail listener, NAS
    HyperBackup), then an alert test (stop a harmless listed unit, e.g.
-   `vnstat` on piapps4, for > 3 min: alert, then resolve).
+   `vnstat` on vps-west, for > 3 min: alert, then resolve).
 5. Version bump, CHANGELOG, README, INSTALL.md section, tag v2.8.0, GH release.
 
 ## Open questions (operator)
 
 1. Should unlisted failed units also alert (warning), or only show? Plan: only show.
-2. Should DS920's `pkgctl-*` package units be in the list? Plan: no, only the core
+2. Should NAS's `pkgctl-*` package units be in the list? Plan: no, only the core
    ones above; failed ones show anyway.
-3. Fix the piapps4 mail listener and DS920 HyperBackup now, or leave them
+3. Fix the vps-west mail listener and NAS HyperBackup now, or leave them
    as live test cases for 2.8.0? Plan: leave them until the rollout check, then fix.
 
 ## Brief for the cloud session (paste with this file)

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Register a remote read-only agent on the hub (--add-host)
 #              sourced by scripts/install.sh.
 # Modified:    2026-11-20

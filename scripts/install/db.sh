@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: PostgreSQL provisioning, migrations, backups, and admin
 #              password helpers sourced by scripts/install.sh.
 # Modified:    2026-11-26

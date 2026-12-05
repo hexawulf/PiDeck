@@ -49,7 +49,7 @@ jobs:
 
       # Node 22 ships npm 10, which reads the lockfile's overrides (gaxios,
       # rimraf under firebase-admin) differently and refuses `npm ci`.
-      # piapps runs npm 11.13; match it.
+      # hub runs npm 11.13; match it.
       - name: Align npm version
         run: npm install -g --ignore-scripts npm@11.13.0
 
@@ -67,6 +67,9 @@ jobs:
 
       - name: Theme tokens
         run: npm run check:theme
+
+      - name: Public leak guard
+        run: npm run check:leaks
 
       - name: Shell scripts
         run: npm run check:shell

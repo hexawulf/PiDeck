@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Author:      0xWulf (zk@hexawulf.dev)
+// Author:      0xWulf (dev@0xwulf.dev)
 // Description: npm run db:migrate — apply pending PiDeck schema migrations
 //              (see scripts/migrate-core.mjs). Reads DATABASE_URL from the
 //              environment or the checkout's .env; never prints it.

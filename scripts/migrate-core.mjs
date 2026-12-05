@@ -1,4 +1,4 @@
-// Author:      0xWulf (zk@hexawulf.dev)
+// Author:      0xWulf (dev@0xwulf.dev)
 // Description: PiDeck schema migrations (docs/plans/multi-host-h2.md › M0).
 //              Applies drizzle-kit's migrations/ (journal + SQL) with the same
 //              bookkeeping as drizzle-orm's migrator — table

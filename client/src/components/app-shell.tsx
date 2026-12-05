@@ -45,7 +45,7 @@ export const isTabId = (s: string | undefined): s is TabId => TABS.some((t) => t
 const tabsFor = (isLocal: boolean, logs?: boolean) => (isLocal ? TABS : TABS.filter((t) => remoteTabs(logs).includes(t.id)));
 
 /**
- * Toast each alert once, naming its host ("piapps2: offline since 08:12"),
+ * Toast each alert once, naming its host ("pi-media: offline since 08:12"),
  * and once more when an alert this tab saw open is resolved.
  */
 export function AlertToasts() {

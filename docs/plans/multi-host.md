@@ -3,8 +3,8 @@
 Status: **planned** (2026-09-28). Owner: 0xWulf. Base: v2.3.0 (a252f84).
 
 ## Goal
-One dashboard, several machines. pideck.piapps.dev (on piapps) shows piapps,
-piapps2 and later piapps3/piapps4, with a host switcher, per-host history and
+One dashboard, several machines. pideck.example.com (on hub) shows hub,
+pi-media and later vps-edge/vps-west, with a host switcher, per-host history and
 an "All hosts" overview. Nothing new is exposed to the internet.
 
 ## Non-goals (for now)
@@ -16,14 +16,14 @@ an "All hosts" overview. Nothing new is exposed to the internet.
 ## Fleet
 | Host | Network | Arch / OS | Role | Phase |
 |---|---|---|---|---|
-| piapps (192.168.50.102) | LAN | arm64, Ubuntu 26.04 | **hub** (UI, login, DB, nginx) | — |
-| piapps2 (192.168.50.120) | LAN | arm64, Ubuntu 26.04 | agent | **H1** |
-| piapps3 (VPS 139.59.x) | internet | x86_64, Ubuntu 24.04, 2 GB | agent over WireGuard | H3 |
-| piapps4 (VPS 167.233.x, SG) | internet | x86_64, Ubuntu 26.04, 4 GB | agent over WireGuard | H3 |
+| hub (192.0.2.10) | LAN | arm64, Ubuntu 26.04 | **hub** (UI, login, DB, nginx) | — |
+| pi-media (192.0.2.20) | LAN | arm64, Ubuntu 26.04 | agent | **H1** |
+| vps-edge (VPS 198.51.100.x) | internet | x86_64, Ubuntu 24.04, 2 GB | agent over WireGuard | H3 |
+| vps-west (VPS 203.0.113.x, SG) | internet | x86_64, Ubuntu 26.04, 4 GB | agent over WireGuard | H3 |
 
 ## Architecture
 ```
- browser ──HTTPS──► nginx (piapps) ──► PiDeck hub :5006
+ browser ──HTTPS──► nginx (hub) ──► PiDeck hub :5006
                                         │  UI · login · Postgres · sampler
                                         │
                                         ├─ local host: existing routes (/api/...)
@@ -32,7 +32,7 @@ an "All hosts" overview. Nothing new is exposed to the internet.
                                               │  Authorization: Bearer <token>
                                               │  5 s timeout · 1 MB cap · GET only
                                               ▼
-                                  PiDeck agent :5016 (piapps2)       H3: same, over wg0
+                                  PiDeck agent :5016 (pi-media)       H3: same, over wg0
                                   PIDECK_MODE=agent
                                   no UI · no DB · no sessions · read-only
 ```
@@ -58,10 +58,10 @@ Update System, any POST.
   agent stores only its SHA-256 (`PIDECK_AGENT_TOKEN_SHA256`) and compares
   with `timingSafeEqual`; the hub stores the token in its `.env` (0600).
   Missing/wrong token → 401 with no detail; repeated failures are rate-limited.
-- **Network (H1):** agent listens on piapps2's LAN address, port 5016. ufw
-  allows 5016 **only from 192.168.50.102** (the hub). Plain HTTP on the home
+- **Network (H1):** agent listens on pi-media's LAN address, port 5016. ufw
+  allows 5016 **only from 192.0.2.10** (the hub). Plain HTTP on the home
   LAN is accepted for H1 (token + single-source firewall rule); H3 moves agent
-  traffic onto WireGuard, and piapps2 can move with it.
+  traffic onto WireGuard, and pi-media can move with it.
 - **Read-only:** the agent has no mutating routes at all in H1/H2, so a
   stolen token can read metrics but change nothing.
 - **Hub proxy hardening:** GET only, allowlisted paths (exact match after
@@ -74,9 +74,9 @@ Update System, any POST.
 ## Configuration
 Hub `.env`:
 ```
-PIDECK_HOSTS=piapps2=http://192.168.50.120:5016
-PIDECK_HOST_TOKEN_PIAPPS2=<token>
-# optional labels: PIDECK_HOST_LABELS=piapps2=piapps2 (LAN)
+PIDECK_HOSTS=pi-media=http://192.0.2.20:5016
+PIDECK_HOST_TOKEN_PI_MEDIA=<token>
+# optional labels: PIDECK_HOST_LABELS=pi-media=pi-media (LAN)
 ```
 The hub itself is always host `local` (label = its hostname).
 
@@ -84,19 +84,19 @@ Agent `.env`:
 ```
 PIDECK_MODE=agent
 PIDECK_AGENT_PORT=5016
-PIDECK_AGENT_BIND=192.168.50.120
+PIDECK_AGENT_BIND=192.0.2.20
 PIDECK_AGENT_TOKEN_SHA256=<sha256 hex>
 ```
 
 ## UI
 - **Host switcher** in the header (and in the command palette: "Switch to
-  piapps2"): a status dot per host (online / offline / version mismatch),
+  pi-media"): a status dot per host (online / offline / version mismatch),
   hub polls `/api/hosts` every 30 s.
 - **Routes:** `/dashboard` etc. stay the local host; remote hosts live under
   `/h/:hostId/dashboard`, `/h/:hostId/apps`. Deep-linkable, back button works.
 - **Queries:** a `HostProvider` from the URL; every widget query key includes
   the host id and its path is built by `apiPath(host, "/api/metrics/ram")`
-  (local → unchanged, remote → `/api/hosts/piapps2/metrics/ram`), so caches
+  (local → unchanged, remote → `/api/hosts/pi-media/metrics/ram`), so caches
   never mix hosts.
 - **Registry scope:** each widget declares `hosts: "local" | "any"`.
   Local-only in H1: history charts, Quick Actions, Logs, Cron. On a remote host
@@ -104,11 +104,11 @@ PIDECK_AGENT_TOKEN_SHA256=<sha256 hex>
   absent).
 - **Layout prefs:** one layout per host (`layoutByHost`), falling back to the
   local layout; export/import stays compatible (prefs schema bump + migration).
-- **Offline host:** every card shows "piapps2 is offline (last seen …)", not
+- **Offline host:** every card shows "pi-media is offline (last seen …)", not
   an error card; the switcher dot turns grey.
 
 ## Phases
-### H1 — 2.4.0: agent + hub proxy + switcher (piapps2)
+### H1 — 2.4.0: agent + hub proxy + switcher (pi-media)
 - `PIDECK_MODE=agent` server entry; token auth; allowlisted routes; make
   `storage`/DB lazy so agent mode never connects to Postgres.
 - Hub: host registry from `.env`, `/api/hosts` (status, version, last seen),
@@ -136,19 +136,19 @@ Detailed plan: [multi-host-h2.md](./multi-host-h2.md).
 - "All hosts" overview page: a tile per host (status, CPU, temp, RAM, disk,
   open alerts), click-through to that host.
 
-### H3 — 2.6.0: remote logs + DS920+ (LAN)
+### H3 — 2.6.0: remote logs + NAS (LAN)
 Detailed plan: [multi-host-h3.md](./multi-host-h3.md) (2026-09-29). Scope
 changed: read-only remote logs pulled forward from H4 (local nodes first);
-DS920+ added as a host. WireGuard + piapps3/piapps4 postponed to a later
+NAS added as a host. WireGuard + vps-edge/vps-west postponed to a later
 phase (design kept in multi-host-h3.md, Track C).
 
-### 2.7.0 — WireGuard + piapps3 / piapps4 / hwca-ap02 (was H3 Track C)
+### 2.7.0 — WireGuard + vps-edge / vps-west / vps-web (was H3 Track C)
 Todo: [multi-host-2.7.0.md](./multi-host-2.7.0.md) (2026-09-29, start 2026-09-30).
 
 - WireGuard between the hub and the VPSes (separate subnet from the existing
-  brixhouse tunnel on piapps4); agents bind to their wg0 address only; no
-  public port. Optionally move piapps2 onto it too.
-- `install.sh --agent` on x86_64 VPSes (2 GB RAM on piapps3: measure agent RSS).
+  remote-site tunnel on vps-west); agents bind to their wg0 address only; no
+  public port. Optionally move pi-media onto it too.
+- `install.sh --agent` on x86_64 VPSes (2 GB RAM on vps-edge: measure agent RSS).
 - Runbook in the Obsidian vault.
 
 ### H4 — later: opt-in remote actions (logs moved to H3)
@@ -159,9 +159,9 @@ Todo: [multi-host-2.7.0.md](./multi-host-2.7.0.md) (2026-09-29, start 2026-09-30
 ## Error & rescue registry (H1)
 | Codepath | Failure | Rescue | User sees |
 |---|---|---|---|
-| Hub → agent | timeout / refused | 502 `{offline:true}` | "piapps2 is offline (last seen …)" |
-| Hub → agent | 401 (token wrong/rotated) | 502 `{auth:true}` | "Can't authenticate to piapps2 — check its token" |
-| Hub → agent | non-JSON / >1 MB | 502 | card error "Bad response from piapps2" |
+| Hub → agent | timeout / refused | 502 `{offline:true}` | "pi-media is offline (last seen …)" |
+| Hub → agent | 401 (token wrong/rotated) | 502 `{auth:true}` | "Can't authenticate to pi-media — check its token" |
+| Hub → agent | non-JSON / >1 MB | 502 | card error "Bad response from pi-media" |
 | Agent version | major mismatch | still proxied | amber dot + tooltip "update the agent" |
 | Hub config | unknown host id in URL | 404 | "No such host" page with link back |
 | Agent | tool missing | existing "unavailable" state | "Not available on this host" |
@@ -181,16 +181,16 @@ Todo: [multi-host-2.7.0.md](./multi-host-2.7.0.md) (2026-09-29, start 2026-09-30
   unit rendered), `--add-host` (append-only, connection test).
 
 ## Rollout (H1)
-1. Branch in a cloud session → review worktree on piapps → full suites.
-2. piapps2: `install.sh --agent --dry-run`, then real install (systemd);
-   `sudo ufw allow from 192.168.50.102 to any port 5016 proto tcp`.
-3. piapps (hub): backups, fast-forward, `install.sh --add-host piapps2 …`,
-   rebuild, restart; verify switcher, piapps2 dashboard, offline behaviour
-   (stop the agent briefly), and that nothing on piapps2 listens beyond LAN.
+1. Branch in a cloud session → review worktree on hub → full suites.
+2. pi-media: `install.sh --agent --dry-run`, then real install (systemd);
+   `sudo ufw allow from 192.0.2.10 to any port 5016 proto tcp`.
+3. hub (hub): backups, fast-forward, `install.sh --add-host pi-media …`,
+   rebuild, restart; verify switcher, pi-media dashboard, offline behaviour
+   (stop the agent briefly), and that nothing on pi-media listens beyond LAN.
 4. Release 2.4.0.
 
 ## Open questions
-- Show piapps's own name ("piapps") or "local" in the switcher? (Plan: hostname.)
+- Show hub's own name ("hub") or "local" in the switcher? (Plan: hostname.)
 - Keep one shared layout for all hosts instead of per host? (Plan: per host,
   falling back to local.)
 
@@ -201,7 +201,7 @@ DB), the hub's host registry, `/api/hosts` and the `/api/hosts/:id/*` proxy,
 the `/h/:hostId/<tab>` UI with switcher, registry scope, per-host layout and
 offline states, `install.sh --agent` / `--add-host`, and agent uninstall.
 
-**Numbers** (amd64 cloud container; measure again on piapps2):
+**Numbers** (amd64 cloud container; measure again on pi-media):
 - Agent RSS: 84 MB idle, 93 MB after 170 requests (Node 22). Without the
   changes below it was 141 MB.
 - Main JS chunk (gzip): 250,492 → 253,634 B (+3,142; budget 302,680).

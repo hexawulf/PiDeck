@@ -484,7 +484,7 @@ On the hub: `PIDECK_HOSTS=id=http://ip:port,…`,
 `PIDECK_HOST_LABELS=id=Label,…`. Ids are `[a-z0-9-]{1,32}`; `local` is the
 hub itself. A slow host can get more time per request with
 `PIDECK_HOST_TIMEOUT_<ID>` (seconds, 1–9, default 5; it stays under the
-sampler's 10 s tick), e.g. `PIDECK_HOST_TIMEOUT_DS920=9` for a NAS that
+sampler's 10 s tick), e.g. `PIDECK_HOST_TIMEOUT_NAS=9` for a NAS that
 answers late during a media library scan.
 
 | Key (agent) | Default | Purpose |
@@ -500,10 +500,10 @@ UDP port on the VPS, and WireGuard drops every packet without a valid key.
 
 | | Hub | Each VPS |
 |---|---|---|
-| Interface | `wg-pideck`, `10.77.0.1/24` | `wg-pideck`, `10.77.0.N/24` |
+| Interface | `wg-pideck`, `10.20.0.1/24` | `wg-pideck`, `10.20.0.N/24` |
 | Who connects | dials out (behind NAT is fine) | listens on `51821/udp` |
-| Peers | one `[Peer]` per VPS: `AllowedIPs = 10.77.0.N/32`, `Endpoint = <vps>:51821`, `PersistentKeepalive = 25` | one `[Peer]` (the hub): `AllowedIPs = 10.77.0.1/32`, no endpoint |
-| Firewall | nothing inbound | `51821/udp` (from the hub's WAN address if it is static), `5016/tcp` only `in on wg-pideck from 10.77.0.1` |
+| Peers | one `[Peer]` per VPS: `AllowedIPs = 10.20.0.N/32`, `Endpoint = <vps>:51821`, `PersistentKeepalive = 25` | one `[Peer]` (the hub): `AllowedIPs = 10.20.0.1/32`, no endpoint |
+| Firewall | nothing inbound | `51821/udp` (from the hub's WAN address if it is static), `5016/tcp` only `in on wg-pideck from 10.20.0.1` |
 
 Use a new interface name and subnet: never reuse an existing `wg0` or its
 port. No forwarding, no NAT, never `AllowedIPs = 0.0.0.0/0`: each side
@@ -518,14 +518,14 @@ routes exactly one /32 to the other.
 2. **VPS** `/etc/wireguard/wg-pideck.conf` (0600, root):
    ```ini
    [Interface]
-   Address = 10.77.0.4/24
+   Address = 10.20.0.4/24
    ListenPort = 51821
    PrivateKey = <this VPS's private key: sudo cat /etc/wireguard/wg-pideck.key>
 
    [Peer]
    # hub
    PublicKey = <hub public key>
-   AllowedIPs = 10.77.0.1/32
+   AllowedIPs = 10.20.0.1/32
    ```
    `sudo ufw allow from <hub WAN IP> to any port 51821 proto udp`, then
    `sudo systemctl enable --now wg-quick@wg-pideck`. A cloud firewall in
@@ -533,25 +533,25 @@ routes exactly one /32 to the other.
 3. **Hub** `/etc/wireguard/wg-pideck.conf`, one `[Peer]` per VPS:
    ```ini
    [Interface]
-   Address = 10.77.0.1/24
+   Address = 10.20.0.1/24
    PrivateKey = <the hub's private key>
 
    [Peer]
    # vps1
    PublicKey = <vps public key>
-   AllowedIPs = 10.77.0.4/32
+   AllowedIPs = 10.20.0.4/32
    Endpoint = <vps public IP>:51821
    PersistentKeepalive = 25
    ```
    `sudo systemctl enable --now wg-quick@wg-pideck`, then `sudo wg show
-   wg-pideck` (a recent handshake) and `ping -c 3 10.77.0.4`. Adding a peer
+   wg-pideck` (a recent handshake) and `ping -c 3 10.20.0.4`. Adding a peer
    later: edit the file, then `sudo systemctl reload wg-quick@wg-pideck`
    (`wg syncconf`, no tunnel restart).
 4. **Agent** on the VPS, bound to its tunnel address (dry run first):
    ```bash
-   ./scripts/install.sh --agent --dry-run --agent-bind 10.77.0.4 \
+   ./scripts/install.sh --agent --dry-run --agent-bind 10.20.0.4 \
      --after wg-quick@wg-pideck --memory-max 160M \
-     --ufw-allow-from 10.77.0.1 --ufw-interface wg-pideck
+     --ufw-allow-from 10.20.0.1 --ufw-interface wg-pideck
    ```
    The installer refuses a bind address the machine doesn't have, so the
    tunnel must be up first. `--after` makes the agent wait for the tunnel
@@ -559,7 +559,7 @@ routes exactly one /32 to the other.
    on a small VPS (the agent itself needs about 90 MB). Both land in
    `/etc/systemd/system/pideck-agent.service.d/10-install.conf`; a re-run
    without them keeps them, a re-run with a new value changes just that one.
-5. **Hub**: `./scripts/install.sh --add-host vps1 --url http://10.77.0.4:5016 --label vps1`,
+5. **Hub**: `./scripts/install.sh --add-host vps1 --url http://10.20.0.4:5016 --label vps1`,
    paste the token, restart the hub. Far-away hosts may want
    `PIDECK_HOST_TIMEOUT_<ID>` (the default 5 s covers ~250 ms round trips).
 6. **Check** from outside the tunnel (the VPS's public address, another LAN

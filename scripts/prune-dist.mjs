@@ -1,4 +1,4 @@
-// Author:      0xWulf (zk@hexawulf.dev)
+// Author:      0xWulf (dev@0xwulf.dev)
 // Description: Server chunks in dist/ without a window where a running server
 //              loses them (2.6.1). The server is code-split: a running process
 //              loads some chunks lazily (pm2 library, drizzle, remote logs), by

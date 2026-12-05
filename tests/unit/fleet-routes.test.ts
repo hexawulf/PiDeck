@@ -28,7 +28,7 @@ const fetchImpl = vi.fn(async (url: string) => {
   });
 });
 const hostHub = createHostHub({
-  hosts: ["p2", "down", "badtoken", "old"].map((id) => ({ id, label: id === "p2" ? "piapps2" : id, url: `http://${id}:5016`, token: TOKEN })),
+  hosts: ["p2", "down", "badtoken", "old"].map((id) => ({ id, label: id === "p2" ? "pi-media" : id, url: `http://${id}:5016`, token: TOKEN })),
   fetchImpl: fetchImpl as unknown as typeof fetch,
   now: () => NOW,
   cacheMs: 0,
@@ -105,7 +105,7 @@ describe("fleet APIs", () => {
     const { status, body } = await get("/api/alerts?host=all");
     expect(status).toBe(200);
     expect(body.map((a: { hostId: string; hostLabel: string }) => [a.hostId, a.hostLabel]).sort()).toEqual([
-      ["down", "down"], ["local", expect.any(String)], ["p2", "piapps2"],
+      ["down", "down"], ["local", expect.any(String)], ["p2", "pi-media"],
     ]);
     expect(body.find((a: { hostId: string }) => a.hostId === "down")).toMatchObject({ type: "offline", severity: "critical", startedAt: new Date(NOW - 9 * MIN).toISOString(), resolvedAt: null });
   });
@@ -115,7 +115,7 @@ describe("fleet APIs", () => {
     expect((await get("/api/alerts?host=zzz")).status).toBe(404);
     await alerts.evaluate("p2", "temperature", false, { severity: "warning", message: "" });
     const { body } = await get("/api/alerts?host=p2");
-    expect(body).toEqual([expect.objectContaining({ hostLabel: "piapps2", resolvedAt: new Date(NOW).toISOString() })]);
+    expect(body).toEqual([expect.objectContaining({ hostLabel: "pi-media", resolvedAt: new Date(NOW).toISOString() })]);
   });
 
   it("quiet windows suppress alert notification state while preserving open rows", async () => {
@@ -144,7 +144,7 @@ describe("fleet APIs", () => {
     expect(body.historyHours).toBe(6);
     const by = Object.fromEntries(body.hosts.map((h: { id: string }) => [h.id, h]));
     expect(Object.keys(by)).toEqual(["local", "p2", "down", "badtoken", "old"]);
-    expect(by.p2).toMatchObject({ label: "piapps2", status: "online", history: "ok", sample: { cpu: 12, temperature: 56, diskUsage: 78 } });
+    expect(by.p2).toMatchObject({ label: "pi-media", status: "online", history: "ok", sample: { cpu: 12, temperature: 56, diskUsage: 78 } });
     expect(by.p2.quietUntil).toBeNull();
     expect(by.local).toMatchObject({ local: true, sample: { cpu: 9, temperature: 47, diskUsage: null } }); // from the DB when not sampled yet
     expect(by.down).toMatchObject({ status: "offline", sample: null, alerts: [expect.objectContaining({ type: "offline" })] });

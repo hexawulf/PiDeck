@@ -13,8 +13,8 @@ import {
 
 describe("crontab parser", () => {
   it("reads plain five-field entries", () => {
-    expect(parseCrontab("0 7 * * * /home/zk/bin/report.sh >> /home/zk/logs/r.log 2>&1\n")).toEqual([
-      { schedule: "0 7 * * *", command: "/home/zk/bin/report.sh >> /home/zk/logs/r.log 2>&1", env: {} },
+    expect(parseCrontab("0 7 * * * /home/pi/bin/report.sh >> /home/pi/logs/r.log 2>&1\n")).toEqual([
+      { schedule: "0 7 * * *", command: "/home/pi/bin/report.sh >> /home/pi/logs/r.log 2>&1", env: {} },
     ]);
   });
 
@@ -30,19 +30,19 @@ describe("crontab parser", () => {
   it("treats NAME=value lines as variables for the entries below, never as jobs", () => {
     const entries = parseCrontab([
       "SHELL=/bin/bash",
-      'PATH = "/home/zk/bin:/usr/bin:/bin"',
+      'PATH = "/home/pi/bin:/usr/bin:/bin"',
       "0 1 * * * first.sh",
       "MAILTO=''",
       "0 2 * * * second.sh",
     ].join("\n"));
     expect(entries).toHaveLength(2);
-    expect(entries[0].env).toEqual({ SHELL: "/bin/bash", PATH: "/home/zk/bin:/usr/bin:/bin" });
-    expect(entries[1].env).toEqual({ SHELL: "/bin/bash", PATH: "/home/zk/bin:/usr/bin:/bin", MAILTO: "" });
+    expect(entries[0].env).toEqual({ SHELL: "/bin/bash", PATH: "/home/pi/bin:/usr/bin:/bin" });
+    expect(entries[1].env).toEqual({ SHELL: "/bin/bash", PATH: "/home/pi/bin:/usr/bin:/bin", MAILTO: "" });
   });
 
   it("keeps @reboot and friends with that as the schedule", () => {
-    expect(parseCrontab("@reboot  /home/zk/bin/start.sh\n@Daily /bin/true\n")).toEqual([
-      { schedule: "@reboot", command: "/home/zk/bin/start.sh", env: {} },
+    expect(parseCrontab("@reboot  /home/pi/bin/start.sh\n@Daily /bin/true\n")).toEqual([
+      { schedule: "@reboot", command: "/home/pi/bin/start.sh", env: {} },
       { schedule: "@daily", command: "/bin/true", env: {} },
     ]);
   });
@@ -56,8 +56,8 @@ describe("crontab parser", () => {
   });
 
   it("lists a job in the Cron tab's shape", () => {
-    expect(toCronJob({ schedule: "0 3 * * 0", command: "/home/zk/bin/backup.sh", env: {} })).toEqual({
-      schedule: "0 3 * * 0", command: "/home/zk/bin/backup.sh", description: "Backup routine", status: "Active",
+    expect(toCronJob({ schedule: "0 3 * * 0", command: "/home/pi/bin/backup.sh", env: {} })).toEqual({
+      schedule: "0 3 * * 0", command: "/home/pi/bin/backup.sh", description: "Backup routine", status: "Active",
     });
   });
 });

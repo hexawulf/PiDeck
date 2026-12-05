@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Author:      0xWulf (zk@hexawulf.dev)
+# Author:      0xWulf (dev@0xwulf.dev)
 # Description: Installer tests without root. Each case gets a throwaway
 #              checkout (a git clone of the real scripts/templates), a fake
 #              $HOME, a fake /etc (PIDECK_ETC_DIR) and PATH stubs for sudo,
@@ -484,11 +484,11 @@ check "no ufw call" bash -c "! grep -q ufw '$W/state/calls'"
 cleanup
 
 # ── multi-host: agent over WireGuard (2.7.0) ───────────────────────────
-WG=(--agent --yes --agent-bind 10.77.0.4 --after wg-quick@wg-pideck --memory-max 160M --ufw-allow-from 10.77.0.1 --ufw-interface wg-pideck)
+WG=(--agent --yes --agent-bind 10.20.0.4 --after wg-quick@wg-pideck --memory-max 160M --ufw-allow-from 10.20.0.1 --ufw-interface wg-pideck)
 
 new_sandbox "--agent flags: bad values are refused before anything happens"
 for bad_args in "--memory-max 64M" "--memory-max 10%" "--memory-max infinity" "--after foo;bar" "--after pideck-agent" \
-                "--ufw-interface wg-pideck" "--ufw-allow-from 10.77.0.1 --ufw-interface bad/if"; do
+                "--ufw-interface wg-pideck" "--ufw-allow-from 10.20.0.1 --ufw-interface bad/if"; do
   # shellcheck disable=SC2086  # word-split on purpose
   inst --agent --yes $bad_args; rc=$?
   check "refused: $bad_args (exit 64)" test "$rc" = 64
@@ -503,27 +503,27 @@ new_sandbox "--agent over WireGuard on x86_64: drop-in, interface rule, re-run, 
 dropin="$W/etc/systemd/system/pideck-agent.service.d/10-install.conf"
 echo x86_64 > "$W/state/arch"
 inst "${WG[@]}"; rc=$?
-check "tunnel address not up: refused with a hint, nothing installed" bash -c "test $rc != 0 && grep -q '10.77.0.4 is not an address of this host: start wg-quick@wg-pideck.service first' '$W/out' && test ! -e '$W/etc/systemd/system/pideck-agent.service' && test ! -e '$APP/.env'"
+check "tunnel address not up: refused with a hint, nothing installed" bash -c "test $rc != 0 && grep -q '10.20.0.4 is not an address of this host: start wg-quick@wg-pideck.service first' '$W/out' && test ! -e '$W/etc/systemd/system/pideck-agent.service' && test ! -e '$APP/.env'"
 rm -f "$W/state/calls"; before="$(tree_sum)"
 inst "${WG[@]}" --dry-run || bad "dry run exit $?"
 check "dry run: warns that the address isn't up yet" grep -q 'is not an address of this host yet' "$W/out"
 check "dry run: only systemd-analyze verify was called" bash -c "! grep -v '^systemd-analyze verify ' '$W/state/calls' | grep -q ."
 rm -f "$W/state/calls"
 check "dry run: tree unchanged" test "$before" = "$(tree_sum)"
-check "dry run: would install the drop-in and the interface rule" bash -c "grep -q 'would install .*10-install.conf (0644): after wg-quick@wg-pideck.service, MemoryMax=160M' '$W/out' && grep -q 'would ufw allow in on wg-pideck from 10.77.0.1 to any port 5016 proto tcp' '$W/out'"
+check "dry run: would install the drop-in and the interface rule" bash -c "grep -q 'would install .*10-install.conf (0644): after wg-quick@wg-pideck.service, MemoryMax=160M' '$W/out' && grep -q 'would ufw allow in on wg-pideck from 10.20.0.1 to any port 5016 proto tcp' '$W/out'"
 rm -f "$W/state/calls"
-echo 10.77.0.4 > "$W/state/addrs"
+echo 10.20.0.4 > "$W/state/addrs"
 inst "${WG[@]}" || { bad "install exit $?"; tail -n 25 "$W/out"; }
 check "x86_64: preflight says so, no arch warning" bash -c "grep -q 'arch: x86_64' '$W/out' && ! grep -q 'is untested' '$W/out'"
-check "bind address check passes" grep -q 'bind address 10.77.0.4 is up on this host' "$W/out"
-check ".env binds the tunnel address" grep -qx PIDECK_AGENT_BIND=10.77.0.4 "$APP/.env"
+check "bind address check passes" grep -q 'bind address 10.20.0.4 is up on this host' "$W/out"
+check ".env binds the tunnel address" grep -qx PIDECK_AGENT_BIND=10.20.0.4 "$APP/.env"
 check "drop-in 0644: After+Wants wg-quick@wg-pideck.service, MemoryMax=160M" bash -c "test \"\$(stat -c %a '$dropin')\" = 644 && grep -qx 'After=wg-quick@wg-pideck.service' '$dropin' && grep -qx 'Wants=wg-quick@wg-pideck.service' '$dropin' && grep -qx 'MemoryMax=160M' '$dropin' && test \"\$(grep -c '^\[' '$dropin')\" = 2"
 check "main unit untouched by the flags (template only)" bash -c "! grep -qE 'wg-quick|MemoryMax' '$W/etc/systemd/system/pideck-agent.service'"
 order="$(grep -oE '10-install.conf$|daemon-reload|enable --now pideck-agent' "$W/state/calls" | grep -E '^(10-install.conf|daemon-reload|enable --now pideck-agent)$' | uniq | tr '\n' ' ')"
 check "drop-in installed before daemon-reload and start ($order)" test "$order" = "10-install.conf daemon-reload enable --now pideck-agent "
-check "ufw: rule only on wg-pideck from the hub" grep -qE '^sudo .*/ufw allow in on wg-pideck from 10.77.0.1 to any port 5016 proto tcp comment pideck-agent$' "$W/state/calls"
-check "…recorded with the interface" bash -c "grep -qx UFW_IFACE=wg-pideck '$W/home/.config/pideck/install-agent' && grep -qx UFW_FROM=10.77.0.1 '$W/home/.config/pideck/install-agent'"
-check "hub command uses the tunnel address" grep -q -- '--add-host agent-box --url http://10.77.0.4:5016' "$W/out"
+check "ufw: rule only on wg-pideck from the hub" grep -qE '^sudo .*/ufw allow in on wg-pideck from 10.20.0.1 to any port 5016 proto tcp comment pideck-agent$' "$W/state/calls"
+check "…recorded with the interface" bash -c "grep -qx UFW_IFACE=wg-pideck '$W/home/.config/pideck/install-agent' && grep -qx UFW_FROM=10.20.0.1 '$W/home/.config/pideck/install-agent'"
+check "hub command uses the tunnel address" grep -q -- '--add-host agent-box --url http://10.20.0.4:5016' "$W/out"
 sum="$(sha256sum < "$dropin")"
 : > "$W/state/calls"
 inst --agent --yes || bad "re-run exit $?"
@@ -537,7 +537,7 @@ check "--update keeps the drop-in" bash -c "test '$sum' = \"\$(sha256sum < '$dro
 : > "$W/state/calls"
 uninst --yes || bad "uninstall exit $?"
 check "uninstall: drop-in removed, copy kept" bash -c "test ! -e '$dropin' && ls '$W'/home/backups/pideck-uninstall-*/pideck-agent-10-install.conf >/dev/null"
-check "uninstall: deletes exactly the interface rule" grep -qE '^sudo .*/ufw delete allow in on wg-pideck from 10.77.0.1 to any port 5016 proto tcp$' "$W/state/calls"
+check "uninstall: deletes exactly the interface rule" grep -qE '^sudo .*/ufw delete allow in on wg-pideck from 10.20.0.1 to any port 5016 proto tcp$' "$W/state/calls"
 cleanup
 
 new_sandbox "--agent --prebuilt: no npm, only a bundle built from this commit"
@@ -582,35 +582,35 @@ printf '%s' "$T" | sha256sum | cut -d' ' -f1 > "$W/state/agent-hash"
 ( umask 077; printf '%s\n' "$T" > "$W/token" )
 cp "$APP/.env" "$W/before.env"
 before="$(tree_sum)"
-inst --add-host piapps2 --url http://192.0.2.10:5016 --token-file "$W/token" --dry-run || bad "dry run exit $?"
+inst --add-host pi-media --url http://192.0.2.10:5016 --token-file "$W/token" --dry-run || bad "dry run exit $?"
 check "--dry-run changes nothing" test "$before" = "$(tree_sum)"
-inst --add-host piapps2 --url http://192.0.2.10:5016/ --token-file "$W/token" --label "piapps2 (LAN)" || { bad "add exit $?"; tail -n 20 "$W/out"; }
+inst --add-host pi-media --url http://192.0.2.10:5016/ --token-file "$W/token" --label "pi-media (LAN)" || { bad "add exit $?"; tail -n 20 "$W/out"; }
 check "tests the agent first" grep -q 'agent answers: PiDeck 2.4.0 on agent-box' "$W/out"
 check "append-only: the old .env is an untouched prefix" cmp -s "$W/before.env" <(head -n "$(wc -l < "$W/before.env")" "$APP/.env")
-check "adds PIDECK_HOSTS, the token, the label" bash -c "grep -qx 'PIDECK_HOSTS=piapps2=http://192.0.2.10:5016' '$APP/.env' && grep -qx 'PIDECK_HOST_TOKEN_PIAPPS2=$T' '$APP/.env' && grep -qx 'PIDECK_HOST_LABELS=piapps2=piapps2 (LAN)' '$APP/.env'"
+check "adds PIDECK_HOSTS, the token, the label" bash -c "grep -qx 'PIDECK_HOSTS=pi-media=http://192.0.2.10:5016' '$APP/.env' && grep -qx 'PIDECK_HOST_TOKEN_PI_MEDIA=$T' '$APP/.env' && grep -qx 'PIDECK_HOST_LABELS=pi-media=pi-media (LAN)' '$APP/.env'"
 check "keeps a .bak and prints a one-line summary" bash -c "cmp -s '$W/before.env' $APP/.env.bak.* && grep -qE '\.env: \+[0-9]+ / -0 lines' '$W/out'"
 check ".env stays 0600" test "$(mode "$APP/.env")" = 600
 check "token never on the terminal or in the log" bash -c "! grep -qF '$T' '$W/out' && ! grep -qF '$T' \"\$(ls -t '$W'/home/logs/pideck-install-*.log | head -n 1)\""
 check "prints the restart step" grep -q 'restart pideck' "$W/out"
 cp "$APP/.env" "$W/after1.env"
-if inst --add-host piapps2 --url http://192.0.2.11:5016 --token-file "$W/token"; then bad "duplicate accepted"; else ok "refuses a duplicate id"; fi
+if inst --add-host pi-media --url http://192.0.2.11:5016 --token-file "$W/token"; then bad "duplicate accepted"; else ok "refuses a duplicate id"; fi
 check "…and changes nothing" bash -c "grep -q 'already exists' '$W/out' && cmp -s '$W/after1.env' '$APP/.env'"
 rm -f "$APP"/.env.bak.*
-inst --add-host piapps2 --url http://192.0.2.11:5016 --token-file "$W/token" --replace || bad "replace exit $?"
-check "--replace: one entry, new URL, .bak kept" bash -c "grep -qx 'PIDECK_HOSTS=piapps2=http://192.0.2.11:5016' '$APP/.env' && test \"\$(grep -c '^PIDECK_HOST_TOKEN_PIAPPS2=' '$APP/.env')\" = 1 && cmp -s '$W/after1.env' $APP/.env.bak.*"
-PIDECK_ADD_HOST_TOKEN="$T" inst --add-host piapps-3 --url https://10.8.0.3:5016 || bad "second host exit $?"
-check "a second host (token from env): both listed, id → PIDECK_HOST_TOKEN_PIAPPS_3" bash -c "grep -qx 'PIDECK_HOSTS=piapps2=http://192.0.2.11:5016,piapps-3=https://10.8.0.3:5016' '$APP/.env' && grep -q '^PIDECK_HOST_TOKEN_PIAPPS_3=' '$APP/.env'"
+inst --add-host pi-media --url http://192.0.2.11:5016 --token-file "$W/token" --replace || bad "replace exit $?"
+check "--replace: one entry, new URL, .bak kept" bash -c "grep -qx 'PIDECK_HOSTS=pi-media=http://192.0.2.11:5016' '$APP/.env' && test \"\$(grep -c '^PIDECK_HOST_TOKEN_PI_MEDIA=' '$APP/.env')\" = 1 && cmp -s '$W/after1.env' $APP/.env.bak.*"
+PIDECK_ADD_HOST_TOKEN="$T" inst --add-host vps-edge --url https://10.8.0.3:5016 || bad "second host exit $?"
+check "a second host (token from env): both listed, id → PIDECK_HOST_TOKEN_VPS_EDGE" bash -c "grep -qx 'PIDECK_HOSTS=pi-media=http://192.0.2.11:5016,vps-edge=https://10.8.0.3:5016' '$APP/.env' && grep -q '^PIDECK_HOST_TOKEN_VPS_EDGE=' '$APP/.env'"
 cp "$APP/.env" "$W/after3.env"
 ( umask 077; printf 'wrong-token-%s\n' "$(openssl rand -hex 8)" > "$W/wrong" )
-if inst --add-host piapps4 --url http://192.0.2.12:5016 --token-file "$W/wrong"; then bad "wrong token accepted"; else ok "wrong token: refused"; fi
+if inst --add-host vps-west --url http://192.0.2.12:5016 --token-file "$W/wrong"; then bad "wrong token accepted"; else ok "wrong token: refused"; fi
 check "…says the token was rejected, .env unchanged" bash -c "grep -q 'rejected the token' '$W/out' && cmp -s '$W/after3.env' '$APP/.env'"
 touch "$W/state/agent-down"
-if inst --add-host piapps4 --url http://192.0.2.12:5016 --token-file "$W/token"; then bad "unreachable accepted"; else ok "unreachable agent: refused"; fi
+if inst --add-host vps-west --url http://192.0.2.12:5016 --token-file "$W/token"; then bad "unreachable accepted"; else ok "unreachable agent: refused"; fi
 check "…with the --skip-health hint" grep -q -- '--skip-health' "$W/out"
-inst --add-host piapps4 --url http://192.0.2.12:5016 --token-file "$W/token" --skip-health || bad "skip-health exit $?"
-check "--skip-health adds it anyway" grep -q ',piapps4=http://192.0.2.12:5016$' "$APP/.env"
+inst --add-host vps-west --url http://192.0.2.12:5016 --token-file "$W/token" --skip-health || bad "skip-health exit $?"
+check "--skip-health adds it anyway" grep -q ',vps-west=http://192.0.2.12:5016$' "$APP/.env"
 chmod 644 "$W/token"
-if inst --add-host piapps5 --url http://192.0.2.13:5016 --token-file "$W/token" --skip-health; then bad "0644 token file accepted"; else ok "refuses a group/world-readable token file"; fi
+if inst --add-host vps-east --url http://192.0.2.13:5016 --token-file "$W/token" --skip-health; then bad "0644 token file accepted"; else ok "refuses a group/world-readable token file"; fi
 for bad_args in "--add-host Bad --url http://h:1" "--add-host local --url http://h:1" "--add-host ok --url http://h:1/api" "--add-host ok --url ftp://h" "--add-host ok --url http://u:p@h:1"; do
   # shellcheck disable=SC2086  # word splitting of the case is intended
   if inst $bad_args --dry-run; then bad "accepted: $bad_args"; else ok "rejects: $bad_args"; fi
