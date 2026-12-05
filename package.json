@@ -21,7 +21,7 @@
     "check:theme": "bash scripts/check-theme-tokens.sh",
     "check:leaks": "bash scripts/check-public-leaks.sh",
     "check:bundle": "node scripts/bundle-report.mjs --check",
-    "check:shell": "shellcheck -x -a -P SCRIPTDIR scripts/*.sh tests/install/*.sh",
+    "check:shell": "shellcheck -x -a -P SCRIPTDIR scripts/*.sh docker/*.sh tests/install/*.sh",
     "test:install": "bash tests/install/run.sh"
   },
   "dependencies": {

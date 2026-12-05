@@ -1,0 +1,15 @@
+# Optional override: mount the host's /proc and /sys read-only so the hub
+# container reports real host CPU, memory, disk I/O, network, and thermal metrics.
+# Docker, PM2, cron, and systemd remain unavailable inside the container.
+#
+# Usage:
+#   docker compose -f compose.yaml -f compose.host.yaml up -d
+
+services:
+  hub:
+    environment:
+      PIDECK_PROC_ROOT: /host/proc
+      PIDECK_SYS_ROOT: /host/sys
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
