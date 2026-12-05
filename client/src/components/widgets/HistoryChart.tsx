@@ -21,13 +21,20 @@ export const RANGES = [
   { id: "24h", label: "24h", ms: 24 * 60 * 60_000 },
   { id: "3d", label: "3d", ms: 3 * 24 * 60 * 60_000 },
   { id: "7d", label: "7d", ms: 7 * 24 * 60 * 60_000 },
+  { id: "30d", label: "30d", ms: 30 * 24 * 60 * 60_000 },
+  { id: "90d", label: "90d", ms: 90 * 24 * 60 * 60_000 },
 ] as const;
 export type RangeId = (typeof RANGES)[number]["id"];
 
-/** Ranges the hub keeps enough history for (PIDECK_HISTORY_HOURS; 24 h when unknown). */
-export function rangesFor(historyHours: number | undefined): (typeof RANGES)[number][] {
+/** Ranges the hub keeps enough raw history (PIDECK_HISTORY_HOURS) or hourly rollups (PIDECK_ROLLUP_DAYS) for. */
+export function rangesFor(historyHours: number | undefined, rollupDays?: number): (typeof RANGES)[number][] {
   const keptMs = (historyHours ?? 24) * 3_600_000;
-  return RANGES.filter((r) => r.ms <= 24 * 3_600_000 || r.ms <= keptMs);
+  const rollupMs = typeof rollupDays === "number" ? rollupDays * 86_400_000 : 0;
+  return RANGES.filter((r) => {
+    if (r.ms <= 24 * 3_600_000) return true;
+    if (r.id === "3d") return r.ms <= keptMs;
+    return r.ms <= keptMs || r.ms <= rollupMs;
+  });
 }
 
 export type Series = {
@@ -73,13 +80,15 @@ function RangePicker({ value, onChange, label, ranges }: { value: RangeId; onCha
 }
 
 export function HistoryChart({ id, label, series, current }: { id: string; label: string; series: Series[]; current?: React.ReactNode }) {
-  const ranges = rangesFor(useAuth().user?.historyHours);
+  const auth = useAuth();
+  const ranges = rangesFor(auth.user?.historyHours, auth.user?.rollupDays);
   const host = useHost();
   const oldAgent = useHostSummary(host.id)?.history === "unsupported";
   const [picked, setRange] = useState<RangeId>("1h");
   const range = ranges.some((r) => r.id === picked) ? picked : "1h";
   const rangeMs = RANGES.find((r) => r.id === range)!.ms;
-  const long = range === "3d" || range === "7d";
+  const long = range === "3d" || range === "7d" || range === "30d" || range === "90d";
+  const isRollup = range === "7d" || range === "30d" || range === "90d";
   const query = useHistory(long ? range : undefined);
   const tick = long ? formatDayClock : formatClock;
 
@@ -125,7 +134,11 @@ export function HistoryChart({ id, label, series, current }: { id: string; label
           </Suspense>
         )}
       </QueryState>
-      <p className="text-xs text-pi-text-muted">Sampled every minute by the hub — gaps mean the host was unreachable.</p>
+      <p className="text-xs text-pi-text-muted">
+        {isRollup
+          ? "Hourly rollups retained up to 90 days — gaps mean the host was unreachable."
+          : "Sampled every minute by the hub — gaps mean the host was unreachable."}
+      </p>
     </div>
   );
 }

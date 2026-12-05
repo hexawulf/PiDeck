@@ -47,8 +47,10 @@ interface AuthStatus {
   maintenance?: { dbMigrationsPending: boolean };
   /** Signed in and the admin password is still the seeded default. */
   defaultPassword?: boolean;
-  /** PIDECK_HISTORY_HOURS on the hub (2.6+): charts offer 3d/7d only when that much is kept. */
+  /** PIDECK_HISTORY_HOURS on the hub (2.6+): charts offer 3d when that much raw history is kept. */
   historyHours?: number;
+  /** PIDECK_ROLLUP_DAYS on the hub (3.1+): charts offer 7d/30d/90d from hourly rollups. */
+  rollupDays?: number;
   /** Firebase public client configuration */
   firebase?: FirebaseClientConfig;
 }

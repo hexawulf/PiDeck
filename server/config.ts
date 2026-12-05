@@ -324,6 +324,11 @@ export function historyHours(env: NodeJS.ProcessEnv = process.env, warn: (m: str
   return intSetting(env, "PIDECK_HISTORY_HOURS", 24, 1, 168, warn);
 }
 
+/** PIDECK_ROLLUP_DAYS: how many days of hourly metric rollups are kept per host. Default 90, 1–365. */
+export function rollupDays(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
+  return intSetting(env, "PIDECK_ROLLUP_DAYS", 90, 1, 365, warn);
+}
+
 /** PIDECK_OFFLINE_ALERT_MINUTES: an unreachable agent raises an "offline" alert after this long. Default 5, 1–1440. */
 export function offlineAlertMinutes(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
   return intSetting(env, "PIDECK_OFFLINE_ALERT_MINUTES", 5, 1, 1440, warn);

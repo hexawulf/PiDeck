@@ -354,6 +354,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maintenance,
         defaultPassword: adminPasswordIsDefault(),
         historyHours: runtime.historyHours,
+        rollupDays: runtime.rollupDays,
         firebase,
       });
     } else {

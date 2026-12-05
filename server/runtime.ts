@@ -2,7 +2,7 @@
 // newest sample per host. Hub only: the agent never imports this (it pulls in
 // the database-backed alert store).
 import { createHostHub, type HostHub } from "./hosts";
-import { historyHours, offlineAlertMinutes, parseHosts, serviceAlertMinutes, warnCleartextHosts } from "./config";
+import { historyHours, offlineAlertMinutes, parseHosts, rollupDays, serviceAlertMinutes, warnCleartextHosts } from "./config";
 import type { CompactService } from "./services/systemd";
 import { createAlertManager, type AlertManager } from "./services/alerts";
 import { hubNotifications } from "./services/notifications";
@@ -25,6 +25,7 @@ export type HubRuntime = {
   alerts: AlertManager;
   lastSample: Map<string, LastSample>;
   historyHours: number;
+  rollupDays: number;
   offlineMinutes: number;
   /** PIDECK_SERVICE_ALERT_MINUTES (2.8). */
   serviceMinutes: number;
@@ -52,6 +53,7 @@ export function hubRuntime(): HubRuntime {
       }),
       lastSample: new Map(),
       historyHours: historyHours(),
+      rollupDays: rollupDays(),
       offlineMinutes: offlineAlertMinutes(),
       serviceMinutes: serviceAlertMinutes(),
       lastServices: new Map(),
