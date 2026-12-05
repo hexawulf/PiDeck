@@ -2,6 +2,29 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [3.1.0] - 2026-12-05
+
+### Added
+- **Real in-browser synthetic demo (`/demo`)**: Replaces the static preview with the real PiDeck SPA backed by a pure deterministic 4-host fleet model (`shared/demo-fleet/`), zero `/api/*` network calls, and isolated `pideck.demo.*` storage.
+- **Hardened multi-arch Docker image & Compose stacks**: Adds digest-pinned non-root (`UID 10001`, `tini`, `read_only`, `cap_drop: [ALL]`) `Dockerfile`, `compose.yaml`, `compose.host.yaml` (`PIDECK_PROC_ROOT`/`PIDECK_SYS_ROOT`), and zero-config 4-host `compose.demo.yaml` powered by `PIDECK_AGENT_FIXTURE` synthetic agents. Release workflow gates multi-arch publish behind Trivy `CRITICAL,HIGH` scans on both `amd64` and `arm64`, plus SPDX SBOM and GitHub artifact attestation.
+- **Alert notifications (Webhook & ntfy)**: Adds `notification_channels` and `notification_deliveries` (migration `0005`), Settings › Notifications UI, HMAC-SHA256 webhook & ntfy adapters, quiet-window suppression, deduplication, bounded retries, per-channel rate limiting, and a DNS-pinned SSRF egress guard (`PIDECK_NOTIFY_ALLOW_PRIVATE=1` opt-in for RFC1918/ULA).
+- **90-day hourly history rollups**: Adds `historical_rollups` (migration `0006`, `PIDECK_ROLLUP_DAYS` default 90), UTC-safe hourly avg/max aggregation under non-UTC PostgreSQL timezones, automatic backfill and retention pruning, and `7d`/`30d`/`90d` chart ranges preserving outage gaps.
+- **Virtualized log viewer**: Virtualizes both local and remote log panes with `@tanstack/react-virtual` (≤ 300 DOM nodes on 50,000-line logs), wrap toggle, `Enter`/`Shift+Enter` match navigation with counter, and follow auto-pause with a "Jump to latest" pill.
+- **UI polish**: Inline 1h SVG KPI sparklines, auto-hidden unavailable hardware widgets with restore notice, tightened card heights, header tooltips and `<1280px` More menu, mobile tab fade & active-tab scroll-into-view, cadence-grouped filterable Cron manager, Mounts pseudo-filesystem toggle, non-overlapping `/hosts` cards positioned above admin panels with CPU sparklines and sorting, and Landing "Try it 3 ways" band.
+- **Quality & security gates**: Adds `npm run check:leaks`, `npm run check:bundle` per-route JS budgets, ESLint architectural import boundaries (`client ↛ server`, `shared ↛ client/server`, `agent ↛ db/storage/runtime`), `@vitest/coverage-v8` floor enforcement in CI, and `tests/unit/api-docs.test.ts` route-documentation guard.
+
+### Changed
+- **First-load performance**: Route-splits Landing, Login, Demo, AuthenticatedApp, lazy tabs, and lazy Recharts (`HistoryChartCanvas`), cutting Landing initial JS by 67% (~303 KB → ~98 KB gz) and rendering `/` immediately for signed-out visitors.
+- **Polling & process telemetry**: Replaces `ps` forks with a `/proc/<pid>/stat` two-snapshot current `%CPU` delta reader and adds IntersectionObserver visibility gating, aligned polling ticks, and offline-host backoff (−71% steady-state req/min, −88% payload/min).
+- **Server modularity**: Splits `server/routes.ts` into domain route modules (`auth`, `apps`, `cron`, `hosts`, `notifications`) and `server/services/system.ts` into `server/services/system/*`, separates dev-only `server/vite.ts` from production `server/static.ts`.
+- **Dependencies**: Updated minor/patch dependencies, upgraded `postgres` to `^4.2.0` and `dockerode` to `^5.0.1` (`@types/dockerode` `^4.0.2`).
+
+### Fixed
+- Fixed `/hosts` card layout overlap where action buttons overflowed into adjacent tiles and page footer.
+- Fixed active log sidebar item color contrast to pass WCAG 2.0 AA (`4.5:1`).
+- Fixed `HostSwitcher` Escape-key race condition by binding focus and keydown handling synchronously in `useLayoutEffect`.
+- Scrubbed public repository files and screenshots of internal hostnames, LAN IPs, and personal paths.
+
 ## [3.0.1] - 2026-12-02
 
 ### Security
