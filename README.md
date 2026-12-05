@@ -5,7 +5,7 @@
 [![CI](https://github.com/hexawulf/PiDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/hexawulf/PiDeck/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
-**Current version: 3.0.1** · Live interactive demo: **[pideck.dev/demo](https://pideck.dev/demo)**
+**Current version: 3.1.0** · Live interactive demo: **[pideck.dev/demo](https://pideck.dev/demo)**
 
 ![PiDeck interactive walkthrough](docs/screenshots/v3.1/hero.gif)
 
