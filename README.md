@@ -1,103 +1,95 @@
-# PiDeck
+<div align="center">
 
-**Self-hosted Raspberry Pi and Linux fleet dashboard — live metrics, 90-day rollups, virtualized logs, alerts with webhook/ntfy delivery, Docker/PM2/systemd, and multi-host read-only agents.**
+# 🍓 PiDeck
+
+**One dashboard for every Raspberry Pi and Linux box you run.**
+
+Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your phone.
 
 [![CI](https://github.com/hexawulf/PiDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/hexawulf/PiDeck/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/hexawulf/PiDeck?color=0f766e)](https://github.com/hexawulf/PiDeck/releases/latest)
+[![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 3.1.0** · Live interactive demo: **[pideck.dev/demo](https://pideck.dev/demo)**
+**Current version: 3.1.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
-![PiDeck interactive walkthrough](docs/screenshots/v3.1/hero.gif)
+![PiDeck dashboard](docs/screenshots/v3.1/dashboard.png)
 
----
+</div>
 
-## Try It 3 Ways
+## Try it
 
-### 1. Instant in your browser (zero install, zero server calls)
-Open **[pideck.dev/demo](https://pideck.dev/demo)** — the real PiDeck app running in-browser against a deterministic 4-host synthetic fleet (`hub`, `pi-media`, `vps-edge`, `nas`) with live metrics, alerts, logs, apps, cron, and `Ctrl+K` palette.
+- **In your browser:** [pideck.dev/demo](https://pideck.dev/demo) runs the real app on a synthetic 4-host fleet. No login, no server calls.
+- **With Docker:** a hub, PostgreSQL and 3 synthetic agents on your machine.
 
-### 2. Local 4-host Docker Compose stack (zero config)
 ```bash
 git clone https://github.com/hexawulf/PiDeck.git && cd PiDeck
 docker compose -f compose.demo.yaml up -d
 docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
-# Open http://127.0.0.1:5006  ·  Tear down: docker compose -f compose.demo.yaml down -v
+# open http://127.0.0.1:5006 · remove it all: docker compose -f compose.demo.yaml down -v
 ```
 
-### 3. Bare-metal Raspberry Pi / Linux installer
-```bash
-git clone https://github.com/hexawulf/PiDeck.git && cd PiDeck
-./scripts/install.sh --dry-run   # preview every action first
-./scripts/install.sh             # install hub (systemd or pm2)
-./scripts/install.sh --agent     # add a read-only agent on another Linux / DSM host
-```
-See [docs/INSTALL.md](docs/INSTALL.md) for Docker production stacks (`compose.yaml`, `compose.host.yaml`), reverse proxies, WireGuard agents, and Synology DSM setup.
+## What you get
 
----
+- **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
+- **Your whole fleet:** small read-only agents report to one hub. The All hosts page shows status, alerts and sparklines.
+- **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
+- **Alerts:** temperature, disk, service and offline alerts with quiet windows, sent to ntfy or a signed webhook.
+- **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
+- **Apps and cron:** Docker, pm2, systemd services and readable cron schedules. Press `Ctrl/⌘ K` for the command palette.
 
-## Highlights
-
-| Area | What PiDeck 3.1 Delivers |
+| All hosts | Logs |
 |---|---|
-| **Live Dashboard** | Drag-and-resize 12-column grid, 1h inline SVG sparklines, auto-hidden unavailable hardware widgets, Comfortable & Compact density, light/dark semantic theme tokens |
-| **Multi-Host Fleet** | DB-free read-only agents (arm64, amd64, Synology DSM), All Hosts overview with CPU sparklines, sort/filter, inventory drift tracking, and redacted diagnostic bundles |
-| **90-Day History** | 1-minute raw samples (24h–7d) plus automatic UTC hourly rollups (`7d` / `30d` / `90d`) preserving outage gaps, safe under non-UTC PostgreSQL timezones |
-| **Alerts & Notifications** | Hysteresis temperature/disk/service/offline alerts, per-host quiet windows, and **Webhook (HMAC-SHA256)** + **ntfy** delivery behind a DNS-pinned SSRF egress guard |
-| **Virtualized Logs** | `@tanstack/react-virtual` log viewer (50,000+ lines at ≤ 300 DOM nodes), follow mode with scroll-up auto-pause + Jump-to-latest pill, `Enter`/`Shift+Enter` match stepping, secret redaction, pins |
-| **Fast & Lightweight** | Route-split SPA (< 100 KB gz landing JS), visibility-gated & aligned polling, `/proc/<pid>/stat` live process delta reader (no `ps` fork), ~88 MB agent RSS |
-| **Apps & Operations** | Docker containers, PM2 processes, read-only systemd service health, cadence-grouped filterable Cron manager, `Ctrl/⌘+K` command palette |
-| **Hardened Container** | Multi-arch `0xwulf/pideck` (`amd64`/`arm64`), non-root UID `10001`, `tini`, `read_only: true`, `cap_drop: [ALL]`, Trivy-gated before publish |
+| ![All hosts overview](docs/screenshots/v3.1/hosts.png) | ![Log viewer](docs/screenshots/v3.1/logs.png) |
+| **Apps** | **Command palette** |
+| ![Docker and pm2 apps](docs/screenshots/v3.1/apps.png) | ![Command palette](docs/screenshots/v3.1/palette.png) |
 
----
+## Install
 
-## Screenshots (Synthetic Fleet)
+1. **Hub** (the machine with the dashboard):
 
-| Dashboard (Dark) | Dashboard (Light) |
-|---|---|
-| ![PiDeck Dashboard Dark](docs/screenshots/v3.1/dashboard-dark.png) | ![PiDeck Dashboard Light](docs/screenshots/v3.1/dashboard-light.png) |
+   ```bash
+   git clone https://github.com/hexawulf/PiDeck.git && cd PiDeck
+   ./scripts/install.sh --dry-run   # shows every step first
+   ./scripts/install.sh             # PostgreSQL, build, service, admin password
+   ```
 
-| All Hosts Overview | Virtualized Logs with Redaction |
-|---|---|
-| ![PiDeck All Hosts](docs/screenshots/v3.1/hosts-dark.png) | ![PiDeck Logs](docs/screenshots/v3.1/logs-dark.png) |
+2. **Agents** (every other machine): `./scripts/install.sh --agent --hub-ip <hub-ip>`. It prints a token once, plus the command to run on the hub. Agents need no database and use about 90 MB of RAM.
+3. **HTTPS:** put the hub behind nginx or Caddy ([examples](docs/INSTALL.md#https-recommended-or-plain-lan-http)). Then sign in and change the admin password under **Settings**.
+4. **Alerts:** under **Settings → Alert Notifications**, add an ntfy topic or a webhook and press **Send test**.
 
----
+Update with `./scripts/install.sh --update` (it backs up the database first). For Docker in production, use [compose.yaml](compose.yaml) and the [Docker guide](docs/INSTALL.md#docker).
 
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
-  Browser -->|Same-origin HTTPS session| Hub[PiDeck Hub API & SPA]
-  Hub -->|Hub-only Drizzle ORM| PG[(PostgreSQL 18)]
-  Hub -->|Bearer SHA-256 · GET allowlist| Agent[Read-Only Agents]
-  Hub -->|DNS-pinned HTTPS| Notify[Webhook / ntfy]
+  B[Browser] -- HTTPS session --> H[PiDeck hub]
+  H --> P[(PostgreSQL)]
+  H -- token, read-only GETs --> A[Agents]
+  H -- DNS-pinned HTTPS --> N[ntfy / webhook]
 ```
 
-Full trust boundaries, sequence diagrams, and route contracts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md).
+Only the hub has a login and a database. Agents answer a fixed list of read-only requests. Details: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md).
 
----
+## Security
 
-## Security & Supply Chain
-
-Every release publishes signed tags, `SHA256SUMS`, SPDX SBOMs, GitHub build provenance attestations, and Trivy-scanned multi-arch images (`0xwulf/pideck`).
+Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-# Verify release checksums
-sha256sum -c SHA256SUMS
-
-# Verify GitHub build provenance attestation on a release archive or container digest
 gh attestation verify pideck-v3.1.0.tar.gz --repo hexawulf/PiDeck
-gh attestation verify oci://docker.io/0xwulf/pideck@sha256:<digest> --repo hexawulf/PiDeck
 ```
 
-Security policy and vulnerability reporting: [SECURITY.md](SECURITY.md) · Security reviews: [docs/security/](docs/security/).
+Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)
+
+## Develop
+
+`npm ci && npm run dev`, then `npm run check && npm run lint && npm test` (Playwright: `npm run test:e2e`). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## Development & License
+<div align="center">
 
-```bash
-npm ci && npm run dev
-npm run check && npm run lint && npm run check:theme && npm run check:leaks && npm run check:bundle && npm run test:coverage
-```
+Built by Erling Wulf Weinreich (0xWulf) · <code>dev@0xwulf.dev</code> · [MIT License](LICENSE)
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Built by Erling Wulf Weinreich (0xWulf) · `dev@0xwulf.dev` · [MIT License](LICENSE).
+</div>
