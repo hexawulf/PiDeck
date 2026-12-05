@@ -195,7 +195,40 @@ export function createDemoAdapter(opts: { clock?: () => number; seed?: number; n
       return jsonResponse(getDemoInventory(nowMs));
     }
     if (pathname === "/api/notifications/channels") {
-      return jsonResponse([]);
+      return jsonResponse({
+        channels: [
+          {
+            id: 1,
+            name: "Ops ntfy (synthetic)",
+            type: "ntfy",
+            url: "https://ntfy.example.org/pideck-fleet",
+            hasSecret: true,
+            enabled: true,
+            createdAt: new Date(nowMs - 86_400_000 * 7).toISOString(),
+            updatedAt: new Date(nowMs - 86_400_000 * 2).toISOString(),
+          },
+        ],
+      });
+    }
+    if (pathname === "/api/notifications/deliveries") {
+      return jsonResponse({
+        deliveries: [
+          {
+            id: 1,
+            channelId: 1,
+            channelName: "Ops ntfy (synthetic)",
+            alertId: 101,
+            event: "opened",
+            hostId: "pi-media",
+            alertType: "service:media-sync.service",
+            status: "sent",
+            httpStatus: 200,
+            attempts: 1,
+            error: null,
+            createdAt: new Date(nowMs - 15 * 60_000).toISOString(),
+          },
+        ],
+      });
     }
     if (pathname === "/api/cron/jobs") {
       return jsonResponse(getDemoCronJobs());

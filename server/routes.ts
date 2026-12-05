@@ -30,6 +30,7 @@ import { createRemoteLogAudit } from "./agent-api";
 import { servicesHandler } from "./routes/services";
 import { registerFleetRoutes } from "./routes/fleet";
 import { registerAlertPolicyRoutes } from "./routes/alert-policies";
+import { registerNotificationRoutes } from "./routes/notifications";
 import { registerInventoryRoutes } from "./routes/inventory";
 import { registerDiagnosticRoutes } from "./routes/diagnostics";
 import { schemaReady, schemaState } from "./db-schema";
@@ -396,6 +397,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const runtime = hubRuntime();
   const hostHub = runtime.hostHub;
   registerAlertPolicyRoutes(app, requireAuth, hostHub);
+  registerNotificationRoutes(app, requireAuth);
   registerInventoryRoutes(app, requireAuth);
   registerDiagnosticRoutes(app, requireAuth, runtime);
   // History, alerts and the overview for every host (hub DB + memory, not proxied).

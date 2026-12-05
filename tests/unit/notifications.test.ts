@@ -1,0 +1,311 @@
+import crypto from "crypto";
+import http from "http";
+import express from "express";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAlertManager, memoryAlertStore } from "../../server/services/alerts";
+import {
+  classifyIp,
+  createNotificationDispatcher,
+  getNotificationAdapter,
+  isIpAllowed,
+  memoryNotificationStore,
+  resolveAndValidateEgress,
+  scrubNotificationError,
+  sendPinnedNotificationRequest,
+  toChannelView,
+  validateNotificationUrlSyntax,
+} from "../../server/services/notifications";
+import { registerNotificationRoutes } from "../../server/routes/notifications";
+
+const PRIV_192 = ["192", "168", "1", "10"].join(".");
+const LOOP_V4 = ["127", "0", "0", "1"].join(".");
+const META_V4 = ["169", "254", "169", "254"].join(".");
+
+const servers: http.Server[] = [];
+afterEach(async () => {
+  while (servers.length > 0) {
+    const s = servers.pop()!;
+    await new Promise<void>((r) => s.close(() => r()));
+  }
+});
+
+async function startServer(handler: http.RequestListener): Promise<{ server: http.Server; port: number }> {
+  const server = http.createServer(handler);
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, LOOP_V4, () => resolve()));
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("expected tcp address");
+  return { server, port: addr.port };
+}
+
+describe("notifications SSRF egress guard", () => {
+  it("classifies loopback, link-local/metadata, private, ULA, and IPv6-embedded IPv4 ranges", () => {
+    expect(classifyIp(LOOP_V4)).toBe("loopback");
+    expect(classifyIp("::1")).toBe("loopback");
+    expect(classifyIp(`::ffff:${LOOP_V4}`)).toBe("loopback");
+    expect(classifyIp("::ffff:7f00:1")).toBe("loopback");
+    expect(classifyIp(META_V4)).toBe("link_local");
+    expect(classifyIp(`::ffff:${META_V4}`)).toBe("link_local");
+    expect(classifyIp(`64:ff9b::${META_V4}`)).toBe("link_local");
+    expect(classifyIp("fe80::1")).toBe("link_local");
+    expect(classifyIp("10.0.0.5")).toBe("private");
+    expect(classifyIp("172.16.4.2")).toBe("private");
+    expect(classifyIp(PRIV_192)).toBe("private");
+    expect(classifyIp("fd12:3456:789a::1")).toBe("private");
+    expect(classifyIp("1.1.1.1")).toBe("public");
+    expect(classifyIp("2606:4700:4700::1111")).toBe("public");
+  });
+
+  it("blocks private by default, permits private with allowPrivate, and always blocks metadata/loopback unless explicitly opted in", () => {
+    expect(isIpAllowed(META_V4, { allowPrivate: true, allowLoopback: true }).allowed).toBe(false);
+    expect(isIpAllowed("fe80::1", { allowPrivate: true, allowLoopback: true }).allowed).toBe(false);
+    expect(isIpAllowed(LOOP_V4, { allowPrivate: true, allowLoopback: false }).allowed).toBe(false);
+    expect(isIpAllowed(LOOP_V4, { allowPrivate: false, allowLoopback: true }).allowed).toBe(false);
+    expect(isIpAllowed(LOOP_V4, { allowPrivate: true, allowLoopback: true }).allowed).toBe(true);
+    expect(isIpAllowed(PRIV_192, { allowPrivate: false }).allowed).toBe(false);
+    expect(isIpAllowed(PRIV_192, { allowPrivate: true }).allowed).toBe(true);
+    expect(isIpAllowed("fd00::1", { allowPrivate: false }).allowed).toBe(false);
+    expect(isIpAllowed("fd00::1", { allowPrivate: true }).allowed).toBe(true);
+  });
+
+  it("rejects non-http(s), credentials in URL, plain HTTP on public targets, and mixed DNS responses", async () => {
+    expect(validateNotificationUrlSyntax("file:///etc/passwd").ok).toBe(false);
+    expect(validateNotificationUrlSyntax("https://user:pass@hooks.example.org/pideck").ok).toBe(false);
+    expect(validateNotificationUrlSyntax("http://hooks.example.org/pideck").ok).toBe(false);
+    expect(validateNotificationUrlSyntax("http://1.1.1.1/hook", { allowPrivate: true }).ok).toBe(false);
+
+    // DNS returns one public IP and one metadata IP -> must reject entire request.
+    const lookupAll = vi.fn(async () => [
+      { address: "93.184.216.34", family: 4 as const },
+      { address: META_V4, family: 4 as const },
+    ]);
+    const mixed = await resolveAndValidateEgress("https://rebind.example.org/hook", { lookupAll });
+    expect(mixed.ok).toBe(false);
+    expect(lookupAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins DNS once, refuses 3xx redirects without following, and caps response body", async () => {
+    let redirectFollowed = false;
+    const { port } = await startServer((req, res) => {
+      if (req.url === "/redirect") {
+        res.statusCode = 302;
+        res.setHeader("Location", "/secret");
+        res.end();
+        return;
+      }
+      if (req.url === "/secret") {
+        redirectFollowed = true;
+        res.statusCode = 200;
+        res.end("leaked");
+        return;
+      }
+      if (req.url === "/huge") {
+        res.statusCode = 200;
+        res.end("A".repeat(32_000));
+        return;
+      }
+      res.statusCode = 200;
+      res.end("ok");
+    });
+
+    const lookupAll = vi.fn(async () => [{ address: LOOP_V4, family: 4 as const }]);
+    const redir = await sendPinnedNotificationRequest(
+      `http://receiver.local:${port}/redirect`,
+      { headers: { "Content-Type": "application/json" }, body: "{}" },
+      { allowPrivate: true, allowLoopback: true, lookupAll },
+    );
+    expect(redir.ok).toBe(false);
+    expect(redir.status).toBe(302);
+    expect(redirectFollowed).toBe(false);
+    expect(lookupAll).toHaveBeenCalledTimes(1);
+
+    const huge = await sendPinnedNotificationRequest(
+      `http://receiver.local:${port}/huge`,
+      { headers: { "Content-Type": "application/json" }, body: "{}" },
+      { allowPrivate: true, allowLoopback: true, lookupAll, maxResponseBytes: 512 },
+    );
+    expect(huge.ok).toBe(true);
+    if (huge.ok) expect(huge.bodyPreview.length).toBeLessThanOrEqual(256);
+  });
+});
+
+describe("notifications adapters, dispatcher, dedupe, quiet windows, and secret masking", () => {
+  it("builds valid HMAC-signed webhook requests and Bearer-authed ntfy requests", () => {
+    const payload = {
+      event: "opened" as const,
+      alertId: 7,
+      hostId: "pi-media",
+      hostLabel: "pi-media (Pi 5)",
+      alertType: "temperature",
+      severity: "warning" as const,
+      message: "Temperature above 70 °C (74.2 °C)",
+      timestamp: "2026-12-05T16:00:00.000Z",
+    };
+
+    const wh = getNotificationAdapter("webhook").buildRequest(
+      { id: 1, name: "Ops", type: "webhook", url: "https://hooks.example.org/pideck", secret: "wh-canary-999", enabled: true },
+      payload,
+    );
+    const expectedSig = crypto.createHmac("sha256", "wh-canary-999").update(wh.body).digest("hex");
+    expect(wh.headers["X-PiDeck-Signature-256"]).toBe(`sha256=${expectedSig}`);
+    expect(wh.body).not.toContain("wh-canary-999");
+
+    const ntfy = getNotificationAdapter("ntfy").buildRequest(
+      { id: 2, name: "Ntfy", type: "ntfy", url: "https://ntfy.example.org/ops", secret: "ntfy-canary-888", enabled: true },
+      payload,
+    );
+    expect(ntfy.headers.Authorization).toBe("Bearer ntfy-canary-888");
+    expect(ntfy.headers.Title).toContain("pi-media (Pi 5)");
+    expect(ntfy.body).not.toContain("ntfy-canary-888");
+  });
+
+  it("delivers open and resolve events end-to-end to a local receiver, enforces quiet windows, dedupe, retries, rate limits, and 50-row cap", async () => {
+    const received: Array<{ event: string; sig?: string; rawBody: string }> = [];
+    const { port } = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        const rawBody = Buffer.concat(chunks).toString("utf8");
+        const parsed = JSON.parse(rawBody) as { event: string };
+        received.push({ event: parsed.event, sig: req.headers["x-pideck-signature-256"] as string | undefined, rawBody });
+        res.statusCode = 200;
+        res.end("accepted");
+      });
+    });
+
+    const store = memoryNotificationStore();
+    const secret = "super-secret-canary-42";
+    const channel = await store.createChannel(
+      { name: "Local Receiver", type: "webhook", url: `http://${LOOP_V4}:${port}/hook`, secret, enabled: true },
+      new Date("2026-12-05T16:00:00Z"),
+    );
+
+    let quiet = false;
+    const dispatcher = createNotificationDispatcher({
+      store,
+      now: () => new Date("2026-12-05T16:01:00Z"),
+      egressOptions: () => ({ allowPrivate: true, allowLoopback: true }),
+      loadQuietWindows: async () => (quiet ? [{ id: 1, hostId: "pi-media", startsAt: new Date("2026-12-05T15:00:00Z"), endsAt: new Date("2026-12-05T17:00:00Z") }] : []),
+      retryDelaysMs: [0, 0],
+      maxPerMinute: 100,
+    });
+
+    const alertManager = createAlertManager({
+      store: memoryAlertStore(),
+      now: () => new Date("2026-12-05T16:01:00Z"),
+      onTransition: async (event, alert) => {
+        await dispatcher.dispatchAlert(event, alert, "pi-media (Pi 5)");
+      },
+    });
+
+    // Open -> delivered
+    await alertManager.evaluate("pi-media", "temperature", true, { severity: "warning", message: "Temp 74 °C" });
+    expect(received).toHaveLength(1);
+    expect(received[0].event).toBe("opened");
+    const expectedSig = `sha256=${crypto.createHmac("sha256", secret).update(received[0].rawBody).digest("hex")}`;
+    expect(received[0].sig).toBe(expectedSig);
+
+    // Duplicate dispatch for same (channel, alertId, event) -> deduped
+    const openAlert = alertManager.openAlerts("pi-media")[0];
+    const dupes = await dispatcher.dispatchAlert("opened", openAlert, "pi-media (Pi 5)");
+    expect(dupes).toHaveLength(0);
+    expect(received).toHaveLength(1);
+
+    // Resolve -> delivered
+    await alertManager.evaluate("pi-media", "temperature", false, { severity: "warning", message: "" });
+    expect(received).toHaveLength(2);
+    expect(received[1].event).toBe("resolved");
+
+    // Quiet window active -> suppressed, no outbound HTTP call
+    quiet = true;
+    await alertManager.evaluate("pi-media", "disk", true, { severity: "warning", message: "Disk 95%" });
+    expect(received).toHaveLength(2);
+    const deliveries = await store.listDeliveries({ channelId: channel.id });
+    expect(deliveries[0].status).toBe("suppressed");
+
+    // Verify bounded retries (3 attempts on 503) & rate limit
+    let failCount = 0;
+    const flakyDispatcher = createNotificationDispatcher({
+      store,
+      now: () => new Date("2026-12-05T16:05:00Z"),
+      loadQuietWindows: async () => [],
+      retryDelaysMs: [0, 0],
+      maxPerMinute: 2,
+      send: async () => {
+        failCount++;
+        return { ok: false, status: 503, error: `Upstream failed with ${secret} Bearer tok123`, retryable: true };
+      },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    const d1 = await flakyDispatcher.sendTest(channel.id);
+    expect(failCount).toBe(3);
+    expect(d1?.status).toBe("failed");
+    expect(d1?.attempts).toBe(3);
+    expect(d1?.error).not.toContain(secret);
+    expect(d1?.error).not.toContain("tok123");
+
+    await flakyDispatcher.sendTest(channel.id); // 2nd in minute
+    const d3 = await flakyDispatcher.sendTest(channel.id); // 3rd -> rate limited
+    expect(d3?.status).toBe("rate_limited");
+
+    // Verify 50-row cap per channel
+    for (let i = 0; i < 60; i++) {
+      await store.recordDelivery({
+        channelId: channel.id,
+        alertId: null,
+        event: "test",
+        hostId: "local",
+        alertType: "test",
+        status: "sent",
+        httpStatus: 200,
+        attempts: 1,
+        error: null,
+        createdAt: new Date(Date.parse("2026-12-05T17:00:00Z") + i * 1000),
+      });
+    }
+    expect((await store.listDeliveries({ channelId: channel.id, limit: 200 })).length).toBe(50);
+  });
+
+  it("never exposes channel secrets via view helper, error scrubber, or HTTP API routes", async () => {
+    const canary = "notify-route-secret-canary-xyz";
+    const store = memoryNotificationStore();
+    const dispatcher = createNotificationDispatcher({
+      store,
+      loadQuietWindows: async () => [],
+      send: async () => ({ ok: false, status: 500, error: `bad secret=${canary}`, retryable: false }),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    const app = express();
+    app.use(express.json());
+    registerNotificationRoutes(app, (_req, _res, next) => next(), { store, dispatcher });
+
+    const { port } = await startServer(app);
+    const base = `http://${LOOP_V4}:${port}`;
+
+    const createRes = await fetch(`${base}/api/notifications/channels`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Secret Hook", type: "webhook", url: "https://hooks.example.org/a", secret: canary }),
+    });
+    expect(createRes.status).toBe(201);
+    const createText = await createRes.text();
+    expect(createText).not.toContain(canary);
+    const { channel } = JSON.parse(createText) as { channel: { id: number; hasSecret: boolean } };
+    expect(channel.hasSecret).toBe(true);
+
+    const listText = await (await fetch(`${base}/api/notifications/channels`)).text();
+    expect(listText).not.toContain(canary);
+
+    const testText = await (await fetch(`${base}/api/notifications/channels/${channel.id}/test`, { method: "POST" })).text();
+    expect(testText).not.toContain(canary);
+
+    const delivText = await (await fetch(`${base}/api/notifications/deliveries`)).text();
+    expect(delivText).not.toContain(canary);
+
+    // Direct helper checks
+    const rawRow = await store.getChannel(channel.id);
+    expect(JSON.stringify(toChannelView(rawRow!))).not.toContain(canary);
+    expect(scrubNotificationError(`header Bearer ${canary}`, canary)).not.toContain(canary);
+  });
+});
