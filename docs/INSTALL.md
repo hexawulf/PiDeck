@@ -5,6 +5,7 @@ PiDeck installs with one script on Ubuntu or Debian, on a Raspberry Pi
 only fills in what is missing, and `--update` pulls, rebuilds and restarts.
 
 - [Quick start](#quick-start)
+- [Docker (Compose & Demo Stack)](#docker)
 - [Requirements](#requirements)
 - [What the installer does](#what-the-installer-does)
 - [Flags](#flags)
@@ -484,7 +485,7 @@ On the hub: `PIDECK_HOSTS=id=http://ip:port,…`,
 `PIDECK_HOST_LABELS=id=Label,…`. Ids are `[a-z0-9-]{1,32}`; `local` is the
 hub itself. A slow host can get more time per request with
 `PIDECK_HOST_TIMEOUT_<ID>` (seconds, 1–9, default 5; it stays under the
-sampler's 10 s tick), e.g. `PIDECK_HOST_TIMEOUT_DS920=9` for a NAS that
+sampler's 10 s tick), e.g. `PIDECK_HOST_TIMEOUT_NAS=9` for a NAS that
 answers late during a media library scan.
 
 | Key (agent) | Default | Purpose |
@@ -500,10 +501,10 @@ UDP port on the VPS, and WireGuard drops every packet without a valid key.
 
 | | Hub | Each VPS |
 |---|---|---|
-| Interface | `wg-pideck`, `10.77.0.1/24` | `wg-pideck`, `10.77.0.N/24` |
+| Interface | `wg-pideck`, `10.20.0.1/24` | `wg-pideck`, `10.20.0.N/24` |
 | Who connects | dials out (behind NAT is fine) | listens on `51821/udp` |
-| Peers | one `[Peer]` per VPS: `AllowedIPs = 10.77.0.N/32`, `Endpoint = <vps>:51821`, `PersistentKeepalive = 25` | one `[Peer]` (the hub): `AllowedIPs = 10.77.0.1/32`, no endpoint |
-| Firewall | nothing inbound | `51821/udp` (from the hub's WAN address if it is static), `5016/tcp` only `in on wg-pideck from 10.77.0.1` |
+| Peers | one `[Peer]` per VPS: `AllowedIPs = 10.20.0.N/32`, `Endpoint = <vps>:51821`, `PersistentKeepalive = 25` | one `[Peer]` (the hub): `AllowedIPs = 10.20.0.1/32`, no endpoint |
+| Firewall | nothing inbound | `51821/udp` (from the hub's WAN address if it is static), `5016/tcp` only `in on wg-pideck from 10.20.0.1` |
 
 Use a new interface name and subnet: never reuse an existing `wg0` or its
 port. No forwarding, no NAT, never `AllowedIPs = 0.0.0.0/0`: each side
@@ -518,14 +519,14 @@ routes exactly one /32 to the other.
 2. **VPS** `/etc/wireguard/wg-pideck.conf` (0600, root):
    ```ini
    [Interface]
-   Address = 10.77.0.4/24
+   Address = 10.20.0.4/24
    ListenPort = 51821
    PrivateKey = <this VPS's private key: sudo cat /etc/wireguard/wg-pideck.key>
 
    [Peer]
    # hub
    PublicKey = <hub public key>
-   AllowedIPs = 10.77.0.1/32
+   AllowedIPs = 10.20.0.1/32
    ```
    `sudo ufw allow from <hub WAN IP> to any port 51821 proto udp`, then
    `sudo systemctl enable --now wg-quick@wg-pideck`. A cloud firewall in
@@ -533,25 +534,25 @@ routes exactly one /32 to the other.
 3. **Hub** `/etc/wireguard/wg-pideck.conf`, one `[Peer]` per VPS:
    ```ini
    [Interface]
-   Address = 10.77.0.1/24
+   Address = 10.20.0.1/24
    PrivateKey = <the hub's private key>
 
    [Peer]
    # vps1
    PublicKey = <vps public key>
-   AllowedIPs = 10.77.0.4/32
+   AllowedIPs = 10.20.0.4/32
    Endpoint = <vps public IP>:51821
    PersistentKeepalive = 25
    ```
    `sudo systemctl enable --now wg-quick@wg-pideck`, then `sudo wg show
-   wg-pideck` (a recent handshake) and `ping -c 3 10.77.0.4`. Adding a peer
+   wg-pideck` (a recent handshake) and `ping -c 3 10.20.0.4`. Adding a peer
    later: edit the file, then `sudo systemctl reload wg-quick@wg-pideck`
    (`wg syncconf`, no tunnel restart).
 4. **Agent** on the VPS, bound to its tunnel address (dry run first):
    ```bash
-   ./scripts/install.sh --agent --dry-run --agent-bind 10.77.0.4 \
+   ./scripts/install.sh --agent --dry-run --agent-bind 10.20.0.4 \
      --after wg-quick@wg-pideck --memory-max 160M \
-     --ufw-allow-from 10.77.0.1 --ufw-interface wg-pideck
+     --ufw-allow-from 10.20.0.1 --ufw-interface wg-pideck
    ```
    The installer refuses a bind address the machine doesn't have, so the
    tunnel must be up first. `--after` makes the agent wait for the tunnel
@@ -559,7 +560,7 @@ routes exactly one /32 to the other.
    on a small VPS (the agent itself needs about 90 MB). Both land in
    `/etc/systemd/system/pideck-agent.service.d/10-install.conf`; a re-run
    without them keeps them, a re-run with a new value changes just that one.
-5. **Hub**: `./scripts/install.sh --add-host vps1 --url http://10.77.0.4:5016 --label vps1`,
+5. **Hub**: `./scripts/install.sh --add-host vps1 --url http://10.20.0.4:5016 --label vps1`,
    paste the token, restart the hub. Far-away hosts may want
    `PIDECK_HOST_TIMEOUT_<ID>` (the default 5 s covers ~250 ms round trips).
 6. **Check** from outside the tunnel (the VPS's public address, another LAN
@@ -790,12 +791,47 @@ What to expect on DSM:
   needed; dockerd gives the socket the `docker` group by itself at its next
   start once the group exists.
 - **`/var/log/messages`** is `system:log 660`: add the agent user to `log`
-  (`synogroup --memberadd log zk`, then restart the agent) to include it.
+  (`synogroup --memberadd log pideck`, then restart the agent) to include it.
   Check this again after DSM updates, which may reset system groups.
 - **Updating**: repeat step 2 with the new release (including the
   `npm exec --package=npm@11 -- npm ci --omit=dev` step),
-  then `kill "$(cat ~/pideck-agent/agent.pid)"; pkill -u zk -f 'pideck-agent/dist/index.js'`
+  then `kill "$(cat ~/pideck-agent/agent.pid)"`
   and run the start script again. Update agents before the hub.
+
+## Docker
+
+PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container image (`0xwulf/pideck`) with three Compose profiles:
+
+1. **Try a full 4-host stack locally (zero config):**
+
+   ```bash
+   docker compose -f compose.demo.yaml up -d
+   docker compose -f compose.demo.yaml logs hub | grep "admin password"
+   ```
+
+   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a one-time generated admin password to container logs (never persisted in plaintext). Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
+
+2. **Standard hub + Postgres stack (`compose.yaml`):**
+
+   ```bash
+   SESSION_SECRET="$(openssl rand -hex 32)" \
+   POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+   docker compose up -d
+   ```
+
+   Wait for `GET http://127.0.0.1:5006/healthz` to return `{"ok":true}`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `COOKIE_SECURE=false`.
+
+3. **Host telemetry overlay (`compose.host.yaml`):**
+
+   ```bash
+   docker compose -f compose.yaml -f compose.host.yaml up -d
+   ```
+
+   Mounts `/proc` and `/sys` read-only at `/host/proc` and `/host/sys` (`PIDECK_PROC_ROOT=/host/proc`, `PIDECK_SYS_ROOT=/host/sys`) so CPU, memory, thermal, disk, and network counters read the host rather than the container namespace. The container stays unprivileged (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`, UID `10001`).
+
+   **What requires bare-metal or opt-in access:** NVMe SMART (`smartctl`), UFW firewall status, `vcgencmd` Raspberry Pi power throttling, host `journalctl` / `systemctl`, and Docker container inspection (requires pointing `PIDECK_DOCKER_SOCKET` at a read-only Docker socket proxy). Missing capabilities show calmly as unavailable rather than throwing errors.
+
+   **Container hardening:** The image runs as UID `10001` under `tini`, strips `npm`/`corepack`/`yarn` from the runtime layer, verifies `/healthz`, and is scanned with Trivy (`CRITICAL,HIGH --ignore-unfixed`) plus attested with SPDX SBOM and provenance on every release.
 
 ## Troubleshooting
 

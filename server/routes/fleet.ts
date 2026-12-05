@@ -7,7 +7,8 @@ import type { Express, RequestHandler } from "express";
 import type { HubRuntime } from "../runtime";
 import type { Alert } from "../services/alerts";
 import { compactServices, localServices, type CompactService } from "../services/systemd";
-import { downsampleRows, historyStore, isRangeId, RANGE_BUCKET_MS, RANGES_MS, utcCutoff, type HistoryStore } from "../services/history";
+import { downsampleRows, historyStore, isRangeId, RANGE_BUCKET_MS, RANGES_MS, ROLLUP_RANGES, utcCutoff, type HistoryStore } from "../services/history";
+import { rollupStore, type RollupStore } from "../services/rollups";
 import { activeQuietWindows, isQuiet, quietUntilForHost, type QuietWindowView } from "../services/alert-policies";
 
 /** Resolved alerts stay listed this long (so the UI can toast "resolved"). */
@@ -42,14 +43,16 @@ export function serviceSummary(list: CompactService[] | undefined): ServiceSumma
 export function registerFleetRoutes(
   app: Express,
   requireAuth: RequestHandler,
-  rt: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours"> & Partial<Pick<HubRuntime, "lastServices">>,
+  rt: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours"> & Partial<Pick<HubRuntime, "lastServices" | "rollupDays">>,
   {
     history = historyStore,
+    rollups = rollupStore,
     now = Date.now,
     localServiceList = async () => compactServices(await localServices().get()),
     quietWindows = activeQuietWindows,
   }: {
     history?: Pick<HistoryStore, "range" | "latestPerHost">;
+    rollups?: Pick<RollupStore, "range">;
     now?: () => number;
     /** The hub's own units, read live (cached 10 s): the overview works with the sampler off too. */
     localServiceList?: () => Promise<CompactService[] | undefined>;
@@ -62,13 +65,21 @@ export function registerFleetRoutes(
     startedAt: a.startedAt.toISOString(), resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null, suppressed: false,
   });
   const keepMs = () => rt.historyHours * 3_600_000;
+  const rollupKeepMs = () => (rt.rollupDays ?? 90) * 86_400_000;
 
   app.get("/api/history", requireAuth, async (req, res) => {
     const host = req.query.host ?? "local";
     if (!known(host)) return res.status(404).json({ message: "No such host" });
     const range = req.query.range ?? "24h";
-    if (!isRangeId(range)) return res.status(400).json({ message: "range must be 15m, 1h, 6h, 24h, 3d or 7d" });
+    if (!isRangeId(range)) return res.status(400).json({ message: "range must be 15m, 1h, 6h, 24h, 3d, 7d, 30d or 90d" });
     try {
+      if (ROLLUP_RANGES.has(range)) {
+        const since = new Date(now() - Math.min(RANGES_MS[range], rollupKeepMs()));
+        const rolled = await rollups.range(host, since);
+        if (rolled.length > 0 || range !== "7d") {
+          return res.json(rolled);
+        }
+      }
       const rows = await history.range(host, utcCutoff(Math.min(RANGES_MS[range], keepMs()), now()));
       const bucket = RANGE_BUCKET_MS[range];
       res.json(bucket ? downsampleRows(rows, bucket) : rows);
@@ -114,9 +125,24 @@ export function registerFleetRoutes(
       const latest = needDb ? await history.latestPerHost().catch(() => new Map()) : new Map();
       const localSvc = await localServiceList().catch(() => undefined);
       const servicesOf = (id: string) => (id === "local" ? localSvc : rt.lastServices?.get(id));
+      const hourAgo = utcCutoff(3_600_000, now());
+      const sparklines = new Map<string, number[]>();
+      await Promise.all(
+        hosts.map(async (h) => {
+          const hist = await history.range(h.id, hourAgo).catch(() => []);
+          const cpus = hist.map((r) => r.cpuUsage).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+          if (cpus.length < 2) return;
+          const step = Math.max(1, Math.floor(cpus.length / 12));
+          const pts: number[] = [];
+          for (let i = 0; i < cpus.length; i += step) pts.push(cpus[i]);
+          if (pts[pts.length - 1] !== cpus[cpus.length - 1]) pts.push(cpus[cpus.length - 1]);
+          sparklines.set(h.id, pts);
+        }),
+      );
       res.json({
         generatedAt: new Date(now()).toISOString(),
         historyHours: rt.historyHours,
+        rollupDays: rt.rollupDays ?? 90,
         hosts: hosts.map((h) => {
           const mem = rt.lastSample.get(h.id);
           const row = latest.get(h.id);
@@ -126,7 +152,7 @@ export function registerFleetRoutes(
               ? { at: row.timestamp, cpu: row.cpuUsage, memory: row.memoryUsage, temperature: row.temperature, diskUsage: null, rxKBs: row.networkRx, txKBs: row.networkTx }
               : null;
           return {
-            ...h, sample, quietUntil: quietUntilForHost(quiet, h.id)?.toISOString() ?? null,
+            ...h, sample, cpuSparkline: sparklines.get(h.id) ?? [], quietUntil: quietUntilForHost(quiet, h.id)?.toISOString() ?? null,
             alerts: rt.alerts.openAlerts(h.id).map((a) => ({ ...view(a), suppressed: isQuiet(quiet, h.id) })),
             servicesSummary: serviceSummary(servicesOf(h.id)),
           };

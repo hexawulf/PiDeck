@@ -54,7 +54,7 @@ export function LogListItem({
           {!compact && (
             <div
               className={`text-[10px] mt-0.5 ${
-                selected ? "text-pi-on-accent opacity-70" : "text-pi-text-muted"
+                selected ? "text-pi-on-accent opacity-95" : "text-pi-text-muted"
               }`}
             >
               {relativeTime(log.mtime)} · {formatSize(log.size)}

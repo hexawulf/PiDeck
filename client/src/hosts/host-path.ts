@@ -1,7 +1,7 @@
 // Multi-host paths (docs/plans/multi-host.md). Pure: no React.
 //
 //   host "local"   → /api/metrics/ram                    UI /dashboard
-//   host "piapps2" → /api/hosts/piapps2/metrics/ram      UI /h/piapps2/dashboard
+//   host "pi-media" → /api/hosts/pi-media/metrics/ram      UI /h/pi-media/dashboard
 
 export const LOCAL_HOST = "local";
 export const HOST_ID_RE = /^[a-z0-9-]{1,32}$/;

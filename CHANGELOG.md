@@ -2,6 +2,33 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [3.1.0] - 2026-12-06
+
+### Added
+- **Real in-browser synthetic demo (`/demo`)**: Replaces the static preview with the real PiDeck SPA backed by a pure deterministic 4-host fleet model (`shared/demo-fleet/`), zero `/api/*` network calls, and isolated `pideck.demo.*` storage.
+- **Hardened multi-arch Docker image & Compose stacks**: Adds digest-pinned non-root (`UID 10001`, `tini`, `read_only`, `cap_drop: [ALL]`) `Dockerfile`, `compose.yaml`, `compose.host.yaml` (`PIDECK_PROC_ROOT`/`PIDECK_SYS_ROOT`), and zero-config 4-host `compose.demo.yaml` powered by `PIDECK_AGENT_FIXTURE` synthetic agents. Release workflow gates multi-arch publish behind Trivy `CRITICAL,HIGH` scans on both `amd64` and `arm64`, plus a CycloneDX SBOM and GitHub artifact attestation.
+- **Alert notifications (Webhook & ntfy)**: Adds `notification_channels` and `notification_deliveries` (migration `0005`), Settings › Notifications UI, HMAC-SHA256 webhook & ntfy adapters, quiet-window suppression, deduplication, bounded retries, per-channel rate limiting, and a DNS-pinned SSRF egress guard (`PIDECK_NOTIFY_ALLOW_PRIVATE=1` opt-in for RFC1918/ULA).
+- **90-day hourly history rollups**: Adds `historical_rollups` (migration `0006`, `PIDECK_ROLLUP_DAYS` default 90), UTC-safe hourly avg/max aggregation under non-UTC PostgreSQL timezones, automatic backfill and retention pruning, and `7d`/`30d`/`90d` chart ranges preserving outage gaps.
+- **Virtualized log viewer**: Virtualizes both local and remote log panes with `@tanstack/react-virtual` (≤ 300 DOM nodes on 50,000-line logs), wrap toggle, `Enter`/`Shift+Enter` match navigation with counter, and follow auto-pause with a "Jump to latest" pill.
+- **UI polish**: Inline 1h SVG KPI sparklines, auto-hidden unavailable hardware widgets with restore notice, tightened card heights, header tooltips and `<1280px` More menu, mobile tab fade & active-tab scroll-into-view, cadence-grouped filterable Cron manager, Mounts pseudo-filesystem toggle, non-overlapping `/hosts` cards positioned above admin panels with CPU sparklines and sorting, and Landing "Try it 3 ways" band.
+- **Quality & security gates**: Adds `npm run check:leaks`, `npm run check:bundle` per-route JS budgets, ESLint architectural import boundaries (`client ↛ server`, `shared ↛ client/server`, `agent ↛ db/storage/runtime`), `@vitest/coverage-v8` floor enforcement in CI, and `tests/unit/api-docs.test.ts` route-documentation guard.
+
+### Changed
+- **First-load performance**: Route-splits Landing, Login, Demo, AuthenticatedApp, lazy tabs, and lazy Recharts (`HistoryChartCanvas`), cutting Landing initial JS by 67% (~303 KB → ~98 KB gz) and rendering `/` immediately for signed-out visitors.
+- **Polling & process telemetry**: Replaces `ps` forks with a `/proc/<pid>/stat` two-snapshot current `%CPU` delta reader and adds IntersectionObserver visibility gating, aligned polling ticks, and offline-host backoff (−71% steady-state req/min, −88% payload/min).
+- **Server modularity**: Splits `server/routes.ts` into domain route modules (`auth`, `apps`, `cron`, `hosts`, `notifications`) and `server/services/system.ts` into `server/services/system/*`, separates dev-only `server/vite.ts` from production `server/static.ts`.
+- **Dependencies**: Updated minor/patch dependencies, upgraded `postgres` to `^4.2.0` and `dockerode` to `^5.0.1` (`@types/dockerode` `^4.0.2`).
+
+### Fixed
+- Fixed `/hosts` card layout overlap where action buttons overflowed into adjacent tiles and page footer.
+- Fixed active log sidebar item color contrast to pass WCAG 2.0 AA (`4.5:1`).
+- Fixed `HostSwitcher` Escape-key race condition by binding focus and keydown handling synchronously in `useLayoutEffect`.
+- Scrubbed public repository files and screenshots of internal hostnames, LAN IPs, and personal paths.
+- Alert Notifications panel now uses the PiDeck theme tokens (it used class names that do not exist here, so it rendered off-theme in dark mode) and matches the width of the other Settings cards.
+
+### Documentation
+- Shorter README with new light-mode screenshots of the synthetic demo; removed the 3.6 MB hero GIF/WebM.
+
 ## [3.0.1] - 2026-12-02
 
 ### Security
@@ -78,7 +105,7 @@ Security hardening release from the 2026-11-26 full-stack security audit (#103, 
 ## [2.13.3] - 2026-11-24
 
 ### Changed
-- **PiDeck has its own domain: [pideck.dev](https://pideck.dev/).** The canonical URL, `og:url`, sitemap, robots.txt `Sitemap` line and README demo link point there (#101). `pideck.piapps.dev` now redirects to it with a 301.
+- **PiDeck has its own domain: [pideck.dev](https://pideck.dev/).** The canonical URL, `og:url`, sitemap, robots.txt `Sitemap` line and README demo link point there (#101). `pideck.example.com` now redirects to it with a 301.
 
 ### Added
 - **About shows the website**: a "Website" entry links to pideck.dev, above the GitHub repo. The About e2e test checks the link.
@@ -164,7 +191,7 @@ PD-19 and PD-20 from the 2026-11-13 audit.
 PD-21 from the 2026-11-13 audit.
 
 ### Added
-- **CI**: `.github/workflows/ci.yml` runs on every pull request and push to `main`: typecheck, `check:theme`, `check:shell`, the unit tests including the real-Postgres ones (PostgreSQL 18 service, as in production) and a production build. Playwright still runs on piapps.
+- **CI**: `.github/workflows/ci.yml` runs on every pull request and push to `main`: typecheck, `check:theme`, `check:shell`, the unit tests including the real-Postgres ones (PostgreSQL 18 service, as in production) and a production build. Playwright still runs on hub.
 
 ### Changed
 - **`/api/health` checks something**: one `SELECT 1` (2 s budget) and the schema state; 200 when both hold, 503 otherwise. It used to answer hard-coded `true` values.
@@ -269,7 +296,7 @@ Fixes from the 2026-11-13 audit (PD-01, PD-02, PD-03, PD-10).
 ## [2.9.2] - 2026-10-04
 
 ### Fixed
-- **Network IP Detection**: Fixed primary IP resolution on Synology DSM hosts (DS920+) by querying the kernel routing table (`ip route get 1.1.1.1`) and inspecting Node network interfaces (`os.networkInterfaces()`) prioritizing primary physical NICs (`eth0`). Resolves `127.0.0.1` fallback caused by BusyBox `hostname -I` unsupported flag on DSM (`server/services/system.ts`).
+- **Network IP Detection**: Fixed primary IP resolution on Synology DSM hosts (NAS) by querying the kernel routing table (`ip route get 1.1.1.1`) and inspecting Node network interfaces (`os.networkInterfaces()`) prioritizing primary physical NICs (`eth0`). Resolves `127.0.0.1` fallback caused by BusyBox `hostname -I` unsupported flag on DSM (`server/services/system.ts`).
 
 ## [2.9.1] - 2026-10-04
 
@@ -306,20 +333,20 @@ Services (plan: [docs/plans/services-2.8.0.md](./docs/plans/services-2.8.0.md)):
 - Read-only by design: only `systemctl show` and `systemctl list-units --state=failed` (plus `show -p Version`), via execFile with fixed argv behind a tested gate (17 refused shapes incl. start/stop/restart/enable/kill/set-property/edit); no shell, no sudo, no new groups. User units use the agent user's own manager (`XDG_RUNTIME_DIR`/`DBUS_SESSION_BUS_ADDRESS`, needs lingering)
 
 ### Verified (2026-09-30)
-- Real systemd 259 (piapps, piapps2, piapps4), 255 (piapps3, hwca-ap02) and 219 (Synology DSM: no restarts/memory, shown as "—"); user units from a system service; alias `sshd` → `ssh.service`; a typo shows "not found"
-- Alert cycle live: `vnstat` stopped on piapps4 → alert after ~3.9 min, resolved 43 s after restart
+- Real systemd 259 (hub, pi-media, vps-west), 255 (vps-edge, vps-web) and 219 (Synology DSM: no restarts/memory, shown as "—"); user units from a system service; alias `sshd` → `ssh.service`; a typo shows "not found"
+- Alert cycle live: `vnstat` stopped on vps-west → alert after ~3.9 min, resolved 43 s after restart
 - Tests: unit 549 → 603 (21 need Postgres), E2E 123 → 128; eager JS +587 B gzip (the card is a 2.7 kB lazy chunk). Agent RSS 80–98 MB
 
 ## [2.7.1] - 2026-09-30
 
-Remote logs for the cloud hosts. No change to the hub or agent code; the agents on piapps3, piapps4 and hwca-ap02 were configured through their `.env`, and the docs describe how.
+Remote logs for the cloud hosts. No change to the hub or agent code; the agents on vps-edge, vps-west and vps-web were configured through their `.env`, and the docs describe how.
 
 ### Added
-- **Remote logs on the WireGuard agents**: syslog, auth, ufw and fail2ban on all three, nginx access/error where nginx runs, a few `~/logs` files, and journald units incl. user units (`user:openclaw-gateway`, `user:syncthing`, `user:piapps4-mail-listener`). The agent user joins `adm` for the `/var/log` files and the system journal
+- **Remote logs on the WireGuard agents**: syslog, auth, ufw and fail2ban on all three, nginx access/error where nginx runs, a few `~/logs` files, and journald units incl. user units (`user:openclaw-gateway`, `user:syncthing`, `user:edge-mail-listener`). The agent user joins `adm` for the `/var/log` files and the system journal
 - [docs/INSTALL.md › Remote logs](./docs/INSTALL.md): an Ubuntu VPS example, and notes that an agent serves only the files listed in its `PIDECK_HOST_LOGS` (the hub's default nginx entries don't apply there) and how to raise `--memory-max` on a host already installed
 
 ### Changed
-- hwca-ap02's agent memory cap 128M → 160M (it idled at ~84 MB); peak with logs read: 62–76 MB on the three VPSes
+- vps-web's agent memory cap 128M → 160M (it idled at ~84 MB); peak with logs read: 62–76 MB on the three VPSes
 
 ## [2.7.0] - 2026-09-29
 
@@ -328,7 +355,7 @@ Cloud hosts over WireGuard (plan: [docs/plans/multi-host-2.7.0.md](./docs/plans/
 ### Added
 - **Agents over WireGuard** ([docs/INSTALL.md › Agents over WireGuard (2.7)](./docs/INSTALL.md)): a separate `wg-pideck` interface, the VPS listens and the hub dials out, /32 `AllowedIPs` only; the agent binds to its tunnel address
 - `install.sh --agent --after <unit>`: start the agent after (and pull in) e.g. `wg-quick@wg-pideck`; `--memory-max <size>`: hard memory cap (`MemoryMax=`, at least 96M). Both live in a systemd drop-in (`pideck-agent.service.d/10-install.conf`) that re-runs and `--update` keep and uninstall removes
-- `--ufw-interface <iface>` with `--ufw-allow-from`: the agent rule only on the tunnel (`ufw allow in on wg-pideck from 10.77.0.1 …`); uninstall deletes exactly that rule
+- `--ufw-interface <iface>` with `--ufw-allow-from`: the agent rule only on the tunnel (`ufw allow in on wg-pideck from 10.20.0.1 …`); uninstall deletes exactly that rule
 - `--prebuilt`: install an agent from a bundle (`dist/` + runtime `node_modules/`) built on another machine from the same commit, for small VPSes where `npm ci` and the build (~650 MB peak each) would crowd out the host's real job; `--update` is refused on such hosts (update = pull, new bundle, re-run)
 
 ### Changed
@@ -352,7 +379,7 @@ Small follow-ups from the 2.6.0 rollout.
 
 ## [2.6.0] - 2026-09-29
 
-Multi-host, phase H3 (plan: [docs/plans/multi-host-h3.md](./docs/plans/multi-host-h3.md)): logs from the machines at home, and the DS920+ as a host. LAN only; WireGuard and the cloud VPSes come in a later phase.
+Multi-host, phase H3 (plan: [docs/plans/multi-host-h3.md](./docs/plans/multi-host-h3.md)): logs from the machines at home, and the NAS as a host. LAN only; WireGuard and the cloud VPSes come in a later phase.
 
 ### Added
 - **Remote logs** (read-only, opt-in per agent with `PIDECK_AGENT_LOGS=on`): the agent's `PIDECK_HOST_LOGS` files (now with `%Y`/`%m`/`%d` and newest-match `*` in file names), journald units (`PIDECK_AGENT_JOURNAL_UNITS`, `user:<unit>` for user units) and every Docker container (`PIDECK_AGENT_DOCKER_LOGS=on`). The hub's Logs tab shows them for any host whose agent offers logs; filters and pins per host; unreadable sources are listed with a hint
@@ -409,7 +436,7 @@ Multi-host, phase H1 (plan: [docs/plans/multi-host.md](./docs/plans/multi-host.m
 
 ### Security
 - An agent answers 401 before 404, so a caller without the token can't discover which paths exist. Wrong tokens are rate-limited per address; the correct token always passes and clears the count
-- Tested live: piapps2's agent is reachable only from the hub (ufw), and other LAN hosts time out
+- Tested live: pi-media's agent is reachable only from the hub (ufw), and other LAN hosts time out
 
 ## [2.3.0] - 2026-09-28
 
@@ -422,7 +449,7 @@ One-command install. Guide: [docs/INSTALL.md](./docs/INSTALL.md).
 - Configurable host: `PIDECK_HOST_LOGS` (extra log files, stable `id:` prefixes), `PIDECK_CORS_ORIGIN`, `PIDECK_NVME_DEVICE`, `PIDECK_INSECURE_HTTP` (plain-HTTP LAN mode with a visible warning), `PIDECK_CLOUDFLARE`
 - Widgets for missing tools (vcgencmd, sensors, NVMe, ufw, pm2, docker) show "Not available on this host" instead of an error
 - Installer test harness (70 checks, no root needed) and `npm run check:shell`; unit tests 214 → 250
-- Tested for real on piapps2 (Ubuntu 26.04 arm64, systemd): install, update, uninstall, refused and confirmed purge
+- Tested for real on pi-media (Ubuntu 26.04 arm64, systemd): install, update, uninstall, refused and confirmed purge
 
 ### Changed
 - `docs/INSTALL.md` rewritten (Node 22, PostgreSQL required, no `curl | bash`); `DEPLOYMENT.md` is a pointer; README install section

@@ -48,17 +48,17 @@ describe("helpers", () => {
     expect(serviceChip(null)).toBeNull();
     expect(serviceChip({ listed: 14, ok: 14, failed: [], down: [] })).toEqual({ text: "14/14 ok", tone: "ok" });
     expect(serviceChip({ listed: 6, ok: 6, failed: ["pkgctl-HyperBackup-ED.service"], down: [] })).toEqual({ text: "1 failed: pkgctl-HyperBackup-ED.service", tone: "fail" });
-    expect(serviceChip({ listed: 9, ok: 7, failed: [], down: ["piapps4-mail-listener (user)", "vnstat"] })).toEqual({ text: "2 down: piapps4-mail-listener (user) +1", tone: "warn" });
+    expect(serviceChip({ listed: 9, ok: 7, failed: [], down: ["edge-mail-listener (user)", "vnstat"] })).toEqual({ text: "2 down: edge-mail-listener (user) +1", tone: "warn" });
     expect(serviceChip({ listed: 0, ok: 0, failed: [], down: [] })).toEqual({ text: "no services listed", tone: "none" });
   });
   it("alert toasts name host, unit and since; resolve says running again", () => {
     const a: AlertView = {
-      id: 1, hostId: "piapps4", hostLabel: "piapps4", type: "service:user:piapps4-mail-listener", severity: "warning",
-      message: "piapps4-mail-listener (user) is inactive", startedAt: "2026-09-30T08:26:00.000Z", resolvedAt: null,
+      id: 1, hostId: "vps-west", hostLabel: "vps-west", type: "service:user:edge-mail-listener", severity: "warning",
+      message: "edge-mail-listener (user) is inactive", startedAt: "2026-09-30T08:26:00.000Z", resolvedAt: null,
     };
-    expect(alertText(a)).toMatch(/^piapps4: piapps4-mail-listener \(user\) is inactive since \S.*\d/);
-    expect(resolvedText(a)).toBe("piapps4: piapps4-mail-listener (user) is running again");
-    expect(resolvedText({ ...a, type: "service:typo", message: "typo is not found" })).toBe("piapps4: typo is running again");
+    expect(alertText(a)).toMatch(/^vps-west: edge-mail-listener \(user\) is inactive since \S.*\d/);
+    expect(resolvedText(a)).toBe("vps-west: edge-mail-listener (user) is running again");
+    expect(resolvedText({ ...a, type: "service:typo", message: "typo is not found" })).toBe("vps-west: typo is running again");
   });
 });
 
@@ -86,7 +86,7 @@ function renderAt(hostId: string, routes: Routes, ui: React.ReactNode) {
 }
 const HOSTS = [
   { id: "local", label: "hub", local: true, status: "online", version: "2.8.0", lastSeen: null, logs: true, services: true },
-  { id: "p2", label: "piapps2", local: false, status: "online", version: "2.8.0", lastSeen: null, logs: true, services: true },
+  { id: "p2", label: "pi-media", local: false, status: "online", version: "2.8.0", lastSeen: null, logs: true, services: true },
   { id: "old", label: "old", local: false, status: "online", version: "2.7.1", lastSeen: null, logs: true, services: false },
 ];
 const SERVICES = {

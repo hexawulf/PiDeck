@@ -33,7 +33,7 @@ describe("expired session in an open tab", () => {
   it("other errors change nothing", () => {
     const { invalidate, watch } = setup({ authenticated: true });
     watch(new Error("500: boom"), ["/api/system/info", "local"]);
-    watch(new Error('502: {"offline":true}'), ["/api/hosts/piapps2/system/info", "piapps2"]);
+    watch(new Error('502: {"offline":true}'), ["/api/hosts/pi-media/system/info", "pi-media"]);
     watch(new TypeError("Failed to fetch"), ["/api/alerts?host=all"]);
     expect(invalidate).not.toHaveBeenCalled();
   });

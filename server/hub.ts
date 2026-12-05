@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 
 // Your existing helpers (unchanged)
 import { registerRoutes } from "./routes";
-import { setupVite, serveStatic, log } from "./vite";
+import { serveStatic, log } from "./static";
 import { startSampler } from "./services/sampler";
 import { initializeStorage, pool } from "./storage";
 import { checkSchema, schemaReady, schemaState } from "./db-schema";
@@ -145,6 +145,7 @@ app.get("/healthz", (_req, res) => res.sendStatus(204));
       res.sendFile(path.join(staticDir, "index.html"));
     });
   } else {
+    const { setupVite } = await import("./vite");
     await setupVite(app, server);
   }
 

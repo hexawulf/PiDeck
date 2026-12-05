@@ -1,10 +1,11 @@
-import { useSystemInfo } from "@/hooks/use-system-info";
+import { useSparklineSeries, useSystemInfo } from "@/hooks/use-system-info";
 import { formatRate } from "@/lib/format";
 import { QueryState } from "@/widgets/WidgetFrame";
 import { Meter } from "./Meter";
 
 export function NetworkBox() {
   const query = useSystemInfo();
+  const spark = useSparklineSeries((r) => (r.networkRx ?? 0) + (r.networkTx ?? 0));
   return (
     <QueryState query={query}>
       {({ network, networkBandwidth }) => (
@@ -12,6 +13,8 @@ export function NetworkBox() {
           label="Network"
           value={network.ip || "N/A"}
           valueClassName="font-mono text-lg"
+          sparkline={spark}
+          sparklineMin={0}
           caption={
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-2">

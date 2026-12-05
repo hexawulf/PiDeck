@@ -90,6 +90,7 @@ export function useUiPrefs(): UiPrefsState {
   if (!s) throw new Error("useUiPrefs needs <UiPrefsProvider>");
   return s;
 }
+export const useIsEditing = () => useContext(StateCtx)?.editing ?? false;
 export const useUiPrefsDispatch = () => useContext(DispatchCtx);
 
 const SECTION_LABEL: Record<SectionName, string> = {
@@ -116,7 +117,15 @@ function announce(issue: LoadIssue | null) {
   }
 }
 
-export function UiPrefsProvider({ children, store = browserStore() }: { children: ReactNode; store?: Store | null }) {
+export function UiPrefsProvider({
+  children,
+  store = browserStore(),
+  storageKey = PREFS_KEY,
+}: {
+  children: ReactNode;
+  store?: Store | null;
+  storageKey?: string;
+}) {
   const [initial] = useState(() => loadPrefs(store, WIDGETS));
   const [state, dispatch] = useReducer(uiPrefsReducer, undefined, (): UiPrefsState => {
     const reason = loadResetReason(initial.issue);
@@ -157,14 +166,14 @@ export function UiPrefsProvider({ children, store = browserStore() }: { children
   // Another tab saved: adopt its prefs (no write-back, so no ping-pong).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== PREFS_KEY) return;
+      if (e.key !== storageKey) return;
       const { prefs } = e.newValue === null ? { prefs: defaultPrefs(WIDGETS) } : loadPrefs(store, WIDGETS);
       lastSaved.current = serializePrefs(prefs);
       dispatch({ type: "replace", prefs });
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [store]);
+  }, [store, storageKey]);
 
   // Dense mode (E13): tokens in index.css key off this attribute.
   useEffect(() => {

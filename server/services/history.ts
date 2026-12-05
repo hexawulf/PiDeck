@@ -27,12 +27,14 @@ export type HistoryRow = Omit<HistoryPoint, "hostId"> & { id: number };
 
 export const RANGES_MS = {
   "15m": 15 * 60_000, "1h": 3_600_000, "6h": 6 * 3_600_000, "24h": 24 * 3_600_000,
-  "3d": 3 * 24 * 3_600_000, "7d": 7 * 24 * 3_600_000, // only as far back as PIDECK_HISTORY_HOURS keeps
+  "3d": 3 * 24 * 3_600_000, "7d": 7 * 24 * 3_600_000, "30d": 30 * 24 * 3_600_000, "90d": 90 * 24 * 3_600_000,
 } as const;
 export type RangeId = keyof typeof RANGES_MS;
 export const isRangeId = (r: unknown): r is RangeId => typeof r === "string" && Object.hasOwn(RANGES_MS, r);
-/** Long ranges are bucket-averaged on the hub (≤ ~860 points instead of up to 10,080 rows). */
+/** Long raw ranges are bucket-averaged on the hub (≤ ~860 points). */
 export const RANGE_BUCKET_MS: Partial<Record<RangeId, number>> = { "3d": 5 * 60_000, "7d": 15 * 60_000 };
+/** Ranges served from hourly historical_rollups. */
+export const ROLLUP_RANGES = new Set<RangeId>(["7d", "30d", "90d"]);
 
 /** The column's zone-less UTC wall time (or an ISO string) → ms. */
 const rowTime = (v: unknown) => Date.parse(dbTimestampToIso(v));

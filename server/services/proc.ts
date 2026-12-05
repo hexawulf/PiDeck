@@ -21,8 +21,8 @@ export type NetBytes = { rxBytes: number; txBytes: number };
 export type Memory = { totalMb: number; usedMb: number; percentage: number };
 
 export type Roots = { proc?: string; sys?: string };
-const PROC = "/proc";
-const SYS = "/sys";
+export const defaultProcRoot = () => process.env.PIDECK_PROC_ROOT?.trim() || "/proc";
+export const defaultSysRoot = () => process.env.PIDECK_SYS_ROOT?.trim() || "/sys";
 
 /** Parse the aggregate "cpu" line of /proc/stat. idle includes iowait. */
 export function parseCpuStat(text: string): CpuJiffies | null {
@@ -32,7 +32,7 @@ export function parseCpuStat(text: string): CpuJiffies | null {
   return { total: v.reduce((a, b) => a + b, 0), idle: v[3] + v[4] };
 }
 
-export async function readCpu({ proc = PROC }: Roots = {}): Promise<CpuJiffies | null> {
+export async function readCpu({ proc = defaultProcRoot() }: Roots = {}): Promise<CpuJiffies | null> {
   return parseCpuStat(await fs.readFile(`${proc}/stat`, "utf8"));
 }
 
@@ -66,7 +66,7 @@ export const clearDeviceCache = () => listCache.clear();
  * host shows none (unusual virtual setups), every /sys/block entry that isn't
  * a known virtual kind — still whole devices, never partitions.
  */
-export async function physicalDisks({ sys = SYS }: Roots = {}): Promise<Set<string>> {
+export async function physicalDisks({ sys = defaultSysRoot() }: Roots = {}): Promise<Set<string>> {
   return cachedList(`disk:${sys}`, async () => {
     const all = await fs.readdir(`${sys}/block`);
     const physical: string[] = [];
@@ -90,7 +90,7 @@ export function sumDiskstats(text: string, disks: ReadonlySet<string>): DiskSect
 
 export async function readDisk(roots: Roots = {}): Promise<DiskSectors> {
   const disks = await physicalDisks(roots);
-  return sumDiskstats(await fs.readFile(`${roots.proc ?? PROC}/diskstats`, "utf8"), disks);
+  return sumDiskstats(await fs.readFile(`${roots.proc ?? defaultProcRoot()}/diskstats`, "utf8"), disks);
 }
 
 /**
@@ -98,7 +98,7 @@ export async function readDisk(roots: Roots = {}): Promise<DiskSectors> {
  * but its member interfaces do and carry the bytes. When a host shows none
  * (a container), every interface except lo, as before.
  */
-export async function physicalInterfaces({ sys = SYS }: Roots = {}): Promise<Set<string>> {
+export async function physicalInterfaces({ sys = defaultSysRoot() }: Roots = {}): Promise<Set<string>> {
   return cachedList(`net:${sys}`, async () => {
     const all = (await fs.readdir(`${sys}/class/net`)).filter((i) => i !== "lo");
     const physical: string[] = [];
@@ -108,7 +108,7 @@ export async function physicalInterfaces({ sys = SYS }: Roots = {}): Promise<Set
 }
 
 export async function readNet(roots: Roots = {}): Promise<NetBytes> {
-  const sys = roots.sys ?? SYS;
+  const sys = roots.sys ?? defaultSysRoot();
   let rxBytes = 0;
   let txBytes = 0;
   for (const iface of await physicalInterfaces(roots)) {
@@ -140,7 +140,7 @@ export function meminfoMb(text: string, key: string): number {
   return Number.isFinite(kb) ? Math.round(kb / 1024) : 0;
 }
 
-export async function readMemory({ proc = PROC }: Roots = {}): Promise<Memory | null> {
+export async function readMemory({ proc = defaultProcRoot() }: Roots = {}): Promise<Memory | null> {
   return parseMeminfo(await fs.readFile(`${proc}/meminfo`, "utf8"));
 }
 
@@ -155,4 +155,210 @@ export function formatUptime(seconds: number): string {
   ];
   const parts = units.filter(([n]) => n > 0).map(([n, u]) => `${n} ${u}${n === 1 ? "" : "s"}`);
   return parts.length ? parts.join(", ") : "0 minutes";
+}
+
+// ── Top processes from /proc/<pid>/stat (current CPU delta, no `ps` fork) ──
+
+export type ProcStatEntry = {
+  pid: number;
+  name: string;
+  /** utime + stime in clock ticks. */
+  cpuTicks: number;
+  /** Process start time in ticks since boot (guards against PID reuse). */
+  startTime: number;
+  /** Resident set size in pages. */
+  rssPages: number;
+};
+
+export type ProcSnapshot = {
+  atMs: number;
+  totalCpuJiffies: number;
+  cpuCount: number;
+  memTotalKb: number;
+  procs: Map<number, ProcStatEntry>;
+};
+
+export type TopProcessRow = { pid: number; name: string; cpu: number; mem: number };
+
+/** Count `cpu0`, `cpu1`, ... lines in /proc/stat (minimum 1). */
+export function parseCpuCount(statText: string): number {
+  let n = 0;
+  for (const line of statText.split("\n")) {
+    if (/^cpu\d+\s/.test(line)) n++;
+  }
+  return Math.max(1, n);
+}
+
+/**
+ * Parse one `/proc/<pid>/stat` line. The process `comm` sits inside `(...)`
+ * and may contain spaces or nested parentheses, so locate the FIRST `(` and
+ * the LAST `)`. Fields after `)` begin at index 0 = state (field 3 in proc(5)):
+ *   11 = utime (14), 12 = stime (15), 19 = starttime (22), 21 = rss (24).
+ */
+export function parseProcStat(text: string): ProcStatEntry | null {
+  const open = text.indexOf("(");
+  const close = text.lastIndexOf(")");
+  if (open <= 0 || close <= open) return null;
+  const pid = Number(text.slice(0, open).trim());
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  const name = text.slice(open + 1, close);
+  if (!name) return null;
+  const rest = text.slice(close + 1).trim().split(/\s+/);
+  if (rest.length < 22) return null;
+  const utime = Number(rest[11]);
+  const stime = Number(rest[12]);
+  const startTime = Number(rest[19]);
+  const rssPages = Number(rest[21]);
+  if (!Number.isFinite(utime) || !Number.isFinite(stime) || !Number.isFinite(startTime) || !Number.isFinite(rssPages)) {
+    return null;
+  }
+  return {
+    pid,
+    name,
+    cpuTicks: Math.max(0, utime) + Math.max(0, stime),
+    startTime,
+    rssPages: Math.max(0, rssPages),
+  };
+}
+
+export const DEFAULT_MAX_PIDS = 1024;
+const DEFAULT_PAGE_SIZE_BYTES = 4096;
+
+/** Read a bounded snapshot of `/proc` processes plus aggregate CPU jiffies and MemTotal. */
+export async function readProcSnapshot({
+  proc = defaultProcRoot(),
+  maxPids = DEFAULT_MAX_PIDS,
+  now = Date.now,
+}: { proc?: string; maxPids?: number; now?: () => number } = {}): Promise<ProcSnapshot | null> {
+  let statText: string;
+  let memText: string;
+  let entries: string[];
+  try {
+    [statText, memText, entries] = await Promise.all([
+      fs.readFile(`${proc}/stat`, "utf8"),
+      fs.readFile(`${proc}/meminfo`, "utf8"),
+      fs.readdir(proc),
+    ]);
+  } catch {
+    return null;
+  }
+  const cpu = parseCpuStat(statText);
+  const memMatch = /^MemTotal:\s+(\d+)/m.exec(memText);
+  const memTotalKb = memMatch ? Number(memMatch[1]) : 0;
+  if (!cpu || !(memTotalKb > 0)) return null;
+
+  const cpuCount = parseCpuCount(statText);
+  const pids: string[] = [];
+  for (const name of entries) {
+    if (/^\d+$/.test(name)) {
+      pids.push(name);
+      if (pids.length >= maxPids) break;
+    }
+  }
+
+  const procs = new Map<number, ProcStatEntry>();
+  // Bounded concurrency to avoid opening thousands of FDs at once.
+  const BATCH = 64;
+  for (let i = 0; i < pids.length; i += BATCH) {
+    const slice = pids.slice(i, i + BATCH);
+    const results = await Promise.all(
+      slice.map((pid) => fs.readFile(`${proc}/${pid}/stat`, "utf8").catch(() => null)),
+    );
+    for (const raw of results) {
+      if (!raw) continue;
+      const parsed = parseProcStat(raw);
+      if (parsed) procs.set(parsed.pid, parsed);
+    }
+  }
+
+  return {
+    atMs: now(),
+    totalCpuJiffies: cpu.total,
+    cpuCount,
+    memTotalKb,
+    procs,
+  };
+}
+
+/**
+ * Compute current top processes by %CPU between two `/proc` snapshots (like `top`),
+ * ignoring vanished processes and reused PIDs (`startTime` mismatch).
+ */
+export function topProcessesBetween(
+  prev: ProcSnapshot,
+  cur: ProcSnapshot,
+  limit = 5,
+  pageSizeBytes = DEFAULT_PAGE_SIZE_BYTES,
+): TopProcessRow[] {
+  const dTotal = cur.totalCpuJiffies - prev.totalCpuJiffies;
+  const pageKb = pageSizeBytes / 1024;
+  const maxCpu = cur.cpuCount * 100;
+  const rows: TopProcessRow[] = [];
+
+  for (const [pid, nowEntry] of cur.procs) {
+    const prevEntry = prev.procs.get(pid);
+    let cpu = 0;
+    if (dTotal > 0 && prevEntry && prevEntry.startTime === nowEntry.startTime) {
+      const dProc = nowEntry.cpuTicks - prevEntry.cpuTicks;
+      if (dProc > 0) {
+        cpu = Math.min(maxCpu, (dProc / dTotal) * 100 * cur.cpuCount);
+      }
+    }
+    const mem = cur.memTotalKb > 0 ? Math.min(100, (nowEntry.rssPages * pageKb * 100) / cur.memTotalKb) : 0;
+    rows.push({
+      pid,
+      name: nowEntry.name,
+      cpu: Math.round(cpu * 10) / 10,
+      mem: Math.round(mem * 10) / 10,
+    });
+  }
+
+  rows.sort((a, b) => b.cpu - a.cpu || b.mem - a.mem || a.pid - b.pid);
+  return rows.slice(0, Math.max(0, limit));
+}
+
+/**
+ * Stateful delta reader for top processes: reuses the previous snapshot when
+ * recent (<= 60s), or takes a brief two-snapshot sample on the very first call.
+ */
+export function createTopProcessReader({
+  proc = defaultProcRoot(),
+  maxPids = DEFAULT_MAX_PIDS,
+  sampleDelayMs = 200,
+  maxAgeMs = 60_000,
+  pageSizeBytes = DEFAULT_PAGE_SIZE_BYTES,
+  now = Date.now,
+  sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+}: {
+  proc?: string;
+  maxPids?: number;
+  sampleDelayMs?: number;
+  maxAgeMs?: number;
+  pageSizeBytes?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+} = {}) {
+  let previous: ProcSnapshot | null = null;
+  let inFlight: Promise<ProcSnapshot | null> | null = null;
+
+  const take = () => {
+    inFlight ??= readProcSnapshot({ proc, maxPids, now }).finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+
+  return async function readTop(limit = 5): Promise<TopProcessRow[]> {
+    const nowMs = now();
+    let base = previous && nowMs - previous.atMs <= maxAgeMs && nowMs >= previous.atMs ? previous : null;
+    if (!base) {
+      base = await take();
+      if (!base) return [];
+      if (sampleDelayMs > 0) await sleep(sampleDelayMs);
+    }
+    const cur = await take();
+    if (!cur) return [];
+    previous = cur;
+    return topProcessesBetween(base, cur, limit, pageSizeBytes);
+  };
 }

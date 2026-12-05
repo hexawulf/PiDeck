@@ -17,7 +17,7 @@ describe("same-origin guard (CSRF)", () => {
     expect(post({ origin: `https://${HOST}` })).toBe(true);
     expect(post({ origin: `http://${HOST}` })).toBe(true);
     expect(post({ origin: `https://${HOST.toUpperCase()}` })).toBe(true);
-    expect(post({ host: "192.168.1.5:5006", origin: "http://192.168.1.5:5006" })).toBe(true);
+    expect(post({ host: "192.0.2.5:5006", origin: "http://192.0.2.5:5006" })).toBe(true);
   });
 
   it("refuses sibling subdomains, other sites, other ports and the null origin", () => {
@@ -25,7 +25,7 @@ describe("same-origin guard (CSRF)", () => {
     expect(post({ origin: "https://example.dev" })).toBe(false);
     expect(post({ origin: "https://evil.example" })).toBe(false);
     expect(post({ origin: `https://${HOST}.evil.example` })).toBe(false);
-    expect(post({ host: "192.168.1.5:5006", origin: "http://192.168.1.5:8080" })).toBe(false);
+    expect(post({ host: "192.0.2.5:5006", origin: "http://192.0.2.5:8080" })).toBe(false);
     expect(post({ origin: "null" })).toBe(false);
     expect(post({ origin: "" })).toBe(false);
     expect(post({ host: undefined, origin: `https://${HOST}` })).toBe(false);

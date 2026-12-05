@@ -1,5 +1,36 @@
 import { MutationCache, QueryCache, QueryClient, QueryFunction } from "@tanstack/react-query";
 
+export type ApiInterceptor = (method: string, url: string, body?: unknown) => Promise<Response>;
+
+let apiInterceptor: ApiInterceptor | null = null;
+
+/** Install or clear an in-browser API interceptor (used exclusively by /demo). */
+export function setApiInterceptor(fn: ApiInterceptor | null) {
+  apiInterceptor = fn;
+}
+
+/** True while the in-browser synthetic demo adapter is active. */
+export function isDemoInterceptorActive(): boolean {
+  return apiInterceptor !== null;
+}
+
+/** Single fetch choke-point: routes /api/* through the demo adapter when active. */
+export async function clientFetch(url: string, init?: RequestInit): Promise<Response> {
+  if (apiInterceptor && url.startsWith("/api/")) {
+    const method = (init?.method ?? "GET").toUpperCase();
+    let parsedBody: unknown;
+    if (typeof init?.body === "string") {
+      try {
+        parsedBody = JSON.parse(init.body);
+      } catch {
+        parsedBody = init.body;
+      }
+    }
+    return apiInterceptor(method, url, parsedBody);
+  }
+  return fetch(url, init);
+}
+
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
@@ -13,7 +44,7 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(url, {
+  const res = await clientFetch(url, {
     method,
     headers: data ? { "Content-Type": "application/json" } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -30,7 +61,7 @@ export const getQueryFn: <T>(options: {
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
-    const res = await fetch(queryKey[0] as string, {
+    const res = await clientFetch(queryKey[0] as string, {
       credentials: "include",
     });
 

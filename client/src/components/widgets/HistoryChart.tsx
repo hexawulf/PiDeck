@@ -1,14 +1,16 @@
-import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useHistory } from "@/hooks/use-system-info";
 import { downsample, type Point } from "@/lib/downsample";
-import { formatClock, formatDayClock, formatNumber, parseDbTimestamp, rateScale } from "@/lib/format";
+import { formatClock, formatDayClock, parseDbTimestamp, rateScale } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { QueryState } from "@/widgets/WidgetFrame";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import type { z } from "zod";
 import type { historySchema } from "@/widgets/schemas";
+
+// Recharts loads only when a chart widget actually renders data.
+const HistoryChartCanvas = lazy(() => import("./HistoryChartCanvas"));
 
 type HistoryRow = z.infer<typeof historySchema>[number];
 
@@ -19,13 +21,20 @@ export const RANGES = [
   { id: "24h", label: "24h", ms: 24 * 60 * 60_000 },
   { id: "3d", label: "3d", ms: 3 * 24 * 60 * 60_000 },
   { id: "7d", label: "7d", ms: 7 * 24 * 60 * 60_000 },
+  { id: "30d", label: "30d", ms: 30 * 24 * 60 * 60_000 },
+  { id: "90d", label: "90d", ms: 90 * 24 * 60 * 60_000 },
 ] as const;
 export type RangeId = (typeof RANGES)[number]["id"];
 
-/** Ranges the hub keeps enough history for (PIDECK_HISTORY_HOURS; 24 h when unknown). */
-export function rangesFor(historyHours: number | undefined): (typeof RANGES)[number][] {
+/** Ranges the hub keeps enough raw history (PIDECK_HISTORY_HOURS) or hourly rollups (PIDECK_ROLLUP_DAYS) for. */
+export function rangesFor(historyHours: number | undefined, rollupDays?: number): (typeof RANGES)[number][] {
   const keptMs = (historyHours ?? 24) * 3_600_000;
-  return RANGES.filter((r) => r.ms <= 24 * 3_600_000 || r.ms <= keptMs);
+  const rollupMs = typeof rollupDays === "number" ? rollupDays * 86_400_000 : 0;
+  return RANGES.filter((r) => {
+    if (r.ms <= 24 * 3_600_000) return true;
+    if (r.id === "3d") return r.ms <= keptMs;
+    return r.ms <= keptMs || r.ms <= rollupMs;
+  });
 }
 
 export type Series = {
@@ -71,13 +80,15 @@ function RangePicker({ value, onChange, label, ranges }: { value: RangeId; onCha
 }
 
 export function HistoryChart({ id, label, series, current }: { id: string; label: string; series: Series[]; current?: React.ReactNode }) {
-  const ranges = rangesFor(useAuth().user?.historyHours);
+  const auth = useAuth();
+  const ranges = rangesFor(auth.user?.historyHours, auth.user?.rollupDays);
   const host = useHost();
   const oldAgent = useHostSummary(host.id)?.history === "unsupported";
   const [picked, setRange] = useState<RangeId>("1h");
   const range = ranges.some((r) => r.id === picked) ? picked : "1h";
   const rangeMs = RANGES.find((r) => r.id === range)!.ms;
-  const long = range === "3d" || range === "7d";
+  const long = range === "3d" || range === "7d" || range === "30d" || range === "90d";
+  const isRollup = range === "7d" || range === "30d" || range === "90d";
   const query = useHistory(long ? range : undefined);
   const tick = long ? formatDayClock : formatClock;
 
@@ -118,60 +129,16 @@ export function HistoryChart({ id, label, series, current }: { id: string; label
         }
       >
         {() => (
-          <div className="h-[var(--pi-chart-h)] min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <defs>
-                  {series.map((s) => (
-                    <linearGradient key={s.key} id={`${id}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={s.color} stopOpacity={0.6} />
-                      <stop offset="95%" stopColor={s.color} stopOpacity={0} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--pi-border)" strokeOpacity={0.6} />
-                <XAxis
-                  dataKey="t"
-                  type="number"
-                  scale="time"
-                  domain={domain}
-                  tickFormatter={tick}
-                  stroke="var(--pi-text-muted)"
-                  fontSize={11}
-                  minTickGap={24}
-                />
-                <YAxis
-                  stroke="var(--pi-text-muted)"
-                  fontSize={11}
-                  width={52}
-                  tickFormatter={(v: number) => formatNumber(v)}
-                  label={{ value: scale.unit, angle: -90, position: "insideLeft", fill: "var(--pi-text-muted)", fontSize: 11, dy: 16 }}
-                />
-                <Tooltip
-                  labelFormatter={(t: number) => tick(t)}
-                  formatter={(v: number) => `${formatNumber(v)} ${scale.unit}`}
-                  contentStyle={{ background: "var(--pi-card)", border: "1px solid var(--pi-border)", borderRadius: 6, fontSize: 12 }}
-                  labelStyle={{ color: "var(--pi-text-muted)" }}
-                />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                {series.map((s) => (
-                  <Area
-                    key={s.key}
-                    type="monotone"
-                    dataKey={s.key}
-                    name={s.name}
-                    stroke={s.color}
-                    fill={`url(#${id}-${s.key})`}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          <Suspense fallback={<div className="h-[var(--pi-chart-h)] min-w-0" />}>
+            <HistoryChartCanvas id={id} points={points} series={series} domain={domain} unit={scale.unit} tick={tick} />
+          </Suspense>
         )}
       </QueryState>
-      <p className="text-xs text-pi-text-muted">Sampled every minute by the hub — gaps mean the host was unreachable.</p>
+      <p className="text-xs text-pi-text-muted">
+        {isRollup
+          ? "Hourly rollups retained up to 90 days — gaps mean the host was unreachable."
+          : "Sampled every minute by the hub — gaps mean the host was unreachable."}
+      </p>
     </div>
   );
 }

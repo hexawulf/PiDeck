@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, CloudOff, PlugZap, RotateCw } from "lucide-react";
@@ -8,6 +8,10 @@ import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { formatLastSeen, hostProblemOf, type HostProblem } from "@/hosts/host-path";
 import { describeError } from "./useWidgetQuery";
 import { isUnavailable, type Unavailable } from "./schemas";
+import { useElementVisible, WidgetVisibilityContext } from "./visibility";
+import { useUnavailableWidgets } from "./unavailable-context";
+
+const WidgetIdContext = createContext<string | null>(null);
 
 /*
  * Every dashboard card is
@@ -66,12 +70,18 @@ export function WidgetFrame({
   // Bumping the key remounts the body, so Retry starts from a clean slate.
   const [generation, setGeneration] = useState(0);
   const titleId = `widget-${id}-title`;
+  const frameRef = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const overflowing = useOverflow(body);
+  const visible = useElementVisible(frameRef);
   return (
+    <WidgetIdContext.Provider value={id}>
+    <WidgetVisibilityContext.Provider value={visible}>
     <section
+      ref={frameRef}
       aria-labelledby={titleId}
       data-widget={id}
+      data-visible={visible ? "true" : "false"}
       className={cn(
         "flex min-w-0 flex-col rounded-lg border border-pi-border bg-pi-card text-pi-text shadow-sm",
         className,
@@ -101,6 +111,8 @@ export function WidgetFrame({
         </WidgetErrorBoundary>
       </div>
     </section>
+    </WidgetVisibilityContext.Provider>
+    </WidgetIdContext.Provider>
   );
 }
 
@@ -174,6 +186,14 @@ export function QueryState<T>({
   children: (data: Exclude<T, Unavailable>) => ReactNode;
 }) {
   const host = useHost();
+  const widgetId = useContext(WidgetIdContext);
+  const unavailableCtx = useUnavailableWidgets();
+  const dataIsUnavailable = query.data !== undefined && isUnavailable(query.data);
+  useEffect(() => {
+    if (!widgetId || !unavailableCtx) return;
+    if (dataIsUnavailable) unavailableCtx.reportUnavailable(widgetId);
+    else if (query.data !== undefined) unavailableCtx.reportAvailable(widgetId);
+  }, [widgetId, unavailableCtx, dataIsUnavailable, query.data]);
   if (query.isPending) {
     return (
       <div role="status" className="space-y-2" aria-busy="true" aria-label="Loading">

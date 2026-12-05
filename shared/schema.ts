@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, index, uniqueIndex, jsonb, boolean } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "@shared/zod";
@@ -162,6 +162,33 @@ export const historicalMetrics = pgTable("historical_metrics", {
   index("historical_metrics_host_ts_idx").on(t.hostId, t.timestamp.desc()),
 ]);
 
+// Hourly rollups for 7d / 30d / 90d history (kept PIDECK_ROLLUP_DAYS, default 90).
+// `hour` is timestamptz (UTC hour boundary, written explicitly from UTC/JS).
+export const historicalRollups = pgTable("historical_rollups", {
+  id: serial("id").primaryKey(),
+  hostId: text("host_id").notNull(),
+  hour: timestamp("hour", { withTimezone: true, mode: "date" }).notNull(),
+  samples: integer("samples").notNull(),
+  cpuAvg: integer("cpu_avg"),
+  cpuMax: integer("cpu_max"),
+  memoryAvg: integer("memory_avg"),
+  memoryMax: integer("memory_max"),
+  temperatureAvg: integer("temperature_avg"),
+  temperatureMax: integer("temperature_max"),
+  diskReadAvg: integer("disk_read_avg"),
+  diskReadMax: integer("disk_read_max"),
+  diskWriteAvg: integer("disk_write_avg"),
+  diskWriteMax: integer("disk_write_max"),
+  networkRxAvg: integer("network_rx_avg"),
+  networkRxMax: integer("network_rx_max"),
+  networkTxAvg: integer("network_tx_avg"),
+  networkTxMax: integer("network_tx_max"),
+}, (t) => [
+  uniqueIndex("historical_rollups_host_hour_uniq").on(t.hostId, t.hour),
+]);
+
+export type HistoricalRollup = typeof historicalRollups.$inferSelect;
+
 // Alerts per host (temperature, offline). One open alert per (host, type) at
 // most, enforced by a partial unique index. timestamptz (absolute instants);
 // always written explicitly from JS, never by a database default.
@@ -214,6 +241,91 @@ export const fleetInventorySnapshots = pgTable("fleet_inventory_snapshots", {
   dockerCount: integer("docker_count"),
   pm2Count: integer("pm2_count"),
 }, (t) => [index("fleet_inventory_host_captured_idx").on(t.hostId, t.capturedAt.desc())]);
+
+export const notificationChannels = pgTable("notification_channels", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // "webhook" | "ntfy"
+  url: text("url").notNull(),
+  secret: text("secret"),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull(),
+});
+
+export const notificationDeliveries = pgTable("notification_deliveries", {
+  id: serial("id").primaryKey(),
+  channelId: integer("channel_id").notNull().references(() => notificationChannels.id, { onDelete: "cascade" }),
+  alertId: integer("alert_id"),
+  event: text("event").notNull(), // "opened" | "resolved" | "test"
+  hostId: text("host_id").notNull(),
+  alertType: text("alert_type").notNull(),
+  status: text("status").notNull(), // "sent" | "failed" | "suppressed" | "rate_limited"
+  httpStatus: integer("http_status"),
+  attempts: integer("attempts").notNull().default(1),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+}, (t) => [
+  index("notification_deliveries_channel_created_idx").on(t.channelId, t.createdAt.desc()),
+  index("notification_deliveries_dedupe_idx").on(t.channelId, t.alertId, t.event),
+]);
+
+export const notificationChannelTypeSchema = z.enum(["webhook", "ntfy"]);
+export type NotificationChannelType = z.infer<typeof notificationChannelTypeSchema>;
+
+const notificationUrlSchema = z.string().trim().min(8).max(512).refine((raw) => {
+  try {
+    const parsed = new URL(raw);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}, { message: "Must be a valid http(s) URL without embedded credentials" });
+
+export const notificationChannelCreateSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(64),
+  type: notificationChannelTypeSchema,
+  url: notificationUrlSchema,
+  secret: z.string().max(256).optional().nullable(),
+  enabled: z.boolean().optional().default(true),
+}).strict();
+
+export const notificationChannelUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(64).optional(),
+  type: notificationChannelTypeSchema.optional(),
+  url: notificationUrlSchema.optional(),
+  secret: z.string().max(256).optional().nullable(),
+  enabled: z.boolean().optional(),
+}).strict();
+
+export type NotificationChannelRow = typeof notificationChannels.$inferSelect;
+export type NotificationDeliveryRow = typeof notificationDeliveries.$inferSelect;
+
+export type NotificationChannelView = {
+  id: number;
+  name: string;
+  type: NotificationChannelType;
+  url: string;
+  hasSecret: boolean;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type NotificationDeliveryView = {
+  id: number;
+  channelId: number;
+  channelName?: string;
+  alertId: number | null;
+  event: "opened" | "resolved" | "test";
+  hostId: string;
+  alertType: string;
+  status: "sent" | "failed" | "suppressed" | "rate_limited";
+  httpStatus: number | null;
+  attempts: number;
+  error: string | null;
+  createdAt: string;
+};
 
 export const alertPolicySchema = z.object({
   temperatureThreshold: z.number().int().min(30).max(100),

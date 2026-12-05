@@ -1,7 +1,7 @@
 // The hub side of multi-host (docs/plans/multi-host.md): host status for
 // GET /api/hosts and the read-only proxy behind GET /api/hosts/:id/*.
 //
-//   browser ─► hub /api/hosts/piapps2/metrics/ram
+//   browser ─► hub /api/hosts/pi-media/metrics/ram
 //                │ host from the registry only (never a URL from the client)
 //                │ path: exact allowlist match on the raw URL (agent-api.ts)
 //                ▼
@@ -28,6 +28,8 @@ export type HostSummary = {
   logs: boolean;
   /** The agent serves /api/services (capabilities.services, 2.8+); older agents: "update the agent". */
   services: boolean;
+  /** True when the remote agent reports synthetic fixture data (PIDECK_AGENT_FIXTURE). */
+  fixture?: boolean;
   /** Wire protocol support is independent of the hub/agent application semver. */
   protocolVersion: number | null;
   capabilities: { sample: boolean; logs: boolean; services: boolean; paths: boolean };
@@ -63,6 +65,7 @@ type HostState = {
   history: HistorySupport;
   logs: boolean;
   services: boolean;
+  fixture: boolean;
   protocolVersion: number | null;
   paths: boolean;
   platform: { os: string | null; kernel: string | null; architecture: string | null };
@@ -97,7 +100,7 @@ export function createHostHub({
 }: HubOptions) {
   const byId = new Map(hosts.map((h) => [h.id, h]));
   const state = new Map<string, HostState>(
-    hosts.map((h) => [h.id, { lastSeen: null, version: null, status: "offline", history: "unknown", logs: false, services: false, protocolVersion: null, paths: false, platform: { os: null, kernel: null, architecture: null }, checkedAt: -Infinity }]),
+    hosts.map((h) => [h.id, { lastSeen: null, version: null, status: "offline", history: "unknown", logs: false, services: false, fixture: false, protocolVersion: null, paths: false, platform: { os: null, kernel: null, architecture: null }, checkedAt: -Infinity }]),
   );
   const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
 
@@ -177,11 +180,12 @@ export function createHostHub({
     const out = await agentGet(host, "/api/agent/info", infoTimeoutMs);
     s.checkedAt = now();
     if (out.kind === "ok") {
-      const body = out.body as { version?: unknown; protocolVersion?: unknown; platform?: { os?: unknown; kernel?: unknown; architecture?: unknown }; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown; paths?: unknown } };
+      const body = out.body as { version?: unknown; fixture?: unknown; protocolVersion?: unknown; platform?: { os?: unknown; kernel?: unknown; architecture?: unknown }; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown; paths?: unknown } };
       seen(host.id, typeof body?.version === "string" ? body.version.slice(0, 32) : null);
       s.history = body?.capabilities?.sample === true ? "ok" : "unsupported";
       s.logs = body?.capabilities?.logs === true;
       s.services = body?.capabilities?.services === true;
+      s.fixture = body?.fixture === true;
       s.protocolVersion = body?.protocolVersion === 1 ? 1 : null;
       s.paths = Array.isArray(body?.capabilities?.paths) && body.capabilities.paths.some((p) => typeof p === "string");
       s.platform = {
@@ -204,7 +208,13 @@ export function createHostHub({
 
   function summary(h: HostEntry): HostSummary {
     const s = state.get(h.id)!;
-    return { id: h.id, label: h.label, local: false, status: s.status, version: s.version, lastSeen: iso(s.lastSeen), history: s.history, logs: s.logs, services: s.services, protocolVersion: s.protocolVersion, capabilities: { sample: s.history === "ok", logs: s.logs, services: s.services, paths: s.paths }, platform: s.platform };
+    return {
+      id: h.id, label: h.label, local: false, status: s.status, version: s.version, lastSeen: iso(s.lastSeen),
+      history: s.history, logs: s.logs, services: s.services, ...(s.fixture ? { fixture: true } : {}),
+      protocolVersion: s.protocolVersion,
+      capabilities: { sample: s.history === "ok", logs: s.logs, services: s.services, paths: s.paths },
+      platform: s.platform,
+    };
   }
 
   function snapshot(): HostSummary[] {

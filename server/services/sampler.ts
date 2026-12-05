@@ -25,6 +25,7 @@ import { hubRuntime, type HubRuntime, type LastSample } from "../runtime";
 import type { SampleOutcome } from "../hosts";
 import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./counters";
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
+import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict } from "./alerts";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
@@ -131,8 +132,9 @@ const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
   });
 
 export type TickDeps = {
-  runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices">>;
+  runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays">>;
   history?: Pick<HistoryStore, "insert" | "prune" | "latestPerHost">;
+  rollups?: Pick<RollupStore, "rollupSince" | "backfill" | "prune">;
   readLocal?: () => Promise<RawCounters>;
   withLock?: (fn: () => Promise<void>) => Promise<boolean>;
   isReady?: () => boolean;
@@ -149,6 +151,7 @@ export type TickDeps = {
 export function createSampleTick({
   runtime = hubRuntime(),
   history = historyStore,
+  rollups = process.env.NODE_ENV === "test" ? noopRollupStore() : rollupStore,
   readLocal = () => readCounters(),
   withLock = withAdvisoryLock,
   isReady = schemaReady,
@@ -169,6 +172,9 @@ export function createSampleTick({
   const serviceMinutes = runtime.serviceMinutes ?? 3;
   const lastServices = runtime.lastServices ?? new Map<string, CompactService[]>();
   let seeded = false;
+  let rollupsBackfilled = false;
+  let tickCount = 0;
+  const rollupKeepDays = runtime.rollupDays ?? 90;
 
   async function pollOne(id: string): Promise<Poll> {
     if (id === "local") return { id, outcome: "ok", counters: await readLocal() };
@@ -323,8 +329,16 @@ export function createSampleTick({
 
     return withLock(async () => {
       await history.insert(points);
+      if (!rollupsBackfilled) {
+        await rollups.backfill();
+        rollupsBackfilled = true;
+      } else if (tickCount % 5 === 0) {
+        await rollups.rollupSince(utcCutoff(2 * 3_600_000, t));
+      }
+      tickCount++;
       const keepMs = runtime.historyHours * 3_600_000;
       await history.prune(utcCutoff(keepMs, t)); // UTC ISO cutoff computed here, never now() in SQL
+      await rollups.prune(new Date(t - rollupKeepDays * 86_400_000));
       await alerts.pruneResolved(new Date(t - keepMs));
       await pruneQuietWindows(new Date(t));
       await recordInventorySnapshots(inventory, inventoryStore, new Date(t));

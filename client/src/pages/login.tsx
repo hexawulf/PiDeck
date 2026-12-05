@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Server, Eye, EyeOff } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
+import { Toaster } from "@/components/ui/toaster";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DbMigrationBanner } from "@/components/db-migration-banner";
 import { TransportNotice } from "@/components/transport-notice";
@@ -131,6 +132,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pi-darker to-pi-dark">
+      <Toaster />
       <ThemeToggle className="fixed top-4 right-4" />
       <div className="max-w-md w-full mx-4">
         <Card className="bg-pi-card border-pi-border shadow-2xl">

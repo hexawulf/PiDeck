@@ -36,7 +36,7 @@ test("dense mode toggles and persists across reload", async ({ page }) => {
 test("export downloads prefs JSON without `paused`", async ({ page }) => {
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Pause auto-refresh" }).click();
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByTestId("section-tabs").getByRole("link", { name: "Settings", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();
   const file = await (await download).path();
@@ -81,7 +81,7 @@ test("hiding a widget in Settings removes it from the dashboard; Reset all resto
   await expect(page.locator("[data-widget]").first()).toBeVisible();
   await expect(page.locator('[data-widget="mounts"]')).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByTestId("section-tabs").getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Reset all" }).click();
   await page.getByTestId("confirm-dialog").getByRole("button", { name: "Reset all" }).click(); // P3: ConfirmDialog, was window.confirm
   await expect.poll(async () => (await saved(page)).speed).toBe("live");

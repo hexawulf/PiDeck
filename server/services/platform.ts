@@ -6,11 +6,12 @@
 //         productversion="7.4.1" → "DSM 7.4.1". Tools PiDeck shells out to
 //         (apt, ufw, vcgencmd, smartctl, systemd) aren't there or need root.
 //   hwmon /sys/class/hwmon/hwmonN/{name,temp*_label,temp*_input}: x86 hosts
-//         without thermal_zone0 (DS920+: coretemp, "Physical id 0").
+//         without thermal_zone0 (NAS: coretemp, "Physical id 0").
 import fsSync from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { unavailable, type Unavailable } from "./unavailable";
+import { defaultSysRoot } from "./proc";
 
 export type Platform = { kind: "dsm"; os: string } | { kind: "linux" };
 
@@ -67,7 +68,7 @@ const readTrim = async (p: string) => (await fs.readFile(p, "utf8")).trim();
  * CPU driver: the package sensor ("Package id 0"/"Physical id 0"/"Tctl"), else
  * the hottest input. null when there is none or nothing is readable.
  */
-export async function readHwmonTemperature(root = "/sys/class/hwmon"): Promise<number | null> {
+export async function readHwmonTemperature(root = `${defaultSysRoot()}/class/hwmon`): Promise<number | null> {
   let dirs: string[];
   try {
     dirs = (await fs.readdir(root)).filter((d) => /^hwmon\d+$/.test(d)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));

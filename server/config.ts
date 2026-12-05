@@ -3,6 +3,7 @@
 import crypto from "crypto";
 import os from "os";
 import path from "path";
+import { DEMO_FIXTURE_HOST_IDS, isDemoFixtureHostId, type DemoFixtureHostId } from "@shared/demo-fleet";
 
 const HOME = process.env.HOME || os.homedir();
 
@@ -138,6 +139,23 @@ export function trustCloudflare(env: NodeJS.ProcessEnv = process.env): boolean {
 
 /** PIDECK_MODE=agent: the read-only agent (server/agent.ts); anything else is the hub. */
 export const isAgentMode = (env: NodeJS.ProcessEnv = process.env) => env.PIDECK_MODE === "agent";
+
+/**
+ * Synthetic fixture agent (WP10): requires BOTH PIDECK_MODE=agent AND an
+ * explicit PIDECK_AGENT_FIXTURE=<host-id> from DEMO_FIXTURE_HOST_IDS.
+ * Impossible to enable by accident.
+ */
+export function agentFixtureHost(env: NodeJS.ProcessEnv = process.env): DemoFixtureHostId | null | { error: string } {
+  const raw = (env.PIDECK_AGENT_FIXTURE || "").trim();
+  if (!raw) return null;
+  if (!isAgentMode(env)) {
+    return { error: "PIDECK_AGENT_FIXTURE is only allowed when PIDECK_MODE=agent" };
+  }
+  if (!isDemoFixtureHostId(raw)) {
+    return { error: `PIDECK_AGENT_FIXTURE must be one of: ${DEMO_FIXTURE_HOST_IDS.join(", ")} (got "${raw.slice(0, 32)}")` };
+  }
+  return raw;
+}
 
 export type AgentConfig = { port: number; bind: string; tokenSha256: string };
 
@@ -304,6 +322,11 @@ export function intSetting(
 /** PIDECK_HISTORY_HOURS: how long history (and resolved alerts) are kept, per host. Default 24, 1–168. */
 export function historyHours(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
   return intSetting(env, "PIDECK_HISTORY_HOURS", 24, 1, 168, warn);
+}
+
+/** PIDECK_ROLLUP_DAYS: how many days of hourly metric rollups are kept per host. Default 90, 1–365. */
+export function rollupDays(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
+  return intSetting(env, "PIDECK_ROLLUP_DAYS", 90, 1, 365, warn);
 }
 
 /** PIDECK_OFFLINE_ALERT_MINUTES: an unreachable agent raises an "offline" alert after this long. Default 5, 1–1440. */

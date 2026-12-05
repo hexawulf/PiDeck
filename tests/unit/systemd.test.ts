@@ -77,13 +77,13 @@ describe("config: PIDECK_SERVICES", () => {
   it("units, user: units, labels; invalid names and duplicates skipped with a warning", () => {
     const warn = vi.fn();
     const cfg = serviceConfig({
-      PIDECK_SERVICES: "nginx, Web DB=postgresql@18-main,user:syncthing, Mail=user:piapps4-mail-listener, bad unit, -rf, x;rm, nginx, =ssh, ssh",
+      PIDECK_SERVICES: "nginx, Web DB=postgresql@18-main,user:syncthing, Mail=user:edge-mail-listener, bad unit, -rf, x;rm, nginx, =ssh, ssh",
     }, warn);
     expect(cfg.units).toEqual([
       { unit: "nginx", user: false, label: null },
       { unit: "postgresql@18-main", user: false, label: "Web DB" },
       { unit: "syncthing", user: true, label: null },
-      { unit: "piapps4-mail-listener", user: true, label: "Mail" },
+      { unit: "edge-mail-listener", user: true, label: "Mail" },
       { unit: "ssh", user: false, label: null },
     ]);
     expect(warn).toHaveBeenCalledTimes(5); // bad unit, -rf, x;rm, nginx (twice), =ssh

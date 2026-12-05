@@ -136,12 +136,12 @@ describe("log source config", () => {
   it("files (PIDECK_HOST_LOGS syntax), journald units, docker; off by default", () => {
     const warn = vi.fn();
     const cfg = agentLogConfig({
-      PIDECK_HOST_LOGS: "syslog:Syslog=/var/log/syslog,wulf:Wulfreport=/home/zk/logs/wulfreport/%Y-%m.log,Relative=logs/x.log",
+      PIDECK_HOST_LOGS: "syslog:Syslog=/var/log/syslog,wulf:Wulfreport=/home/pi/logs/wulfreport/%Y-%m.log,Relative=logs/x.log",
       PIDECK_AGENT_JOURNAL_UNITS: "pideck-agent, user:openclaw-gateway, bad unit, -x, nginx.service",
       PIDECK_AGENT_DOCKER_LOGS: "on",
     }, warn);
     expect(cfg.enabled).toBe(false);
-    expect(cfg.files.map((f) => [f.id, f.pattern])).toEqual([["file_syslog", "/var/log/syslog"], ["file_wulf", "/home/zk/logs/wulfreport/%Y-%m.log"]]);
+    expect(cfg.files.map((f) => [f.id, f.pattern])).toEqual([["file_syslog", "/var/log/syslog"], ["file_wulf", "/home/pi/logs/wulfreport/%Y-%m.log"]]);
     expect(cfg.journal.map((j) => [j.id, j.unit, j.user])).toEqual([
       ["journal_pideck_agent", "pideck-agent", false], ["journal_user_openclaw_gateway", "openclaw-gateway", true], ["journal_nginx_service", "nginx.service", false],
     ]);
@@ -226,7 +226,7 @@ describe("tails, caps, redaction, filter", () => {
   it("journald via journalctl -u / --user-unit (argument array, no shell); permission problems become a hint", async () => {
     vi.spyOn(await import("../../server/services/unavailable"), "hasTool").mockReturnValue(true);
     const exec = vi.fn(async (_cmd: string, args: string[]) =>
-      args.includes("--user-unit") ? { stdout: "", stderr: "Hint: You are currently not seeing messages from other users" } : { stdout: "2026-09-29T08:00:00+0800 piapps2 pideck-agent[1]: started token=abc123\n", stderr: "" },
+      args.includes("--user-unit") ? { stdout: "", stderr: "Hint: You are currently not seeing messages from other users" } : { stdout: "2026-09-29T08:00:00+0800 pi-media pideck-agent[1]: started token=abc123\n", stderr: "" },
     );
     const cfg = cfgWith({
       journal: [
@@ -238,7 +238,7 @@ describe("tails, caps, redaction, filter", () => {
     expect(sources.map((s) => s.readable)).toEqual([true, false]);
     expect(sources[1].hint).toMatch(/systemd-journal/);
     const r = await readSource(cfg, "journal_pideck_agent", 5, undefined, { exec });
-    expect(r.lines).toEqual(["2026-09-29T08:00:00+0800 piapps2 pideck-agent[1]: started token=[REDACTED]"]);
+    expect(r.lines).toEqual(["2026-09-29T08:00:00+0800 pi-media pideck-agent[1]: started token=[REDACTED]"]);
     expect(exec).toHaveBeenLastCalledWith("journalctl", ["-u", "pideck-agent", "-n", "5", "--no-pager", "-q", "-o", "short-iso"], expect.anything());
   });
   it("journald on DSM: not available", async () => {

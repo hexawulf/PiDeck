@@ -132,7 +132,17 @@ export function memoryAlertStore(seed: Alert[] = []): AlertStore & { rows: Alert
 
 export type Change = "opened" | "updated" | "resolved" | "none";
 
-export function createAlertManager({ store = pgAlertStore, now = () => new Date() }: { store?: AlertStore; now?: () => Date } = {}) {
+export type AlertTransitionHandler = (event: "opened" | "resolved", alert: Alert) => void | Promise<void>;
+
+export function createAlertManager({
+  store = pgAlertStore,
+  now = () => new Date(),
+  onTransition,
+}: {
+  store?: AlertStore;
+  now?: () => Date;
+  onTransition?: AlertTransitionHandler;
+} = {}) {
   const open = new Map<string, Alert>();
   const key = (host: string, type: string) => `${host}\u0000${type}`;
   let loaded = false;
@@ -161,6 +171,7 @@ export function createAlertManager({ store = pgAlertStore, now = () => new Date(
       if (active && !cur) {
         const a = await store.open({ hostId, type, severity: info.severity, message: info.message, startedAt: info.startedAt ?? now() });
         open.set(k, a);
+        if (onTransition) await onTransition("opened", { ...a });
         return "opened";
       }
       if (active && cur) {
@@ -170,8 +181,10 @@ export function createAlertManager({ store = pgAlertStore, now = () => new Date(
         return "updated";
       }
       if (!active && cur) {
-        await store.resolve(cur.id, now());
+        const resolvedAt = now();
+        await store.resolve(cur.id, resolvedAt);
         open.delete(k);
+        if (onTransition) await onTransition("resolved", { ...cur, resolvedAt });
         return "resolved";
       }
       return "none";
@@ -198,7 +211,7 @@ export function offlineMessage(since: Date) {
 
 /** The type of a listed unit's alert. */
 export const serviceAlertType = (unit: string, user: boolean): AlertType => `service:${user ? "user:" : ""}${unit}`;
-/** "piapps4-mail-listener (user) is inactive" — the UI adds the host and "since …" (startedAt). */
+/** "edge-mail-listener (user) is inactive" — the UI adds the host and "since …" (startedAt). */
 export function serviceMessage(s: { unit: string; user: boolean; state: string | null }) {
   const state = s.state === "not-found" ? "not found" : s.state ?? "unknown";
   return `${s.unit}${s.user ? " (user)" : ""} is ${state}`;

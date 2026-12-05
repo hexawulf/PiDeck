@@ -2,14 +2,16 @@ import { Router } from 'express'
 import { readFileSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { unavailable } from '../services/unavailable'
+import { defaultSysRoot } from '../services/proc'
 
 const router = Router()
 
 router.get('/api/metrics/thermal-zones', (_req, res) => {
   try {
+    const thermalRoot = join(defaultSysRoot(), 'class/thermal')
     let zones: string[] = []
     try {
-      zones = readdirSync('/sys/class/thermal').filter(name => name.startsWith('thermal_zone'))
+      zones = readdirSync(thermalRoot).filter(name => name.startsWith('thermal_zone'))
     } catch {
       zones = []
     }
@@ -18,8 +20,8 @@ router.get('/api/metrics/thermal-zones', (_req, res) => {
     }
 
     const data = zones.map(zone => {
-      const typePath = join('/sys/class/thermal', zone, 'type')
-      const tempPath = join('/sys/class/thermal', zone, 'temp')
+      const typePath = join(thermalRoot, zone, 'type')
+      const tempPath = join(thermalRoot, zone, 'temp')
       let label = 'Unknown'
       let tempC = 'N/A'
 

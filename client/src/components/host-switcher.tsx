@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -78,7 +78,9 @@ export function HostSwitcher({ tab, variant = "header" }: { tab: string; variant
     return () => window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
   }, []);
 
-  useEffect(() => {
+  // Synchronously bind focus + Escape/pointerdown before paint so an immediate
+  // Escape right after `g h` never races a passive useEffect.
+  useLayoutEffect(() => {
     if (!open) return;
     if (focusList.current) {
       focusList.current = false;
@@ -96,10 +98,10 @@ export function HostSwitcher({ tab, variant = "header" }: { tab: string; variant
       button.current?.focus();
     };
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
@@ -108,7 +110,15 @@ export function HostSwitcher({ tab, variant = "header" }: { tab: string; variant
   const hubVersion = hosts.find((h) => h.local)?.version;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+    if (!open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const links = Array.from(list.current?.querySelectorAll<HTMLElement>("a") ?? []);
     const i = links.indexOf(document.activeElement as HTMLElement);
@@ -168,7 +178,11 @@ export function HostSwitcher({ tab, variant = "header" }: { tab: string; variant
                 >
                   <StatusDot host={h} hubVersion={hubVersion} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{h.label}{h.local && <span className="text-pi-text-muted"> · this hub</span>}</span>
+                    <span className="block truncate">
+                      {h.label}
+                      {h.local && <span className="text-pi-text-muted"> · this hub</span>}
+                      {h.fixture && <span className="ml-1.5 rounded bg-pi-darker px-1 py-0.5 text-[10px] text-pi-text-muted">synthetic</span>}
+                    </span>
                     <span className="block truncate text-xs text-pi-text-muted">{hostStatusText(h, hubVersion)}</span>
                   </span>
                   {isCurrent && <Check className="h-4 w-4 shrink-0 text-pi-accent-text" aria-hidden />}

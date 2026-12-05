@@ -9,7 +9,6 @@ import {
   Network,
   Server,
   ShieldCheck,
-  Thermometer,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -136,11 +135,21 @@ function DashboardPreview() {
       <div className="mt-2 rounded-md border border-pi-border bg-pi-card px-3 py-2">
         <div className="text-xs text-pi-text-muted">All hosts</div>
         <ul className="divide-y divide-pi-border">
-          <DemoHost name="pi-hub" detail="18% CPU · 47°C" />
-          <DemoHost name="pi-media" detail="6% CPU · 41°C" />
-          <DemoHost name="vps-edge" detail="3% CPU · agent" />
-          <DemoHost name="nas" detail="last seen 3 min ago" online={false} />
+          <DemoHost name="hub" detail="18% CPU · 47°C" />
+          <DemoHost name="pi-media" detail="34% CPU · 72°C" />
+          <DemoHost name="vps-edge" detail="7% CPU · agent" />
+          <DemoHost name="nas" detail="/volume1 93%" online={false} />
         </ul>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+        <span className="text-pi-text-muted">Synthetic fleet · live in your browser</span>
+        <Link
+          href="/demo"
+          className="font-semibold text-pi-accent-text underline underline-offset-4 hover:opacity-80"
+          data-testid="landing-preview-demo"
+        >
+          Open interactive demo →
+        </Link>
       </div>
       <figcaption className="sr-only">Demo data only</figcaption>
     </figure>
@@ -181,24 +190,24 @@ export default function Landing() {
               One fast admin dashboard for your Raspberry Pi and small Linux servers: live metrics, logs, Docker and pm2,
               cron, and every machine in your homelab in one place.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-md bg-pi-accent px-5 py-3 font-semibold text-pi-on-accent hover:bg-pi-accent-hover"
-                data-testid="landing-signin"
-              >
-                <LogIn className="h-4 w-4" aria-hidden="true" /> Sign in
-              </Link>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 href="/demo"
-                className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 font-semibold text-pi-text hover:bg-pi-card-hover"
+                className="inline-flex items-center gap-2 rounded-md bg-pi-accent px-5 py-3 text-sm font-semibold text-pi-on-accent hover:bg-pi-accent-hover"
                 data-testid="landing-demo"
               >
                 Explore synthetic demo
               </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 text-sm font-semibold text-pi-text hover:bg-pi-card-hover"
+                data-testid="landing-signin"
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" /> Sign in
+              </Link>
               <a
                 href={REPO_URL}
-                className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 font-semibold text-pi-text hover:bg-pi-card-hover"
+                className="inline-flex items-center gap-2 rounded-md border border-pi-border bg-pi-card px-5 py-3 text-sm font-semibold text-pi-text hover:bg-pi-card-hover"
                 rel="noopener noreferrer"
               >
                 <GitHubMark className="h-4 w-4" /> View on GitHub
@@ -225,49 +234,67 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-2" aria-labelledby="install-heading">
-          <div>
+        <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6" aria-labelledby="install-heading" data-testid="try-three-ways">
+          <div className="max-w-2xl">
             <h2 id="install-heading" className="text-2xl font-bold">
-              Self-host it in a few minutes
+              Try it 3 ways
             </h2>
-            <p className="mt-3 text-pi-text-muted">
-              One installer for the dashboard (the hub) and for read-only agents on your other machines. It shows
-              everything it would change first, and asks before each choice.
+            <p className="mt-2 text-pi-text-muted">
+              Inspect a realistic 4-host fleet immediately in your browser, spin up the full Docker Compose stack locally, or install directly on your Raspberry Pi and Linux servers.
             </p>
-            <p className="mt-4 flex items-start gap-2 text-sm text-pi-text-muted">
-              <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-pi-accent-text" aria-hidden="true" />
-              Session sign-in with optional Google sign-in, same-origin CSRF checks, a strict CSP, and agents that are
-              read-only and reachable only by your hub.
-            </p>
-            <p className="mt-4 flex items-start gap-2 text-sm text-pi-text-muted">
-              <Thermometer className="mt-0.5 h-4 w-4 flex-shrink-0 text-pi-accent-text" aria-hidden="true" />
-              Built on a Raspberry Pi 5; also runs on x86 Linux and Synology DSM agents.
-            </p>
+          </div>
+
+          <div className="mt-6 grid gap-5 lg:grid-cols-3">
+            <div className="flex min-w-0 flex-col rounded-xl border border-pi-border bg-pi-card p-5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-pi-accent-text">1 · Instant in browser</span>
+              <h3 className="mt-1 text-lg font-semibold">Interactive Demo</h3>
+              <p className="mt-2 flex-1 text-sm text-pi-text-muted">
+                The real PiDeck app running in-browser against a deterministic 4-host synthetic fleet — zero server requests, zero login.
+              </p>
+              <Link
+                href="/demo"
+                className="mt-4 inline-flex items-center justify-center rounded-md bg-pi-accent px-4 py-2 text-sm font-semibold text-pi-on-accent hover:bg-pi-accent-hover"
+              >
+                Open interactive demo
+              </Link>
+            </div>
+
+            <div className="flex min-w-0 flex-col rounded-xl border border-pi-border bg-pi-card p-5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-pi-accent-text">2 · Docker Compose</span>
+              <h3 className="mt-1 text-lg font-semibold">4-Host Demo Stack</h3>
+              <p className="mt-2 text-sm text-pi-text-muted">
+                Boots Postgres 18, the hub on loopback, and three synthetic agents locally in one command.
+              </p>
+              <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-pi-terminal-bg p-3 font-mono text-xs text-pi-terminal-text" tabIndex={0}>
+                <code>{"docker compose -f compose.demo.yaml up -d\ndocker compose -f compose.demo.yaml logs hub"}</code>
+              </pre>
+            </div>
+
+            <div className="flex min-w-0 flex-col rounded-xl border border-pi-border bg-pi-card p-5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-pi-accent-text">3 · Bare-Metal Pi / Linux</span>
+              <h3 className="mt-1 text-lg font-semibold">Idempotent Installer</h3>
+              <p className="mt-2 text-sm text-pi-text-muted">
+                One installer for the hub and read-only agents. Previews every change first with <code className="font-mono">--dry-run</code>.
+              </p>
+              <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-pi-terminal-bg p-3 font-mono text-xs text-pi-terminal-text" tabIndex={0}>
+                <code>{"./scripts/install.sh --dry-run\n./scripts/install.sh\n./scripts/install.sh --agent"}</code>
+              </pre>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-pi-border bg-pi-darker px-5 py-4 text-sm text-pi-text-muted">
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-pi-accent-text" aria-hidden="true" />
+              Session sign-in, optional Google OAuth, strict CSP, DNS-pinned alert notifications, and read-only agents.
+            </span>
             <a
               href={`${REPO_URL}/blob/main/docs/INSTALL.md`}
-              className="mt-6 inline-block font-semibold text-pi-accent-text underline underline-offset-4"
+              className="font-semibold text-pi-accent-text underline underline-offset-4"
               rel="noopener noreferrer"
             >
-              Read the install guide
+              Read the install guide →
             </a>
           </div>
-          <pre
-            className="self-start overflow-x-auto rounded-lg bg-pi-terminal-bg p-5 font-mono text-sm leading-relaxed text-pi-terminal-text"
-            aria-label="Install commands"
-            tabIndex={0}
-          >
-            <code>
-              <span className="text-pi-terminal-muted"># on the Pi that will run the dashboard</span>
-              {"\n"}git clone {REPO_URL}.git
-              {"\n"}cd PiDeck
-              {"\n"}./scripts/install.sh --dry-run
-              <span className="text-pi-terminal-muted">   # what it would do</span>
-              {"\n"}./scripts/install.sh
-              {"\n\n"}
-              <span className="text-pi-terminal-muted"># on each other machine (same clone)</span>
-              {"\n"}./scripts/install.sh --agent
-            </code>
-          </pre>
         </section>
       </main>
 

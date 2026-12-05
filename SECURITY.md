@@ -1,62 +1,35 @@
-# Security policy
+# Security Policy
 
-## Supported versions
-
-The 3.x release line is the supported line. The latest 2.x release remains
-supported for security fixes through the 3.0.0 release transition; once 3.0.0
-is published, 2.x will no longer receive fixes.
+## Supported Versions
 
 | Version | Supported |
 |---|---|
-| 3.x | yes |
-| latest 2.x (2.14.1) | through 3.0.0 release transition |
-| < 2.14.1 | no |
+| `3.1.x` | Yes (current release line) |
+| `3.0.x` | Security fixes |
+| `< 3.0.0` | No |
 
-## Reporting a vulnerability
+## Reporting a Vulnerability
 
-Please don't put details in a public issue. Use GitHub's private reporting
-(the repository's **Security** tab → *Report a vulnerability*) when it is
-offered; otherwise open an issue that only asks for a private channel, with
-no details, and you'll get one.
+Do not publish vulnerability details in a public issue. Use GitHub's private vulnerability reporting (**Security** tab → **Report a vulnerability**), or open an issue requesting a private channel without including exploit details.
 
-Include the version (the About dialog shows it), what an attacker can do,
-and the steps to reproduce. The maintainer aims to reply within a week; a
-fix for a confirmed issue ships as a patch release, credited in the
-changelog unless you ask otherwise.
+Include the PiDeck version (shown in the About dialog), impact, and reproduction steps. Confirmed vulnerabilities are fixed in a patch release and credited in `CHANGELOG.md` unless you request anonymity.
 
 ## Scope
 
-PiDeck monitors Linux hosts, reads logs, and can manage Docker containers,
-pm2 processes, cron runs, and OS updates on the hub, so these matter most:
+Priority security surfaces:
 
-- authentication or session bypass on any `/api` route;
-- cross-site request forgery against any state-changing route;
-- command or argument injection in Docker, pm2, cron, systemd, or update
-  handlers;
-- path traversal or symlink escape in local or remote log readers, or secrets
-  leaking past log redaction;
-- a read-only agent answering without a valid token, accepting any mutating
-  request, or exposing unconfigured host files/units.
+- Authentication, session lifetime, or CSRF bypass on any `/api` route;
+- SSRF or DNS-rebinding bypass in alert notification delivery (`server/services/notifications/egress.ts`);
+- Secret leakage in API responses, logs, notification delivery logs, or diagnostic bundles;
+- Command or argument injection in Docker, PM2, cron, systemd, or system update handlers;
+- Path traversal or symlink escape in local or remote log readers;
+- Remote agent auth bypass, mutation exposure, or database leakage in `PIDECK_MODE=agent`.
 
-Out of scope: attacks that already require the operator's login or shell
-access, and running PiDeck over plain HTTP (`--lan-http`) on an untrusted
-network.
+Out of scope: attacks requiring prior operator shell/admin login, or running over plain HTTP (`PIDECK_INSECURE_HTTP=1` / `--lan-http`) on an untrusted network.
 
-## Design notes
+## Security Architecture & Hardening
 
-- Every `/api` route except `/api/health`, `/api/auth/login`,
-  `/api/auth/firebase-login`, `/api/auth/logout`, and `/api/auth/me` requires
-  an authenticated session; sessions use `HttpOnly`, `SameSite=Strict`, and
-  (unless `PIDECK_INSECURE_HTTP=1`) `Secure` cookies, regenerated at login
-  with per-address lockout and absolute session lifetime checks.
-- State-changing `/api` requests enforce same-origin checks
-  (`server/middleware/sameOrigin.ts`) and accept JSON bodies only.
-- Google sign-in verifies Firebase ID tokens server-side and restricts access
-  to verified addresses listed in `FIREBASE_ALLOWED_EMAILS`.
-- Systemd integration is strictly read-only (`show` and
-  `list-units --state=failed` via fixed argv validation in
-  `server/services/systemd.ts`); `pm2Action` validates live process names and
-  refuses `all` or stopping PiDeck itself.
-- Remote agents run DB-free and read-only (`GET` allowlist in
-  `server/agent-api.ts`), store only the SHA-256 of their bearer token, and
-  redact secrets before log lines leave the host.
+- **Authentication & CSRF**: Every `/api` endpoint except `/api/health`, `/api/auth/login`, `/api/auth/firebase-login`, `/api/auth/logout`, and `/api/auth/me` sits behind a fail-closed `requireAuth` barrier. Cookies are `HttpOnly`, `SameSite=Strict`, and `Secure` by default. Production requires a non-placeholder `SESSION_SECRET` ≥ 32 chars and refuses auto-seeding `admin`/`admin`. State-changing requests require JSON and same-origin verification (`server/middleware/sameOrigin.ts`).
+- **Notification Egress (SSRF Guard)**: Webhook and `ntfy` URLs require HTTPS by default, reject embedded credentials, resolve DNS once, validate every resolved IP against blocklists (loopback, link-local / cloud metadata `169.254.0.0/16` & `fe80::/10`, IPv4-mapped/NAT64/6to4 IPv6 encodings, RFC1918, ULA), connect directly to the pinned IP (preventing DNS rebinding), block all `3xx` redirects, enforce a 5s timeout, and cap response reads at 4 KiB. Private RFC1918/ULA receivers require explicit `PIDECK_NOTIFY_ALLOW_PRIVATE=1`. Channel secrets are never returned by APIs, never logged, and scrubbed from delivery errors and diagnostic bundles.
+- **Read-Only Agents**: `PIDECK_MODE=agent` is DB-free (enforced by ESLint + unit tests), validates bearer tokens against SHA-256 digests with `timingSafeEqual`, restricts routes to an explicit `GET` allowlist (`server/agent-api.ts`), and redacts secrets before log lines leave the host.
+- **Container & Supply Chain**: Official multi-arch Docker images (`0xwulf/pideck`) run non-root (`UID 10001`) under `tini` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`, digest-pinned base images, stripped package managers, Trivy `CRITICAL,HIGH` gates on both `amd64` and `arm64` prior to registry push, SPDX SBOMs, `SHA256SUMS`, and GitHub build provenance attestations.

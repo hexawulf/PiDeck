@@ -1,6 +1,32 @@
+import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, isDemoInterceptorActive } from "@/lib/queryClient";
 import { useLocation } from "wouter";
+
+const SIGNED_IN_HINT_KEY = "pideck:signed-in-hint";
+
+/** Lightweight UI-only hint so returning signed-in visitors avoid a landing flash. */
+export function hasSignedInHint(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setSignedInHint(value: boolean) {
+  if (isDemoInterceptorActive()) return;
+  try {
+    if (value) window.localStorage.setItem(SIGNED_IN_HINT_KEY, "1");
+    else window.localStorage.removeItem(SIGNED_IN_HINT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function prefetchAppChunk() {
+  void import("@/components/authenticated-app").catch(() => {});
+}
 
 export interface FirebaseClientConfig {
   enabled: boolean;
@@ -21,8 +47,10 @@ interface AuthStatus {
   maintenance?: { dbMigrationsPending: boolean };
   /** Signed in and the admin password is still the seeded default. */
   defaultPassword?: boolean;
-  /** PIDECK_HISTORY_HOURS on the hub (2.6+): charts offer 3d/7d only when that much is kept. */
+  /** PIDECK_HISTORY_HOURS on the hub (2.6+): charts offer 3d when that much raw history is kept. */
   historyHours?: number;
+  /** PIDECK_ROLLUP_DAYS on the hub (3.1+): charts offer 7d/30d/90d from hourly rollups. */
+  rollupDays?: number;
   /** Firebase public client configuration */
   firebase?: FirebaseClientConfig;
 }
@@ -43,6 +71,12 @@ export function useAuth() {
     refetchOnWindowFocus: "always",
   });
 
+  useEffect(() => {
+    if (user && typeof user.authenticated === "boolean") {
+      setSignedInHint(user.authenticated);
+    }
+  }, [user]);
+
   const loginMutation = useMutation({
     mutationFn: async (password: string) => {
       const res = await apiRequest("POST", "/api/auth/login", { password });
@@ -50,6 +84,8 @@ export function useAuth() {
     },
     onSuccess: (data: { authenticated: boolean; userId?: number }) => {
       if (data?.authenticated) {
+        setSignedInHint(true);
+        prefetchAppChunk();
         // Signed in at once (the route guard reads this), keeping what /me
         // said before; then refetch /me for the rest (default-password
         // warning, migration banner, history hours) (PD-18).
@@ -67,6 +103,8 @@ export function useAuth() {
     },
     onSuccess: (data: { authenticated: boolean; userId?: number; email?: string }) => {
       if (data?.authenticated) {
+        setSignedInHint(true);
+        prefetchAppChunk();
         // Signed in at once (the route guard reads this), keeping what /me
         // said before; then refetch /me for the rest (default-password
         // warning, migration banner, history hours) (PD-18).
@@ -82,6 +120,8 @@ export function useAuth() {
       return apiRequest("POST", "/api/auth/logout");
     },
     onSuccess: () => {
+      if (isDemoInterceptorActive()) return;
+      setSignedInHint(false);
       queryClient.clear();
       setLocation("/login");
     },

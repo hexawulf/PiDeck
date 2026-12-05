@@ -128,7 +128,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const tab of TABS) {
       test(`dashboard › ${tab}`, async ({ page }) => {
         await page.goto("/dashboard");
-        await page.getByRole("link", { name: tab, exact: true }).click();
+        await page.getByTestId("section-tabs").getByRole("link", { name: tab, exact: true }).click();
         await page.waitForLoadState("networkidle");
         await audit(page, `tab-${tab.toLowerCase()}`);
       });
