@@ -83,6 +83,9 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Bundle size budget
+        run: npm run check:bundle
+
   secret-scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

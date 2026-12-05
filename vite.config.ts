@@ -26,6 +26,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "dist/public"),
     emptyOutDir: true,
+    manifest: true,
     // Do NOT set rollupOptions.input — let Vite auto-detect client/index.html
   },
   server: { fs: { strict: true, deny: ["**/.*"] } },
