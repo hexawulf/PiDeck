@@ -1,63 +1,100 @@
 # PiDeck API
 
-PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, persistence, alert evaluation, and fleet aggregation. All API routes require an authenticated session except `GET /api/health`, `POST /api/auth/login`, `POST /api/auth/firebase-login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Mutations require JSON and pass the global same-origin check.
+PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, persistence, alert evaluation, alert notifications, history rollups, and fleet aggregation. All `/api/*` routes require an authenticated session except `GET /api/health`, `POST /api/auth/login`, `POST /api/auth/firebase-login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Mutations require JSON and pass the global same-origin check (`server/middleware/sameOrigin.ts`).
 
-## Authentication
-
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/api/auth/login` | Password login; JSON `{ "password": "…" }` |
-| `POST` | `/api/auth/firebase-login` | Exchange a Firebase ID token for a session |
-| `POST` | `/api/auth/logout` | End the session |
-| `GET` | `/api/auth/me` | Return the current authentication state |
-| `GET` | `/api/health` | Public process/database health probe |
-
-Sessions are cookie based. Do not send credentials or bearer tokens in URLs.
-
-## Fleet overview and hosts
+## Health and Authentication
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/hosts` | Configured host status, agent version, protocol, platform, and capabilities |
-| `GET` | `/api/overview` | Fleet samples, open alerts, service summaries, `generatedAt`, and quiet-window status |
-| `GET` | `/api/history?host=local&range=24h` | Host history; ranges are `15m`, `1h`, `6h`, `24h`, `3d`, `7d` |
-| `GET` | `/api/alerts?host=all` | Recent open and resolved alert records; host may be `local`, configured ID, or `all` |
-| `GET` | `/api/inventory` | Latest and previous inventory snapshots and changed fields per host |
-| `GET` | `/api/hosts/{id}/{agent-path}` | Read-only proxy to an allowlisted agent GET path |
+| `GET` | `/healthz` | Public lightweight process liveness probe (204 No Content, no DB query) |
+| `GET` | `/api/health` | Public database reachability and schema migration readiness probe |
+| `POST` | `/api/auth/login` | Password sign-in (`{ "password": "…" }`); sets HttpOnly `SameSite=Strict` session cookie |
+| `POST` | `/api/auth/firebase-login` | Exchange a verified Firebase ID token for a session (allowlisted emails only) |
+| `POST` | `/api/auth/logout` | Destroy the current session |
+| `GET` | `/api/auth/me` | Return auth status, transport flags, maintenance state, `historyHours`, `rollupDays`, and public Firebase config |
+| `POST` | `/api/auth/change-password` | Change admin password, regenerate caller session, and revoke all other sessions |
 
-Overview host entries include `sample` (with its own `at` timestamp), `alerts`, and `quietUntil`. A client should compare `sample.at` with top-level `generatedAt` to identify stale samples. Alert objects include `suppressed` while a quiet window applies; quiet windows suppress notifications, not monitoring or alert recording.
-
-The proxy accepts only the documented agent GET allowlist. It rejects non-GET requests and unknown paths. Remote log listing and reads use `/api/hosts/{id}/agent/logs` and `/api/hosts/{id}/agent/logs/{sourceId}?lines=N&filter=...`; source IDs and query values are validated and bounded.
-
-## Alert policies and quiet windows
+## Fleet Overview, History, Alerts, Inventory, and Proxy
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/alert-policies` | Read temperature and disk thresholds and consecutive-sample settings |
-| `PUT` | `/api/alert-policies` | Replace policy values after schema and bounds validation |
-| `GET` | `/api/quiet-windows` | List currently active fleet/host quiet windows |
-| `POST` | `/api/quiet-windows` | Create a bounded quiet window; JSON `{ "hostId": "local", "durationMinutes": 60 }` |
+| `GET` | `/api/hosts` | Configured hosts with status, version, protocol, platform, capabilities, and `fixture` flag |
+| `GET` | `/api/overview` | Fleet samples, 1h `cpuSparkline`, open alerts, service summaries, `generatedAt`, `historyHours`, `rollupDays`, and `quietUntil` |
+| `GET` | `/api/history` | Per-host history (`?host=<id>&range=15m\|1h\|6h\|24h\|3d\|7d\|30d\|90d`); `7d`/`30d`/`90d` read from hourly `historical_rollups` |
+| `GET` | `/api/system/history` | Local hub raw history alias (2.4 shape) |
+| `GET` | `/api/alerts` | Open and recently resolved alerts (`?host=all\|<id>`) with `suppressed` quiet-window flag |
+| `GET` | `/api/system/alerts` | Local hub open alerts alias (2.4 shape) |
+| `GET` | `/api/inventory` | Latest and previous fleet inventory snapshots and changed fields per host |
+| `GET` | `/api/hosts/:id/{*rest}` | Read-only hub proxy to an allowlisted remote agent `GET` path |
 
-Quiet windows accept an optional `hostId` (omit it for fleet-wide silence) and durations from 5 minutes through 7 days. Active windows are capped; the API returns `429` if the cap is reached. Policies cover temperature and disk usage, with separate trigger and clear thresholds to provide hysteresis. Alert types include `temperature`, `disk`, and `offline`.
+## Alert Policies, Quiet Windows, and Notifications
 
-## Diagnostic bundle
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/alert-policies` | Read temperature and disk alert thresholds and consecutive-sample hysteresis settings |
+| `PUT` | `/api/alert-policies` | Update alert policy thresholds with bounds and hysteresis validation |
+| `GET` | `/api/quiet-windows` | List currently active fleet-wide and per-host quiet windows |
+| `POST` | `/api/quiet-windows` | Create a bounded quiet window (`{ "hostId"?: "<id>", "durationMinutes": 5..10080 }`) |
+| `GET` | `/api/notifications/channels` | List configured webhook / ntfy channels (secrets masked as `hasSecret` boolean) |
+| `POST` | `/api/notifications/channels` | Create a webhook or ntfy notification channel (enforces HTTPS + SSRF egress validation) |
+| `PUT` | `/api/notifications/channels/:id` | Update a notification channel (preserves existing secret unless replaced or cleared) |
+| `DELETE` | `/api/notifications/channels/:id` | Delete a notification channel and cascade its delivery log |
+| `POST` | `/api/notifications/channels/:id/test` | Send an immediate test delivery through the DNS-pinned SSRF guard and record its result |
+| `GET` | `/api/notifications/deliveries` | List recent notification deliveries (up to last 50 per channel; optional `?channelId=<id>`) |
 
-`POST /api/diagnostics/bundle` creates a server-side, allowlisted JSON attachment for a configured host. Example body:
+## Diagnostics
 
-```json
-{"hostId":"local","includeLogs":false,"lines":50,"hours":24}
-```
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/diagnostics/bundle` | Generate a redacted, allowlisted diagnostic JSON attachment (capped at 256 KiB / 50 log lines) |
 
-`hostId` is required. `includeLogs` defaults to false; when enabled, remote logs are read only from a configured agent source. `lines` is limited to 1–50 and `hours` to 1–24. The bundle omits alert messages and host labels, redacts included log lines, and is capped at 256 KiB, 50 lines, and 4096 bytes per line. Unknown hosts return `404`; invalid input returns `400`.
+## Local Host Metrics, Logs, and Services
 
-## Host and system APIs
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/system/info` | Current CPU, memory, temperature, network IP/bandwidth, disk I/O, OS metadata, and top processes |
+| `GET` | `/api/reboot-check` | Whether `/var/run/reboot-required` is present |
+| `GET` | `/api/services` | Read-only systemd unit status for configured `PIDECK_SERVICES` and failed units |
+| `GET` | `/api/metrics/filesystems` | Physical filesystem usage (excludes pseudo-filesystems) |
+| `GET` | `/api/metrics/mounts` | Active mount points (`device`, `mountpoint`, `fstype`, `options`) |
+| `GET` | `/api/metrics/ram` | Memory totals and utilization from `/proc/meminfo` |
+| `GET` | `/api/metrics/swap` | Swap totals and usage from `/proc/meminfo` |
+| `GET` | `/api/metrics/top-processes` | Top processes by live `/proc/<pid>/stat` CPU delta |
+| `GET` | `/api/metrics/cpu-freq` | Per-core CPU frequency from `/sys/devices/system/cpu` |
+| `GET` | `/api/metrics/thermal-zones` | Thermal zone sensors from `/sys/class/thermal` |
+| `GET` | `/api/metrics/power-status` | Raspberry Pi `vcgencmd` throttling/voltage status (or calm unavailable state) |
+| `GET` | `/api/metrics/nvme` | NVMe SMART health via `smartctl` (or calm unavailable state) |
+| `GET` | `/api/metrics/ip-config` | Network interface IPv4/IPv6 configuration |
+| `GET` | `/api/metrics/listening-ports` | Listening TCP/UDP sockets |
+| `GET` | `/api/metrics/firewall-status` | UFW firewall status (or calm unavailable state) |
+| `GET` | `/api/hostlogs` | List readable configured/project/nginx/pm2 local log files |
+| `GET` | `/api/hostlogs/:id` | Read redacted tail of one local log file (`?tail=10..5000&grep=<pattern>`) |
 
-The authenticated hub also exposes the local monitoring and management endpoints, including `GET /api/system/info`, `GET /api/services`, `GET /api/reboot-check`, `GET /api/docker/containers`, `GET /api/pm2/processes`, metrics under `/api/metrics/*`, and configured log readers. State-changing operations include Docker container start/stop/restart, PM2 actions, cron execution, and system update. These are authenticated hub operations; agent paths remain read-only.
+## Hub-Only Management Actions
 
-## Agent API contract
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/docker/containers` | List Docker containers via read-only Engine API |
+| `POST` | `/api/docker/containers/:id/start` | Start a Docker container |
+| `POST` | `/api/docker/containers/:id/stop` | Stop a Docker container |
+| `POST` | `/api/docker/containers/:id/restart` | Restart a Docker container |
+| `GET` | `/api/pm2/processes` | List PM2 processes (or unavailable if pm2 is not installed) |
+| `POST` | `/api/pm2/processes/:name/restart` | Restart a named PM2 process (`all` refused) |
+| `POST` | `/api/pm2/processes/:name/stop` | Stop a named PM2 process (`all` and PiDeck itself refused) |
+| `GET` | `/api/cron/jobs` | Read the current user's crontab entries |
+| `POST` | `/api/cron/run` | Run one exact command currently present in the crontab |
+| `GET` | `/api/system/update` | Poll status of an in-progress OS update job |
+| `POST` | `/api/system/update` | Start an apt update/upgrade job (returns 409 when `PIDECK_DISABLE_SYSTEM_UPDATE=1`) |
 
-Agents authenticate hub requests with their configured bearer token. The agent accepts **GET only** for `/api/agent/info`, `/api/agent/sample`, `/api/agent/logs` and a validated log source, `/api/system/info`, supported `/api/metrics/*` paths, `/api/reboot-check`, `/api/docker/containers`, `/api/pm2/processes`, and `/api/services`. The exact path allowlist is maintained in `server/agent-api.ts`. The agent does not connect to the hub database and does not expose mutation endpoints.
+## Remote Agent API (`PIDECK_MODE=agent`, Read-Only)
 
-`GET /api/agent/info` reports `version`, `protocolVersion`, `platform`, and boolean `capabilities` (`sample`, `logs`, `services`, `paths`). Hub/agent app versions can differ; capability availability, rather than matching semver majors, determines which features the hub can use.
+Agents authenticate requests with `Authorization: Bearer <token>` (compared against SHA-256) and accept **GET only** for the fixed allowlist in `server/agent-api.ts`:
 
-For implementation details and trust boundaries, see [Architecture](./ARCHITECTURE.md).
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/agent/info` | Agent version, `protocolVersion`, platform metadata, `capabilities`, and optional `fixture: true` |
+| `GET` | `/api/agent/sample` | Raw kernel counters + compact systemd services for the hub's 60s sampler |
+| `GET` | `/api/agent/logs` | List configured remote file, journald, and Docker log sources (when `PIDECK_AGENT_LOGS=on`) |
+| `GET` | `/api/agent/logs/:id` | Read redacted tail of one configured remote log source (`?lines=1..2000&filter=...`) |
+
+Agents also serve the read-only metric endpoints above (`/api/system/info`, `/api/reboot-check`, `/api/services`, `/api/docker/containers`, `/api/pm2/processes`, and `/api/metrics/*`) and never connect to PostgreSQL or expose mutation routes.
