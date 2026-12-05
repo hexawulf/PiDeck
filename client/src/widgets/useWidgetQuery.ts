@@ -1,14 +1,37 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { getQueryFn } from "@/lib/queryClient";
 import { useRefetch } from "@/hooks/useRefetch";
-import { useHost } from "@/hosts/HostProvider";
-import { apiPath, LOCAL_HOST } from "@/hosts/host-path";
+import { useAlignedTick } from "@/hooks/useAlignedTick";
+import { HOSTS_KEY, useHost, type HostSummary } from "@/hosts/HostProvider";
+import { apiPath, hostProblemOf, LOCAL_HOST } from "@/hosts/host-path";
+import { useIsEditing } from "@/prefs/UiPrefsProvider";
+import { useWidgetVisible } from "./visibility";
 
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
 /** Query key for `url` on a host: [request path, host id]. The default queryFn fetches key[0]. */
 export const widgetQueryKey = (hostId: string, url: string) => [apiPath(hostId, url), hostId] as const;
+
+export const OFFLINE_BACKOFF_MAX_MS = 60_000;
+
+/**
+ * Effective poll interval (WP5):
+ *  - `false` when paused (`baseInterval === false`) or scrolled out of view (`!visible`)
+ *  - backs off toward 60 s while a remote host reports offline, resuming immediately on reconnect
+ */
+export function effectivePollInterval(
+  baseInterval: number | false,
+  visible: boolean,
+  hostOffline: boolean,
+  failureCount = 0,
+): number | false {
+  if (baseInterval === false || !visible) return false;
+  if (!hostOffline) return baseInterval;
+  const stepped = baseInterval * Math.pow(2, Math.max(1, failureCount));
+  return Math.min(OFFLINE_BACKOFF_MAX_MS, Math.max(baseInterval, stepped));
+}
 
 /** The response arrived but did not match the widget's schema. */
 export class UnexpectedDataError extends Error {
@@ -30,8 +53,14 @@ export class UnexpectedDataError extends Error {
  * `schema`. Key is `[apiPath(host, url), host]`: every widget reading the
  * same endpoint on the same host shares one request, and hosts never share
  * a cache entry. `scope: "hub"` always asks the hub itself (history, which
- * only the hub records). The query only polls while a component using it
- * is mounted — hidden widgets cost nothing.
+ * only the hub records).
+ *
+ * WP5 efficiency:
+ *  - Off-screen widgets pause steady-state polling (IntersectionObserver) and
+ *    refresh if stale when scrolled back into view.
+ *  - Offline remote hosts back off up to 60 s and resume immediately on reconnect.
+ *  - Widgets sharing the same effective cadence share one aligned tick, and
+ *    TanStack Query dedupes concurrent fetches of the same key.
  */
 export function useWidgetQuery<S extends z.ZodTypeAny>(
   url: string,
@@ -39,19 +68,64 @@ export function useWidgetQuery<S extends z.ZodTypeAny>(
   schema: S,
   { scope = "host" }: { scope?: "host" | "hub" } = {},
 ) {
-  const refetchInterval = useRefetch(baseMs);
+  const baseInterval = useRefetch(baseMs);
   const host = useHost();
+  const visible = useWidgetVisible();
+  const editing = useIsEditing();
+  const qc = useQueryClient();
   const hostId = scope === "hub" ? LOCAL_HOST : host.id;
-  return useQuery<z.infer<S>, Error>({
-    queryKey: widgetQueryKey(hostId, url),
+  const queryKey = widgetQueryKey(hostId, url);
+
+  const query = useQuery<z.infer<S>, Error>({
+    queryKey,
     queryFn: async (ctx) => {
       const raw = await fetchJson(ctx);
       const parsed = schema.safeParse(raw);
       if (!parsed.success) throw new UnexpectedDataError(url, parsed.error.issues);
       return parsed.data;
     },
-    refetchInterval,
+    refetchInterval: false,
   });
+
+  const cachedHosts = qc.getQueryData<HostSummary[]>(HOSTS_KEY);
+  const hostSummary = cachedHosts?.find((h) => h.id === host.id);
+  const isOffline =
+    scope === "host" &&
+    !host.isLocal &&
+    (hostSummary?.status === "offline" || hostProblemOf(query.error)?.kind === "offline");
+
+  const active = visible || editing;
+  const pollMs = effectivePollInterval(baseInterval, active, isOffline, query.failureCount);
+
+  // Shared aligned cadence tick: refetch only if no identical query is already in flight
+  // and the cached data is older than 80% of the cadence (dedupes multiple widgets sharing one endpoint).
+  const keyStr = queryKey[0];
+  useAlignedTick(pollMs, () => {
+    const state = qc.getQueryState(queryKey);
+    if (state?.fetchStatus === "fetching") return;
+    const lastUpdated = Math.max(state?.dataUpdatedAt ?? 0, state?.errorUpdatedAt ?? 0);
+    if (typeof pollMs === "number" && lastUpdated > 0 && Date.now() - lastUpdated < pollMs * 0.8) {
+      return;
+    }
+    void qc.refetchQueries({ queryKey, exact: true, type: "active" });
+  });
+
+  // On mount (e.g. re-shown after being hidden) or when scrolling back into view,
+  // refresh immediately if cached data is older than the widget's cadence.
+  const wasActive = useRef(false);
+  useEffect(() => {
+    const prev = wasActive.current;
+    wasActive.current = active;
+    if (!prev && active && typeof baseInterval === "number") {
+      const state = qc.getQueryState([keyStr, hostId]);
+      if (state?.fetchStatus === "fetching") return;
+      if (state?.dataUpdatedAt && Date.now() - state.dataUpdatedAt >= baseInterval) {
+        void qc.refetchQueries({ queryKey: [keyStr, hostId], exact: true, type: "active" });
+      }
+    }
+  }, [active, baseInterval, qc, keyStr, hostId]);
+
+  return query;
 }
 
 /** A short line for the card plus the raw text for the "details" disclosure. */

@@ -5,7 +5,18 @@ import fs from "fs/promises";
 import { classifyCommandFailure } from "./unavailable";
 import { readCrontab, toCronJob } from "./cron";
 import { platform, readHwmonTemperature } from "./platform";
-import { cpuPercentBetween, formatUptime, meminfoMb, parseMeminfo, readCpu, readDisk, readMemory, readNet, type CpuJiffies } from "./proc";
+import {
+  cpuPercentBetween,
+  createTopProcessReader,
+  formatUptime,
+  meminfoMb,
+  parseMeminfo,
+  readCpu,
+  readDisk,
+  readMemory,
+  readNet,
+  type CpuJiffies,
+} from "./proc";
 import type {
   SystemInfo,
   PM2Process,
@@ -62,6 +73,7 @@ let cachedIp: { value: string; at: number } | null = null;
 const IP_TTL_MS = 60_000;
 
 const clientBaseline = createRateBaseline();
+const topProcessesReader = createTopProcessReader();
 
 let temperatureWarned = false;
 
@@ -205,16 +217,9 @@ private static async getNetworkBandwidth(baseline: RateBaseline): Promise<Networ
     }
   }
 
-  /** The `n` busiest processes: one `ps` (no shell pipeline), parsed by parsePsLine. */
+  /** The `n` busiest processes by current CPU delta from /proc/<pid>/stat (no `ps` fork). */
   private static async topByCpu(n: number): Promise<PsRow[]> {
-    const { stdout } = await execFileAsync("ps", ["-eo", "pid,comm,%cpu,%mem", "--sort=-%cpu", "--no-headers"], { timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
-    const rows: PsRow[] = [];
-    for (const line of stdout.split("\n")) {
-      const row = parsePsLine(line);
-      if (row) rows.push(row);
-      if (rows.length >= n) break;
-    }
-    return rows;
+    return topProcessesReader(n);
   }
 
   private static async getHostname(): Promise<string> {

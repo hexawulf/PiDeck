@@ -8,6 +8,7 @@ import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { formatLastSeen, hostProblemOf, type HostProblem } from "@/hosts/host-path";
 import { describeError } from "./useWidgetQuery";
 import { isUnavailable, type Unavailable } from "./schemas";
+import { useElementVisible, WidgetVisibilityContext } from "./visibility";
 
 /*
  * Every dashboard card is
@@ -66,12 +67,17 @@ export function WidgetFrame({
   // Bumping the key remounts the body, so Retry starts from a clean slate.
   const [generation, setGeneration] = useState(0);
   const titleId = `widget-${id}-title`;
+  const frameRef = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const overflowing = useOverflow(body);
+  const visible = useElementVisible(frameRef);
   return (
+    <WidgetVisibilityContext.Provider value={visible}>
     <section
+      ref={frameRef}
       aria-labelledby={titleId}
       data-widget={id}
+      data-visible={visible ? "true" : "false"}
       className={cn(
         "flex min-w-0 flex-col rounded-lg border border-pi-border bg-pi-card text-pi-text shadow-sm",
         className,
@@ -101,6 +107,7 @@ export function WidgetFrame({
         </WidgetErrorBoundary>
       </div>
     </section>
+    </WidgetVisibilityContext.Provider>
   );
 }
 
