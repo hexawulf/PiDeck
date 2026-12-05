@@ -5,6 +5,7 @@ PiDeck installs with one script on Ubuntu or Debian, on a Raspberry Pi
 only fills in what is missing, and `--update` pulls, rebuilds and restarts.
 
 - [Quick start](#quick-start)
+- [Docker (Compose & Demo Stack)](#docker)
 - [Requirements](#requirements)
 - [What the installer does](#what-the-installer-does)
 - [Flags](#flags)
@@ -790,12 +791,47 @@ What to expect on DSM:
   needed; dockerd gives the socket the `docker` group by itself at its next
   start once the group exists.
 - **`/var/log/messages`** is `system:log 660`: add the agent user to `log`
-  (`synogroup --memberadd log zk`, then restart the agent) to include it.
+  (`synogroup --memberadd log pideck`, then restart the agent) to include it.
   Check this again after DSM updates, which may reset system groups.
 - **Updating**: repeat step 2 with the new release (including the
   `npm exec --package=npm@11 -- npm ci --omit=dev` step),
-  then `kill "$(cat ~/pideck-agent/agent.pid)"; pkill -u zk -f 'pideck-agent/dist/index.js'`
+  then `kill "$(cat ~/pideck-agent/agent.pid)"`
   and run the start script again. Update agents before the hub.
+
+## Docker
+
+PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container image (`0xwulf/pideck`) with three Compose profiles:
+
+1. **Try a full 4-host stack locally (zero config):**
+
+   ```bash
+   docker compose -f compose.demo.yaml up -d
+   docker compose -f compose.demo.yaml logs hub | grep "admin password"
+   ```
+
+   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a one-time generated admin password to container logs (never persisted in plaintext). Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
+
+2. **Standard hub + Postgres stack (`compose.yaml`):**
+
+   ```bash
+   SESSION_SECRET="$(openssl rand -hex 32)" \
+   POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+   docker compose up -d
+   ```
+
+   Wait for `GET http://127.0.0.1:5006/healthz` to return `{"ok":true}`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `COOKIE_SECURE=false`.
+
+3. **Host telemetry overlay (`compose.host.yaml`):**
+
+   ```bash
+   docker compose -f compose.yaml -f compose.host.yaml up -d
+   ```
+
+   Mounts `/proc` and `/sys` read-only at `/host/proc` and `/host/sys` (`PIDECK_PROC_ROOT=/host/proc`, `PIDECK_SYS_ROOT=/host/sys`) so CPU, memory, thermal, disk, and network counters read the host rather than the container namespace. The container stays unprivileged (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`, UID `10001`).
+
+   **What requires bare-metal or opt-in access:** NVMe SMART (`smartctl`), UFW firewall status, `vcgencmd` Raspberry Pi power throttling, host `journalctl` / `systemctl`, and Docker container inspection (requires pointing `PIDECK_DOCKER_SOCKET` at a read-only Docker socket proxy). Missing capabilities show calmly as unavailable rather than throwing errors.
+
+   **Container hardening:** The image runs as UID `10001` under `tini`, strips `npm`/`corepack`/`yarn` from the runtime layer, verifies `/healthz`, and is scanned with Trivy (`CRITICAL,HIGH --ignore-unfixed`) plus attested with SPDX SBOM and provenance on every release.
 
 ## Troubleshooting
 

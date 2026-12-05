@@ -123,6 +123,11 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
             {h.label}
             {h.local && <span className="font-normal text-pi-text-muted"> · this hub</span>}
           </h2>
+          {h.fixture && (
+            <span className="rounded-full border border-pi-border bg-pi-darker px-2 py-0.5 text-[11px] font-medium text-pi-text-muted" data-testid="synthetic-badge">
+              synthetic
+            </span>
+          )}
           {alerts.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-pi-error-soft px-2 py-0.5 text-xs text-pi-text" data-testid="tile-alerts">
               <AlertTriangle className="h-3 w-3" aria-hidden />

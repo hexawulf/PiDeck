@@ -775,6 +775,7 @@ export function getDemoHosts(nowMs: number): DemoHostSummary[] {
       history: "ok",
       logs: true,
       services: meta.hasSystemd,
+      ...(id !== "local" ? { fixture: true } : {}),
       protocolVersion: 1,
       capabilities: { sample: true, logs: true, services: meta.hasSystemd, paths: true },
       platform: { os: meta.os, kernel: meta.kernel, architecture: meta.arch },

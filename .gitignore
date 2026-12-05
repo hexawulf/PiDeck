@@ -138,10 +138,9 @@ ecosystem.config.js
 *.pfx
 *.jks
 
-# Docker
-.dockerignore
-Dockerfile*
-docker-compose*
+# Docker local overrides
+compose.override.yaml
+docker-compose.override.yml
 
 # Backup and temporary files
 cookies.txt

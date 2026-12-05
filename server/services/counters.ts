@@ -12,7 +12,7 @@ import os from "node:os";
 import { SystemService } from "./system";
 import { diskMount } from "../config";
 import { compactServices, localServices, type CompactService } from "./systemd";
-import { cpuPercentBetween, readCpu, readDisk, readMemory, readNet } from "./proc";
+import { cpuPercentBetween, defaultProcRoot, readCpu, readDisk, readMemory, readNet } from "./proc";
 
 export type RawCounters = {
   /** When these were read (ISO, UTC). */
@@ -55,7 +55,7 @@ const soft = async <T>(p: Promise<T>): Promise<T | null> => {
 /** Read everything; a part that can't be read is null (the rest still counts). */
 export async function readCounters(now: () => Date = () => new Date(), services: () => Promise<CompactService[] | undefined> = async () => compactServices(await localServices().get())): Promise<RawCounters> {
   const [bootId, cpu, disk, net, memory, temperature, diskUsage, svc] = await Promise.all([
-    soft(fs.readFile("/proc/sys/kernel/random/boot_id", "utf8").then((s) => s.trim())),
+    soft(fs.readFile(`${defaultProcRoot()}/sys/kernel/random/boot_id`, "utf8").then((s) => s.trim())),
     soft(readCpu()),
     soft(readDisk()),
     soft(readNet()),

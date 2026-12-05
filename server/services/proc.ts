@@ -21,8 +21,8 @@ export type NetBytes = { rxBytes: number; txBytes: number };
 export type Memory = { totalMb: number; usedMb: number; percentage: number };
 
 export type Roots = { proc?: string; sys?: string };
-const PROC = "/proc";
-const SYS = "/sys";
+export const defaultProcRoot = () => process.env.PIDECK_PROC_ROOT?.trim() || "/proc";
+export const defaultSysRoot = () => process.env.PIDECK_SYS_ROOT?.trim() || "/sys";
 
 /** Parse the aggregate "cpu" line of /proc/stat. idle includes iowait. */
 export function parseCpuStat(text: string): CpuJiffies | null {
@@ -32,7 +32,7 @@ export function parseCpuStat(text: string): CpuJiffies | null {
   return { total: v.reduce((a, b) => a + b, 0), idle: v[3] + v[4] };
 }
 
-export async function readCpu({ proc = PROC }: Roots = {}): Promise<CpuJiffies | null> {
+export async function readCpu({ proc = defaultProcRoot() }: Roots = {}): Promise<CpuJiffies | null> {
   return parseCpuStat(await fs.readFile(`${proc}/stat`, "utf8"));
 }
 
@@ -66,7 +66,7 @@ export const clearDeviceCache = () => listCache.clear();
  * host shows none (unusual virtual setups), every /sys/block entry that isn't
  * a known virtual kind — still whole devices, never partitions.
  */
-export async function physicalDisks({ sys = SYS }: Roots = {}): Promise<Set<string>> {
+export async function physicalDisks({ sys = defaultSysRoot() }: Roots = {}): Promise<Set<string>> {
   return cachedList(`disk:${sys}`, async () => {
     const all = await fs.readdir(`${sys}/block`);
     const physical: string[] = [];
@@ -90,7 +90,7 @@ export function sumDiskstats(text: string, disks: ReadonlySet<string>): DiskSect
 
 export async function readDisk(roots: Roots = {}): Promise<DiskSectors> {
   const disks = await physicalDisks(roots);
-  return sumDiskstats(await fs.readFile(`${roots.proc ?? PROC}/diskstats`, "utf8"), disks);
+  return sumDiskstats(await fs.readFile(`${roots.proc ?? defaultProcRoot()}/diskstats`, "utf8"), disks);
 }
 
 /**
@@ -98,7 +98,7 @@ export async function readDisk(roots: Roots = {}): Promise<DiskSectors> {
  * but its member interfaces do and carry the bytes. When a host shows none
  * (a container), every interface except lo, as before.
  */
-export async function physicalInterfaces({ sys = SYS }: Roots = {}): Promise<Set<string>> {
+export async function physicalInterfaces({ sys = defaultSysRoot() }: Roots = {}): Promise<Set<string>> {
   return cachedList(`net:${sys}`, async () => {
     const all = (await fs.readdir(`${sys}/class/net`)).filter((i) => i !== "lo");
     const physical: string[] = [];
@@ -108,7 +108,7 @@ export async function physicalInterfaces({ sys = SYS }: Roots = {}): Promise<Set
 }
 
 export async function readNet(roots: Roots = {}): Promise<NetBytes> {
-  const sys = roots.sys ?? SYS;
+  const sys = roots.sys ?? defaultSysRoot();
   let rxBytes = 0;
   let txBytes = 0;
   for (const iface of await physicalInterfaces(roots)) {
@@ -140,7 +140,7 @@ export function meminfoMb(text: string, key: string): number {
   return Number.isFinite(kb) ? Math.round(kb / 1024) : 0;
 }
 
-export async function readMemory({ proc = PROC }: Roots = {}): Promise<Memory | null> {
+export async function readMemory({ proc = defaultProcRoot() }: Roots = {}): Promise<Memory | null> {
   return parseMeminfo(await fs.readFile(`${proc}/meminfo`, "utf8"));
 }
 
@@ -226,7 +226,7 @@ const DEFAULT_PAGE_SIZE_BYTES = 4096;
 
 /** Read a bounded snapshot of `/proc` processes plus aggregate CPU jiffies and MemTotal. */
 export async function readProcSnapshot({
-  proc = PROC,
+  proc = defaultProcRoot(),
   maxPids = DEFAULT_MAX_PIDS,
   now = Date.now,
 }: { proc?: string; maxPids?: number; now?: () => number } = {}): Promise<ProcSnapshot | null> {
@@ -322,7 +322,7 @@ export function topProcessesBetween(
  * recent (<= 60s), or takes a brief two-snapshot sample on the very first call.
  */
 export function createTopProcessReader({
-  proc = PROC,
+  proc = defaultProcRoot(),
   maxPids = DEFAULT_MAX_PIDS,
   sampleDelayMs = 200,
   maxAgeMs = 60_000,

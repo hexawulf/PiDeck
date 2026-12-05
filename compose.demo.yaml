@@ -1,0 +1,157 @@
+# PiDeck — Full local synthetic fleet demo (real hub + PostgreSQL 18 + 3 fixture agents)
+#
+# Quick start:
+#   docker compose -f compose.demo.yaml up -d
+#   docker compose -f compose.demo.yaml logs hub   # copy the generated admin password
+#   open http://127.0.0.1:5006
+#
+# Tear down (including demo database volume):
+#   docker compose -f compose.demo.yaml down -v
+#
+# Note: Demo tokens below are non-secret synthetic identifiers scoped strictly to
+#       the isolated internal Docker bridge network; never reuse in production.
+
+services:
+  hub:
+    image: ${PIDECK_DEMO_IMAGE:-0xwulf/pideck:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "5006"
+      PIDECK_BIND: "0.0.0.0"
+      PIDECK_INSECURE_HTTP: "1"
+      TRUST_PROXY: "false"
+      DATABASE_URL: postgres://pideck:pideck-demo-postgres-only@postgres:5432/pideck
+      SESSION_SECRET: pideck-local-demo-session-secret-not-for-production-0001
+      PIDECK_HOSTS: pi-media=http://agent-pi-media:5016,vps-edge=http://agent-vps-edge:5016,nas=http://agent-nas:5016
+      PIDECK_HOST_LABELS: pi-media=pi-media (Pi 5),vps-edge=vps-edge (WireGuard),nas=nas (DSM 7.4)
+      PIDECK_HOST_TOKEN_PI_MEDIA: demo-fixture-pi-media-00000001
+      PIDECK_HOST_TOKEN_VPS_EDGE: demo-fixture-vps-edge-00000002
+      PIDECK_HOST_TOKEN_NAS: demo-fixture-nas-host-00000003
+    ports:
+      - "127.0.0.1:${PIDECK_PORT:-5006}:5006"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
+    depends_on:
+      postgres:
+        condition: service_healthy
+      agent-pi-media:
+        condition: service_healthy
+      agent-vps-edge:
+        condition: service_healthy
+      agent-nas:
+        condition: service_healthy
+    networks:
+      - pideck-demo-net
+
+  postgres:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: pideck
+      POSTGRES_DB: pideck
+      POSTGRES_PASSWORD: pideck-demo-postgres-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pideck -d pideck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    networks:
+      - pideck-demo-net
+
+  agent-pi-media:
+    image: ${PIDECK_DEMO_IMAGE:-0xwulf/pideck:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PIDECK_MODE: agent
+      PIDECK_AGENT_FIXTURE: pi-media
+      PIDECK_AGENT_BIND: "0.0.0.0"
+      PIDECK_AGENT_PORT: "5016"
+      PIDECK_AGENT_TOKEN_SHA256: e9f2c13c409689e4e3ec62e3f516473b9843fa9ebefe25adcc750feda51fd325
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 160m
+    pids_limit: 64
+    networks:
+      - pideck-demo-net
+
+  agent-vps-edge:
+    image: ${PIDECK_DEMO_IMAGE:-0xwulf/pideck:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PIDECK_MODE: agent
+      PIDECK_AGENT_FIXTURE: vps-edge
+      PIDECK_AGENT_BIND: "0.0.0.0"
+      PIDECK_AGENT_PORT: "5016"
+      PIDECK_AGENT_TOKEN_SHA256: a59ff85cf5df30415bfb40693b222697267d35af0153ec91c88f0120bcece86b
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 160m
+    pids_limit: 64
+    networks:
+      - pideck-demo-net
+
+  agent-nas:
+    image: ${PIDECK_DEMO_IMAGE:-0xwulf/pideck:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PIDECK_MODE: agent
+      PIDECK_AGENT_FIXTURE: nas
+      PIDECK_AGENT_BIND: "0.0.0.0"
+      PIDECK_AGENT_PORT: "5016"
+      PIDECK_AGENT_TOKEN_SHA256: f49d35e7c9789f4a89f410fcc4104350280e11f5cf1db0439e2bb7f9233a1da9
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 160m
+    pids_limit: 64
+    networks:
+      - pideck-demo-net
+
+networks:
+  pideck-demo-net:
+    driver: bridge

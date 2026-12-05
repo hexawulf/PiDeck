@@ -168,7 +168,11 @@ export function HostSwitcher({ tab, variant = "header" }: { tab: string; variant
                 >
                   <StatusDot host={h} hubVersion={hubVersion} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{h.label}{h.local && <span className="text-pi-text-muted"> · this hub</span>}</span>
+                    <span className="block truncate">
+                      {h.label}
+                      {h.local && <span className="text-pi-text-muted"> · this hub</span>}
+                      {h.fixture && <span className="ml-1.5 rounded bg-pi-darker px-1 py-0.5 text-[10px] text-pi-text-muted">synthetic</span>}
+                    </span>
                     <span className="block truncate text-xs text-pi-text-muted">{hostStatusText(h, hubVersion)}</span>
                   </span>
                   {isCurrent && <Check className="h-4 w-4 shrink-0 text-pi-accent-text" aria-hidden />}
