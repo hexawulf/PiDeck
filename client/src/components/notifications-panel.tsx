@@ -35,13 +35,13 @@ const EMPTY_FORM: FormState = {
 function statusBadgeClass(status: NotificationDeliveryView["status"]): string {
   switch (status) {
     case "sent":
-      return "bg-ok-soft text-ok border-ok/30";
+      return "bg-pi-success-soft text-pi-success border-pi-success";
     case "failed":
-      return "bg-danger-soft text-danger border-danger/30";
+      return "bg-pi-error-soft text-pi-error border-pi-error";
     case "suppressed":
-      return "bg-warn-soft text-warn border-warn/30";
+      return "bg-pi-warning-soft text-pi-warning border-pi-warning";
     case "rate_limited":
-      return "bg-warn-soft text-warn border-warn/30";
+      return "bg-pi-warning-soft text-pi-warning border-pi-warning";
   }
 }
 
@@ -175,19 +175,19 @@ export default function NotificationsPanel() {
   };
 
   return (
-    <Card className="bg-surface border-border" data-testid="notifications-panel">
+    <Card className="mx-auto w-full max-w-3xl bg-pi-card border-pi-border" data-testid="notifications-panel">
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-fg flex items-center gap-2">
-            <Bell className="h-4 w-4 text-accent" aria-hidden="true" />
+          <h2 className="text-2xl font-semibold leading-none tracking-tight text-pi-text flex items-center gap-2">
+            <Bell className="h-5 w-5 text-pi-accent-text" aria-hidden="true" />
             Alert Notifications
           </h2>
-          <CardDescription className="text-fg-muted">
+          <CardDescription className="text-pi-text-muted">
             Send alert open and resolve events to HTTPS webhooks or ntfy topics. Respects quiet windows and blocks private/metadata targets by default.
           </CardDescription>
         </div>
         {!formOpen && (
-          <Button type="button" size="sm" onClick={openAdd} data-testid="add-notification-channel">
+          <Button type="button" size="sm" className="shrink-0 bg-pi-accent hover:bg-pi-accent-hover text-pi-on-accent" onClick={openAdd} data-testid="add-notification-channel">
             <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
             Add channel
           </Button>
@@ -207,9 +207,9 @@ export default function NotificationsPanel() {
         )}
 
         {formOpen && (
-          <form onSubmit={onSubmit} className="rounded-lg border border-border bg-surface-2 p-4 space-y-4" data-testid="notification-channel-form">
+          <form onSubmit={onSubmit} className="rounded-lg border border-pi-border bg-pi-darker p-4 space-y-4" data-testid="notification-channel-form">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-fg">
+              <h3 className="text-sm font-medium text-pi-text">
                 {form.id === null ? "New notification channel" : "Edit notification channel"}
               </h3>
               <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
@@ -221,6 +221,7 @@ export default function NotificationsPanel() {
               <div className="space-y-1.5">
                 <Label htmlFor="notif-name">Name</Label>
                 <Input
+                  className="bg-pi-input text-pi-text placeholder:text-pi-text-muted border-pi-border focus:ring-pi-accent"
                   id="notif-name"
                   required
                   maxLength={64}
@@ -234,7 +235,7 @@ export default function NotificationsPanel() {
                 <Label htmlFor="notif-type">Type</Label>
                 <select
                   id="notif-type"
-                  className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex h-10 w-full rounded-md border border-pi-border bg-pi-input px-3 py-2 text-sm text-pi-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent"
                   value={form.type}
                   onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as NotificationChannelType }))}
                 >
@@ -247,6 +248,7 @@ export default function NotificationsPanel() {
             <div className="space-y-1.5">
               <Label htmlFor="notif-url">Target URL</Label>
               <Input
+                className="bg-pi-input text-pi-text placeholder:text-pi-text-muted border-pi-border focus:ring-pi-accent"
                 id="notif-url"
                 type="url"
                 required
@@ -261,6 +263,7 @@ export default function NotificationsPanel() {
                 {form.type === "ntfy" ? "Bearer token (optional)" : "HMAC signing secret (optional)"}
               </Label>
               <Input
+                className="bg-pi-input text-pi-text placeholder:text-pi-text-muted border-pi-border focus:ring-pi-accent"
                 id="notif-secret"
                 type="password"
                 autoComplete="new-password"
@@ -270,7 +273,7 @@ export default function NotificationsPanel() {
                 onChange={(e) => setForm((f) => ({ ...f, secret: e.target.value }))}
               />
               {form.id !== null && (
-                <label className="inline-flex items-center gap-2 text-xs text-fg-muted mt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-pi-text-muted mt-1">
                   <input
                     type="checkbox"
                     checked={form.clearSecret}
@@ -282,7 +285,7 @@ export default function NotificationsPanel() {
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <label className="inline-flex items-center gap-2 text-sm text-fg">
+              <label className="inline-flex items-center gap-2 text-sm text-pi-text">
                 <input
                   type="checkbox"
                   checked={form.enabled}
@@ -291,7 +294,7 @@ export default function NotificationsPanel() {
                 Enabled
               </label>
 
-              <Button type="submit" size="sm" disabled={saveMutation.isPending} data-testid="save-notification-channel">
+              <Button type="submit" size="sm" className="bg-pi-accent hover:bg-pi-accent-hover text-pi-on-accent" disabled={saveMutation.isPending} data-testid="save-notification-channel">
                 {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" aria-hidden="true" />}
                 {form.id === null ? "Create channel" : "Save changes"}
               </Button>
@@ -301,11 +304,11 @@ export default function NotificationsPanel() {
 
         {/* Channels list */}
         <div className="space-y-2">
-          <h3 className="text-sm font-medium text-fg">Configured channels ({channels.length})</h3>
+          <h3 className="text-sm font-medium text-pi-text">Configured channels ({channels.length})</h3>
           {channelsQuery.isLoading ? (
-            <p className="text-sm text-fg-muted">Loading notification channels…</p>
+            <p className="text-sm text-pi-text-muted">Loading notification channels…</p>
           ) : channels.length === 0 ? (
-            <p className="text-sm text-fg-muted rounded-md border border-dashed border-border p-4">
+            <p className="text-sm text-pi-text-muted rounded-md border border-dashed border-pi-border p-4">
               No notification channels configured yet. Add a webhook or ntfy topic to receive alert open and resolve events.
             </p>
           ) : (
@@ -313,35 +316,36 @@ export default function NotificationsPanel() {
               {channels.map((ch) => (
                 <li
                   key={ch.id}
-                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-surface-2 px-4 py-3"
+                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-pi-border bg-pi-darker px-4 py-3"
                   data-testid={`notification-channel-${ch.id}`}
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-sm text-fg">{ch.name}</span>
-                      <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] uppercase tracking-wide text-fg-muted">
+                      <span className="font-medium text-sm text-pi-text">{ch.name}</span>
+                      <span className="rounded-full border border-pi-border bg-pi-card px-2 py-0.5 text-[11px] uppercase tracking-wide text-pi-text-muted">
                         {ch.type}
                       </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                          ch.enabled ? "bg-ok-soft text-ok border-ok/30" : "bg-surface text-fg-muted border-border"
+                          ch.enabled ? "bg-pi-success-soft text-pi-success border-pi-success" : "bg-pi-card text-pi-text-muted border-pi-border"
                         }`}
                       >
                         {ch.enabled ? "Enabled" : "Disabled"}
                       </span>
                       {ch.hasSecret && (
-                        <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] text-fg-muted">
+                        <span className="rounded-full border border-pi-border bg-pi-card px-2 py-0.5 text-[11px] text-pi-text-muted">
                           Secret set
                         </span>
                       )}
                     </div>
-                    <p className="text-xs font-mono text-fg-muted truncate">{ch.url}</p>
+                    <p className="text-xs font-mono text-pi-text-muted truncate">{ch.url}</p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Button
                       type="button"
                       variant="outline"
+                      className="border-pi-border bg-transparent text-pi-text hover:bg-pi-card-hover"
                       size="sm"
                       disabled={testMutation.isPending}
                       onClick={() => testMutation.mutate(ch.id)}
@@ -353,6 +357,7 @@ export default function NotificationsPanel() {
                     <Button
                       type="button"
                       variant="outline"
+                      className="border-pi-border bg-transparent text-pi-text hover:bg-pi-card-hover"
                       size="sm"
                       disabled={toggleMutation.isPending}
                       onClick={() => toggleMutation.mutate(ch)}
@@ -370,7 +375,7 @@ export default function NotificationsPanel() {
                       aria-label={`Delete ${ch.name}`}
                       data-testid={`delete-channel-${ch.id}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5 text-pi-error" aria-hidden="true" />
                     </Button>
                   </div>
                 </li>
@@ -382,11 +387,11 @@ export default function NotificationsPanel() {
         {/* Deliveries log */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-fg">Recent deliveries (last 50)</h3>
+            <h3 className="text-sm font-medium text-pi-text">Recent deliveries (last 50)</h3>
             {channels.length > 0 && (
               <select
                 aria-label="Filter deliveries by channel"
-                className="h-8 rounded-md border border-border bg-surface px-2 text-xs text-fg"
+                className="h-8 rounded-md border border-pi-border bg-pi-input px-2 text-xs text-pi-text"
                 value={filterChannelId}
                 onChange={(e) => setFilterChannelId(e.target.value)}
               >
@@ -401,11 +406,11 @@ export default function NotificationsPanel() {
           </div>
 
           {deliveries.length === 0 ? (
-            <p className="text-xs text-fg-muted">No deliveries recorded yet.</p>
+            <p className="text-xs text-pi-text-muted">No deliveries recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
+            <div className="overflow-x-auto rounded-lg border border-pi-border">
               <table className="w-full text-left text-xs" data-testid="notification-deliveries-table">
-                <thead className="bg-surface-2 text-fg-muted border-b border-border">
+                <thead className="bg-pi-darker text-pi-text-muted border-b border-pi-border">
                   <tr>
                     <th className="px-3 py-2 font-medium">Time</th>
                     <th className="px-3 py-2 font-medium">Channel</th>
@@ -418,12 +423,12 @@ export default function NotificationsPanel() {
                 <tbody className="divide-y divide-border">
                   {deliveries.map((d) => (
                     <tr key={d.id}>
-                      <td className="px-3 py-2 font-mono text-fg-muted whitespace-nowrap">
+                      <td className="px-3 py-2 font-mono text-pi-text-muted whitespace-nowrap">
                         {new Date(d.createdAt).toLocaleTimeString()}
                       </td>
-                      <td className="px-3 py-2 text-fg">{d.channelName ?? `#${d.channelId}`}</td>
-                      <td className="px-3 py-2 text-fg capitalize">{d.event}</td>
-                      <td className="px-3 py-2 font-mono text-fg-muted">
+                      <td className="px-3 py-2 text-pi-text">{d.channelName ?? `#${d.channelId}`}</td>
+                      <td className="px-3 py-2 text-pi-text capitalize">{d.event}</td>
+                      <td className="px-3 py-2 font-mono text-pi-text-muted">
                         {d.hostId} · {d.alertType}
                       </td>
                       <td className="px-3 py-2">
@@ -431,7 +436,7 @@ export default function NotificationsPanel() {
                           {d.status}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-fg-muted">
+                      <td className="px-3 py-2 text-pi-text-muted">
                         {d.httpStatus ? `HTTP ${d.httpStatus}` : ""}
                         {d.httpStatus && d.error ? " — " : ""}
                         {d.error ?? (d.attempts > 1 ? `${d.attempts} attempts` : "ok")}
