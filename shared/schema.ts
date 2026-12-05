@@ -162,6 +162,33 @@ export const historicalMetrics = pgTable("historical_metrics", {
   index("historical_metrics_host_ts_idx").on(t.hostId, t.timestamp.desc()),
 ]);
 
+// Hourly rollups for 7d / 30d / 90d history (kept PIDECK_ROLLUP_DAYS, default 90).
+// `hour` is timestamptz (UTC hour boundary, written explicitly from UTC/JS).
+export const historicalRollups = pgTable("historical_rollups", {
+  id: serial("id").primaryKey(),
+  hostId: text("host_id").notNull(),
+  hour: timestamp("hour", { withTimezone: true, mode: "date" }).notNull(),
+  samples: integer("samples").notNull(),
+  cpuAvg: integer("cpu_avg"),
+  cpuMax: integer("cpu_max"),
+  memoryAvg: integer("memory_avg"),
+  memoryMax: integer("memory_max"),
+  temperatureAvg: integer("temperature_avg"),
+  temperatureMax: integer("temperature_max"),
+  diskReadAvg: integer("disk_read_avg"),
+  diskReadMax: integer("disk_read_max"),
+  diskWriteAvg: integer("disk_write_avg"),
+  diskWriteMax: integer("disk_write_max"),
+  networkRxAvg: integer("network_rx_avg"),
+  networkRxMax: integer("network_rx_max"),
+  networkTxAvg: integer("network_tx_avg"),
+  networkTxMax: integer("network_tx_max"),
+}, (t) => [
+  uniqueIndex("historical_rollups_host_hour_uniq").on(t.hostId, t.hour),
+]);
+
+export type HistoricalRollup = typeof historicalRollups.$inferSelect;
+
 // Alerts per host (temperature, offline). One open alert per (host, type) at
 // most, enforced by a partial unique index. timestamptz (absolute instants);
 // always written explicitly from JS, never by a database default.

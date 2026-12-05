@@ -70,7 +70,7 @@ describe("notifications SSRF egress guard", () => {
 
   it("rejects non-http(s), credentials in URL, plain HTTP on public targets, and mixed DNS responses", async () => {
     expect(validateNotificationUrlSyntax("file:///etc/passwd").ok).toBe(false);
-    expect(validateNotificationUrlSyntax("https://user:pass@hooks.example.org/pideck").ok).toBe(false);
+    expect(validateNotificationUrlSyntax("https://user:pass@example.com/pideck").ok).toBe(false);
     expect(validateNotificationUrlSyntax("http://hooks.example.org/pideck").ok).toBe(false);
     expect(validateNotificationUrlSyntax("http://1.1.1.1/hook", { allowPrivate: true }).ok).toBe(false);
 

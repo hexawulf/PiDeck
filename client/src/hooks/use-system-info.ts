@@ -15,9 +15,9 @@ export function useSystemInfo() {
  * always asks the hub: /api/system/history for itself (the 2.4 path), else
  * /api/history?host=<id>. The host id is in the path, so caches never mix.
  */
-export function useHistory(long?: "3d" | "7d") {
+export function useHistory(long?: "3d" | "7d" | "30d" | "90d") {
   const host = useHost();
-  // Long ranges come bucket-averaged from the hub and change slowly: poll every 5 min.
+  // Long ranges come bucket-averaged or hourly-rolled-up from the hub and change slowly: poll every 5 min.
   const url = long
     ? `/api/history?host=${encodeURIComponent(host.id)}&range=${long}`
     : host.isLocal
