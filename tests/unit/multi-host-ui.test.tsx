@@ -32,7 +32,7 @@ describe("apiPath / hrefs", () => {
   it("refuses non-API paths and bad host ids", () => {
     expect(() => apiPath("pi-media", "/healthz")).toThrow();
     expect(() => apiPath("../x", "/api/metrics/ram")).toThrow();
-    expect(() => apiPath("PIAPPS2", "/api/metrics/ram")).toThrow();
+    expect(() => apiPath("NODE2", "/api/metrics/ram")).toThrow();
   });
   it("builds page links", () => {
     expect(hostBase("local")).toBe("");

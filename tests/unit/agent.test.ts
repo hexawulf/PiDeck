@@ -235,7 +235,7 @@ describe("allowlist and hub path normalisation", () => {
   });
   it("rejects a bad host id", () => {
     expect(agentPathFromHubUrl("/api/hosts/../metrics/ram", "..")).toBeNull();
-    expect(agentPathFromHubUrl("/api/hosts/PIAPPS2/metrics/ram", "PIAPPS2")).toBeNull();
+    expect(agentPathFromHubUrl("/api/hosts/NODE2/metrics/ram", "NODE2")).toBeNull();
   });
 });
 

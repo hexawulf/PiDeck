@@ -37,7 +37,7 @@ describe("parseHosts", () => {
     expect(hostTokenKey("vps-edge")).toBe("PIDECK_HOST_TOKEN_VPS_EDGE");
   });
   it.each([
-    ["bad id", "Piapps2=http://h:1"],
+    ["bad id", "Node2=http://h:1"],
     ["reserved id", "local=http://h:1"],
     ["id too long", `${"a".repeat(33)}=http://h:1`],
     ["no =", "pi-media"],

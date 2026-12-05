@@ -31,7 +31,7 @@ describe("helpers", () => {
   it("remote pin ids are per host and never collide with local ids", () => {
     expect(remotePinId("pi-media", "docker_plex")).toBe("h:pi-media:docker_plex");
     expect(parseRemotePinId("h:pi-media:docker_plex")).toEqual({ hostId: "pi-media", sourceId: "docker_plex" });
-    for (const bad of ["home_x", "h:PIAPPS:x", "h:p2:../x", "h:p2", "h::x"]) expect(parseRemotePinId(bad)).toBeNull();
+    for (const bad of ["home_x", "h:NODE:x", "h:p2:../x", "h:p2", "h::x"]) expect(parseRemotePinId(bad)).toBeNull();
     expect(remoteLogHref("pi-media", "file_syslog", "sshd")).toBe("/h/pi-media/logs?log=file_syslog&grep=sshd");
     expect(isPinStale("h:p2:x", new Set(["home_a"]), new Set())).toBe(false); // not in the local list ≠ stale
     expect(isPinStale("h:p2:x", null, new Set(["h:p2:x"]))).toBe(true);
