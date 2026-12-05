@@ -36,7 +36,14 @@ afterAll(async () => {
 
 describe("hub /api auth barrier (AUTHZ-001)", () => {
   it("removes __loginBypass and requireAuthUnlessLogin from server/routes.ts", () => {
-    const src = fs.readFileSync(path.resolve("server/routes.ts"), "utf8");
+    const src = [
+      "server/routes.ts",
+      "server/routes/apps.ts",
+      "server/routes/cron.ts",
+      "server/routes/auth.ts",
+      "server/routes/hosts.ts",
+      "server/routes/notifications.ts",
+    ].map((f) => fs.readFileSync(path.resolve(f), "utf8")).join("\n");
     expect(src).not.toContain("__loginBypass");
     expect(src).not.toContain("requireAuthUnlessLogin");
   });
@@ -70,7 +77,14 @@ describe("hub /api auth barrier (AUTHZ-001)", () => {
 
 describe("privileged hub route authz (AUTHZ-002)", () => {
   it("passes requireAuth directly on privileged routes and removes duplicate GET /api/pm2/processes", () => {
-    const src = fs.readFileSync(path.resolve("server/routes.ts"), "utf8");
+    const src = [
+      "server/routes.ts",
+      "server/routes/apps.ts",
+      "server/routes/cron.ts",
+      "server/routes/auth.ts",
+      "server/routes/hosts.ts",
+      "server/routes/notifications.ts",
+    ].map((f) => fs.readFileSync(path.resolve(f), "utf8")).join("\n");
     expect(src).not.toMatch(/app\.get\(["']\/api\/pm2\/processes["']/);
     for (const pattern of [
       /app\.post\(["']\/api\/system\/update["'],\s*requireAuth,/,

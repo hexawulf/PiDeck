@@ -1,8 +1,8 @@
-// ESLint (flat config): recommended rule sets only, no stylistic rules.
+// ESLint (flat config): recommended rule sets + architectural import boundaries.
 //   all TypeScript   @eslint/js recommended + typescript-eslint recommended
-//   client/src       + eslint-plugin-react-hooks recommended
-// Plain .js/.mjs/.cjs files (build/migrate helpers in scripts/, test
-// helpers, config files) are not linted.
+//   client/src       + eslint-plugin-react-hooks recommended + no server imports
+//   shared           + no client or server imports
+//   agent            + no DB, storage, or hub runtime imports
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -15,6 +15,7 @@ export default defineConfig([
       "dist-dev/",
       "dist-e2e/",
       ".e2e/",
+      "coverage/",
       "test-results/",
       "playwright-report/",
       "**/*.js",
@@ -40,5 +41,55 @@ export default defineConfig([
   {
     files: ["client/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/server", "**/server/*", "**/server/**", "server/*"],
+              message: "Client code must not import from server/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["shared/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/client/**", "**/server/**", "@/*"],
+              message: "Shared modules must stay pure and not import from client/ or server/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["server/agent.ts", "server/services/agent-logs/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "drizzle-orm", message: "Agent code must not depend on database libraries." },
+            { name: "pg", message: "Agent code must not depend on PostgreSQL drivers." },
+            { name: "postgres", message: "Agent code must not depend on PostgreSQL drivers." },
+          ],
+          patterns: [
+            {
+              group: ["./db", "../db", "../../db", "./storage", "../storage", "../../storage", "./runtime", "../runtime", "../../runtime"],
+              message: "Agent code must stay DB-free and never import hub storage/db/runtime.",
+            },
+          ],
+        },
+      ],
+    },
   },
 ]);
