@@ -195,6 +195,8 @@ test.describe("multi-host", () => {
     await page.getByRole("combobox").fill("switch to e2e agent");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/h\/e2e-agent\/apps$/); // keeps the tab
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(switcher(page)).toBeVisible();
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("g");
     await page.keyboard.press("h");

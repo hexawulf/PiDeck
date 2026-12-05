@@ -74,8 +74,8 @@ jobs:
       - name: Shell scripts
         run: npm run check:shell
 
-      - name: Unit tests (with Postgres)
-        run: npx vitest run
+      - name: Unit tests & coverage floor (with Postgres)
+        run: npm run test:coverage
 
       - name: Installer tests
         run: npm run test:install
