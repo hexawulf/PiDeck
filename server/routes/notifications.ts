@@ -1,0 +1,154 @@
+import type { Express, RequestHandler } from "express";
+import { notificationChannelCreateSchema, notificationChannelUpdateSchema } from "@shared/schema";
+import {
+  hubNotifications,
+  notifyEgressOptions,
+  pgNotificationStore,
+  toChannelView,
+  toDeliveryView,
+  validateNotificationUrlSyntax,
+  type EgressPolicyOptions,
+  type NotificationDispatcher,
+  type NotificationStore,
+} from "../services/notifications";
+
+export type NotificationRouteDeps = {
+  store?: NotificationStore;
+  dispatcher?: NotificationDispatcher;
+  egressOptions?: () => EgressPolicyOptions;
+  now?: () => Date;
+};
+
+function parsePositiveId(raw: string | string[] | undefined): number | null {
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function registerNotificationRoutes(
+  app: Express,
+  requireAuth: RequestHandler,
+  deps: NotificationRouteDeps = {},
+) {
+  const store = deps.store ?? pgNotificationStore;
+  const dispatcher = deps.dispatcher ?? hubNotifications();
+  const egressOptions = deps.egressOptions ?? (() => notifyEgressOptions());
+  const now = deps.now ?? (() => new Date());
+
+  app.get("/api/notifications/channels", requireAuth, async (_req, res) => {
+    try {
+      const channels = await store.listChannels();
+      res.json({ channels: channels.map(toChannelView) });
+    } catch (error) {
+      console.error("[notifications] list channels failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to list notification channels" });
+    }
+  });
+
+  app.post("/api/notifications/channels", requireAuth, async (req, res) => {
+    const parsed = notificationChannelCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid notification channel", errors: parsed.error.issues });
+    }
+    const urlCheck = validateNotificationUrlSyntax(parsed.data.url, egressOptions());
+    if (!urlCheck.ok) {
+      return res.status(400).json({ message: urlCheck.error });
+    }
+    try {
+      const created = await store.createChannel(
+        {
+          name: parsed.data.name,
+          type: parsed.data.type,
+          url: parsed.data.url,
+          secret: parsed.data.secret && parsed.data.secret.trim().length > 0 ? parsed.data.secret : null,
+          enabled: parsed.data.enabled,
+        },
+        now(),
+      );
+      res.status(201).json({ channel: toChannelView(created) });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Maximum number")) {
+        return res.status(429).json({ message: error.message });
+      }
+      console.error("[notifications] create channel failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to create notification channel" });
+    }
+  });
+
+  app.put("/api/notifications/channels/:id", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (id === null) return res.status(400).json({ message: "Invalid channel id" });
+    const parsed = notificationChannelUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid notification channel update", errors: parsed.error.issues });
+    }
+    if (parsed.data.url !== undefined) {
+      const urlCheck = validateNotificationUrlSyntax(parsed.data.url, egressOptions());
+      if (!urlCheck.ok) return res.status(400).json({ message: urlCheck.error });
+    }
+    try {
+      const patch: Parameters<NotificationStore["updateChannel"]>[1] = {};
+      if (parsed.data.name !== undefined) patch.name = parsed.data.name;
+      if (parsed.data.type !== undefined) patch.type = parsed.data.type;
+      if (parsed.data.url !== undefined) patch.url = parsed.data.url;
+      if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
+      // Preserve existing secret unless caller explicitly passed a new value or null/"".
+      if (parsed.data.secret !== undefined) {
+        patch.secret = parsed.data.secret && parsed.data.secret.trim().length > 0 ? parsed.data.secret : null;
+      }
+      const updated = await store.updateChannel(id, patch, now());
+      if (!updated) return res.status(404).json({ message: "Notification channel not found" });
+      res.json({ channel: toChannelView(updated) });
+    } catch (error) {
+      console.error("[notifications] update channel failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to update notification channel" });
+    }
+  });
+
+  app.delete("/api/notifications/channels/:id", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (id === null) return res.status(400).json({ message: "Invalid channel id" });
+    try {
+      const deleted = await store.deleteChannel(id);
+      if (!deleted) return res.status(404).json({ message: "Notification channel not found" });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("[notifications] delete channel failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to delete notification channel" });
+    }
+  });
+
+  app.post("/api/notifications/channels/:id/test", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (id === null) return res.status(400).json({ message: "Invalid channel id" });
+    try {
+      const delivery = await dispatcher.sendTest(id);
+      if (!delivery) return res.status(404).json({ message: "Notification channel not found" });
+      res.json({ ok: delivery.status === "sent", delivery: toDeliveryView(delivery) });
+    } catch (error) {
+      console.error("[notifications] test delivery failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to send test notification" });
+    }
+  });
+
+  app.get("/api/notifications/deliveries", requireAuth, async (req, res) => {
+    const rawChannelId = typeof req.query.channelId === "string" ? req.query.channelId : undefined;
+    const channelId = rawChannelId !== undefined ? parsePositiveId(rawChannelId) : undefined;
+    if (rawChannelId !== undefined && channelId === null) {
+      return res.status(400).json({ message: "Invalid channelId query parameter" });
+    }
+    try {
+      const [channels, deliveries] = await Promise.all([
+        store.listChannels(),
+        store.listDeliveries({ channelId: channelId ?? undefined, limit: 50 }),
+      ]);
+      const names = new Map(channels.map((c) => [c.id, c.name]));
+      res.json({
+        deliveries: deliveries.map((d) => toDeliveryView(d, names.get(d.channelId))),
+      });
+    } catch (error) {
+      console.error("[notifications] list deliveries failed:", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to list notification deliveries" });
+    }
+  });
+}

@@ -6,9 +6,25 @@ const alert = { type: "temperature", severity: "warning", startedAt: new Date("2
 
 describe("redacted diagnostic bundle", () => {
   it("keeps an explicit field allowlist and redacts canary secrets in opted-in logs", () => {
-    const canaries = ["Bearer bearer-canary-secret", "session_token=token-canary-secret", "Authorization: Basic auth-canary-secret", "cookie: session-canary-secret", "DATABASE_URL=postgres://user:db-canary-secret@db/app"];
+    const canaries = [
+      "Bearer bearer-canary-secret",
+      "session_token=token-canary-secret",
+      "Authorization: Basic auth-canary-secret",
+      "cookie: session-canary-secret",
+      "DATABASE_URL=postgres://user:db-canary-secret@db/app",
+      "WEBHOOK_SECRET=notify-webhook-canary-secret",
+      "ntfy_token=notify-ntfy-canary-secret",
+    ];
     const { bundle, text } = createDiagnosticBundle({ host, alerts: [alert], sample: { at: "2026-11-29T00:00:00Z", cpu: 4, memory: 20, temperature: null, diskUsage: 80, path: "/secret/path" } as never, generatedAt: new Date("2026-11-29T00:01:00Z"), hours: 24, logLines: canaries, logSource: "file_project" });
-    for (const canary of ["bearer-canary-secret", "token-canary-secret", "auth-canary-secret", "session-canary-secret", "db-canary-secret"]) expect(text).not.toContain(canary);
+    for (const canary of [
+      "bearer-canary-secret",
+      "token-canary-secret",
+      "auth-canary-secret",
+      "session-canary-secret",
+      "db-canary-secret",
+      "notify-webhook-canary-secret",
+      "notify-ntfy-canary-secret",
+    ]) expect(text).not.toContain(canary);
     expect(text).not.toContain("DATABASE_URL");
     expect(text).not.toContain("/secret/path");
     expect(text).not.toContain("not exported");

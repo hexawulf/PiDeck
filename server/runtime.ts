@@ -5,6 +5,7 @@ import { createHostHub, type HostHub } from "./hosts";
 import { historyHours, offlineAlertMinutes, parseHosts, serviceAlertMinutes, warnCleartextHosts } from "./config";
 import type { CompactService } from "./services/systemd";
 import { createAlertManager, type AlertManager } from "./services/alerts";
+import { hubNotifications } from "./services/notifications";
 
 /** What the sampler last computed for a host (the overview's numbers). */
 export type LastSample = {
@@ -37,9 +38,18 @@ export function hubRuntime(): HubRuntime {
   if (!runtime) {
     const hosts = parseHosts();
     warnCleartextHosts(hosts);
+    const hostHub = createHostHub({ hosts });
+    const notifications = hubNotifications();
     runtime = {
-      hostHub: createHostHub({ hosts }),
-      alerts: createAlertManager(),
+      hostHub,
+      alerts: createAlertManager({
+        onTransition: (event, alert) => {
+          const label = hostHub.snapshot().find((h) => h.id === alert.hostId)?.label ?? alert.hostId;
+          void notifications.dispatchAlert(event, alert, label).catch((err) => {
+            console.error("[notifications] dispatch failed:", err instanceof Error ? err.message : "unknown");
+          });
+        },
+      }),
       lastSample: new Map(),
       historyHours: historyHours(),
       offlineMinutes: offlineAlertMinutes(),
