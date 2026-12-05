@@ -177,7 +177,7 @@ export default function NotificationsPanel() {
   return (
     <Card className="mx-auto w-full max-w-3xl bg-pi-card border-pi-border" data-testid="notifications-panel">
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="space-y-1.5">
           <h2 className="text-2xl font-semibold leading-none tracking-tight text-pi-text flex items-center gap-2">
             <Bell className="h-5 w-5 text-pi-accent-text" aria-hidden="true" />
             Alert Notifications
