@@ -125,6 +125,20 @@ export function registerFleetRoutes(
       const latest = needDb ? await history.latestPerHost().catch(() => new Map()) : new Map();
       const localSvc = await localServiceList().catch(() => undefined);
       const servicesOf = (id: string) => (id === "local" ? localSvc : rt.lastServices?.get(id));
+      const hourAgo = utcCutoff(3_600_000, now());
+      const sparklines = new Map<string, number[]>();
+      await Promise.all(
+        hosts.map(async (h) => {
+          const hist = await history.range(h.id, hourAgo).catch(() => []);
+          const cpus = hist.map((r) => r.cpuUsage).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+          if (cpus.length < 2) return;
+          const step = Math.max(1, Math.floor(cpus.length / 12));
+          const pts: number[] = [];
+          for (let i = 0; i < cpus.length; i += step) pts.push(cpus[i]);
+          if (pts[pts.length - 1] !== cpus[cpus.length - 1]) pts.push(cpus[cpus.length - 1]);
+          sparklines.set(h.id, pts);
+        }),
+      );
       res.json({
         generatedAt: new Date(now()).toISOString(),
         historyHours: rt.historyHours,
@@ -138,7 +152,7 @@ export function registerFleetRoutes(
               ? { at: row.timestamp, cpu: row.cpuUsage, memory: row.memoryUsage, temperature: row.temperature, diskUsage: null, rxKBs: row.networkRx, txKBs: row.networkTx }
               : null;
           return {
-            ...h, sample, quietUntil: quietUntilForHost(quiet, h.id)?.toISOString() ?? null,
+            ...h, sample, cpuSparkline: sparklines.get(h.id) ?? [], quietUntil: quietUntilForHost(quiet, h.id)?.toISOString() ?? null,
             alerts: rt.alerts.openAlerts(h.id).map((a) => ({ ...view(a), suppressed: isQuiet(quiet, h.id) })),
             servicesSummary: serviceSummary(servicesOf(h.id)),
           };

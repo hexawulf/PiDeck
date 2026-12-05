@@ -802,6 +802,12 @@ export function getDemoOverview(nowMs: number, seed = DEFAULT_DEMO_SEED) {
             down: svcs.services.filter((s) => s.health === "warn").map((s) => s.unit),
           }
         : null;
+      const cpuSparkline = h.status === "online"
+        ? Array.from({ length: 12 }, (_, idx) => {
+            const sampleAt = nowMs - (11 - idx) * 5 * 60_000;
+            return Math.round(computeMetricsAt(h.id, sampleAt, seed).cpu);
+          })
+        : [];
       return {
         ...h,
         sample: h.status === "online"
@@ -815,6 +821,7 @@ export function getDemoOverview(nowMs: number, seed = DEFAULT_DEMO_SEED) {
               txKBs: m.networkTxKBs,
             }
           : null,
+        cpuSparkline,
         alerts: openAlerts.filter((a) => a.hostId === h.id),
         quietUntil: null,
         servicesSummary,

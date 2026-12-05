@@ -26,6 +26,28 @@ export function useHistory(long?: "3d" | "7d" | "30d" | "90d") {
   return useWidgetQuery(url, long ? 300_000 : 60_000, historySchema, { scope: "hub" });
 }
 
+/** Last ~1h slice of the shared history cache for inline KPI sparklines (zero extra requests). */
+export function useSparklineSeries(pick: (row: {
+  cpuUsage: number | null;
+  memoryUsage: number | null;
+  temperature: number | null;
+  networkRx: number | null;
+  networkTx: number | null;
+}) => number | null): number[] {
+  const { data } = useHistory();
+  if (!data || data.length < 2) return [];
+  const slice = data.slice(-60);
+  const step = Math.max(1, Math.floor(slice.length / 20));
+  const pts: number[] = [];
+  for (let i = 0; i < slice.length; i += step) {
+    const v = pick(slice[i]);
+    if (typeof v === "number" && Number.isFinite(v)) pts.push(v);
+  }
+  const last = pick(slice[slice.length - 1]);
+  if (typeof last === "number" && Number.isFinite(last) && pts[pts.length - 1] !== last) pts.push(last);
+  return pts;
+}
+
 export function useUpdateSystem() {
   return useMutation({
     mutationFn: () => apiRequest("POST", "/api/system/update"),

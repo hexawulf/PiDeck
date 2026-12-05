@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Clock, FileText, Grid, KeySquare, LogOut, RefreshCw, Server, SettingsIcon } from "lucide-react";
+import { Activity, Clock, FileText, Grid, KeySquare, LogOut, MoreVertical, RefreshCw, Server, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -95,6 +95,29 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
         ? { label: "Logs", component: RemoteLogs }
         : TABS.find((t) => t.id === tab)!;
   const Page = current.component;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [tab]);
 
   useEffect(() => {
     const base = tab === "dashboard" ? "PiDeck" : `${current.label} · PiDeck`;
@@ -143,10 +166,12 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
             <div className="flex items-center space-x-2 sm:space-x-3">
               <PaletteButton onOpen={commands.openPalette} />
               <RefreshControl />
-              <AboutModal />
+              <span className="hidden xl:inline-flex">
+                <AboutModal />
+              </span>
               <ThemeToggle />
-              {/* Below sm the header is full; the Settings tab has the same form. */}
-              <span className="hidden sm:inline-flex">
+              {/* Full icon bar at xl (>=1280px); below xl secondary actions collapse into More menu. */}
+              <span className="hidden xl:inline-flex">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button variant="outline" size="sm" className={iconButton} aria-label="Change password" asChild>
@@ -160,26 +185,80 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
                   </TooltipContent>
                 </Tooltip>
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void refreshAll()}
-                className={iconButton}
-                aria-label="Refresh"
-                disabled={systemInfo.isFetching}
-              >
-                <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => logout()}
-                aria-label="Logout"
-                className={iconButton}
-                disabled={isLogoutPending}
-              >
-                <LogOut className="h-5 w-5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refreshAll()}
+                    className={iconButton}
+                    aria-label="Refresh"
+                    title="Refresh all metrics"
+                    disabled={systemInfo.isFetching}
+                  >
+                    <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Refresh metrics</p>
+                </TooltipContent>
+              </Tooltip>
+              <div className="relative xl:hidden" ref={moreRef}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={iconButton}
+                  aria-label="More actions"
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  title="More actions"
+                  onClick={() => setMoreOpen((o) => !o)}
+                  data-testid="header-more-btn"
+                >
+                  <MoreVertical className="h-5 w-5" />
+                </Button>
+                {moreOpen && (
+                  <div
+                    role="menu"
+                    aria-label="More actions"
+                    data-testid="header-more-menu"
+                    className="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-pi-border bg-pi-card p-1.5 shadow-lg space-y-1"
+                  >
+                    <div className="flex items-center justify-between px-2 py-1 text-sm text-pi-text">
+                      <span>About</span>
+                      <AboutModal />
+                    </div>
+                    <Link
+                      href="/settings"
+                      role="menuitem"
+                      onClick={() => setMoreOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-pi-text hover:bg-pi-card-hover"
+                    >
+                      <KeySquare className="h-4 w-4" aria-hidden="true" />
+                      Change password
+                    </Link>
+                  </div>
+                )}
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => logout()}
+                    aria-label="Logout"
+                    title="Sign out"
+                    className={iconButton}
+                    disabled={isLogoutPending}
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Sign out</p>
+                </TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </div>
@@ -211,19 +290,30 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
           <div className="sm:hidden">
             <HostSwitcher tab={tab} variant="bar" />
           </div>
-          <nav aria-label="Sections" className="mb-8 flex space-x-1 overflow-x-auto rounded-xl bg-pi-card p-1">
-            {tabs.map(({ id, label, icon: Icon }) => (
-              <Link
-                key={id}
-                href={hostHref(host.id, id)}
-                aria-current={id === tab ? "page" : undefined}
-                className={cn("tab-button flex items-center space-x-2", id === tab && "active")}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                <span>{label}</span>
-              </Link>
-            ))}
-          </nav>
+          <div className="relative mb-8">
+            <nav
+              aria-label="Sections"
+              data-testid="section-tabs"
+              className="flex space-x-1 overflow-x-auto rounded-xl bg-pi-card p-1 pr-6 sm:pr-1"
+            >
+              {tabs.map(({ id, label, icon: Icon }) => (
+                <Link
+                  key={id}
+                  ref={id === tab ? activeTabRef : undefined}
+                  href={hostHref(host.id, id)}
+                  aria-current={id === tab ? "page" : undefined}
+                  className={cn("tab-button flex shrink-0 items-center space-x-2 whitespace-nowrap", id === tab && "active")}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </nav>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-xl bg-gradient-to-l from-pi-card to-transparent sm:hidden"
+            />
+          </div>
           <div className="tab-content pb-8">
             <Suspense fallback={<div className="pi-text-muted text-sm">Loading…</div>}>
               <Page />

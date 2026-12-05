@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
+import { Sparkline } from "./Sparkline";
 
-/** Big number + optional bar + caption, shared by the stat widgets. */
+/** Big number + optional bar + optional 1h SVG sparkline + caption, shared by the stat widgets. */
 export function Meter({
   value,
   valueClassName,
@@ -8,6 +9,10 @@ export function Meter({
   barClassName = "bg-pi-accent",
   label,
   caption,
+  sparkline,
+  sparklineClassName,
+  sparklineMin,
+  sparklineMax,
 }: {
   value: string;
   valueClassName?: string;
@@ -15,11 +20,27 @@ export function Meter({
   barClassName?: string;
   label: string;
   caption?: React.ReactNode;
+  sparkline?: Array<number | null | undefined>;
+  sparklineClassName?: string;
+  sparklineMin?: number;
+  sparklineMax?: number;
 }) {
   const pct = percent === undefined ? undefined : Math.max(0, Math.min(100, percent));
   return (
-    <div className="flex h-full flex-col justify-center gap-2">
-      <p className={cn("text-2xl font-bold tabular-nums", valueClassName)}>{value}</p>
+    <div className="flex h-full flex-col justify-between gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className={cn("text-2xl font-bold tabular-nums", valueClassName)}>{value}</p>
+        {sparkline && sparkline.length >= 2 && (
+          <div className="w-20 shrink-0">
+            <Sparkline
+              values={sparkline}
+              className={sparklineClassName}
+              min={sparklineMin}
+              max={sparklineMax}
+            />
+          </div>
+        )}
+      </div>
       {pct !== undefined && (
         <div
           role="meter"

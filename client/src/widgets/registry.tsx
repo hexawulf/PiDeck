@@ -53,6 +53,7 @@ export type WidgetDef = {
 const STAT = { defaultSize: { w: 3, h: 4 }, minSize: { w: 2, h: 3 }, maxSize: { w: 6, h: 8 } };
 const SMALL = { defaultSize: { w: 3, h: 4 }, minSize: { w: 2, h: 3 } };
 const THIRD = { defaultSize: { w: 4, h: 5 }, minSize: { w: 3, h: 3 } };
+const COMPACT_HALF = { defaultSize: { w: 6, h: 5 }, minSize: { w: 3, h: 4 } };
 const HALF = { defaultSize: { w: 6, h: 8 }, minSize: { w: 3, h: 5 } };
 const CHART = { defaultSize: { w: 6, h: 8 }, minSize: { w: 4, h: 7 } };
 const TALL_THIRD = { defaultSize: { w: 4, h: 8 }, minSize: { w: 3, h: 5 } };
@@ -63,8 +64,8 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: "memory", title: "Memory", icon: Zap, ...STAT, hosts: "any", component: memo(MemoryBox) },
   { id: "temperature", title: "Temperature", icon: Thermometer, ...STAT, hosts: "any", component: memo(TemperatureBox) },
   { id: "network", title: "Network", icon: Wifi, ...STAT, hosts: "any", component: memo(NetworkBox) },
-  { id: "system-info", title: "System Information", icon: Info, ...HALF, hosts: "any", component: memo(SystemInfoBox) },
-  { id: "top-processes", title: "Top Processes", icon: List, ...HALF, hosts: "any", component: memo(TopProcessesBox) },
+  { id: "system-info", title: "System Information", icon: Info, ...COMPACT_HALF, hosts: "any", component: memo(SystemInfoBox) },
+  { id: "top-processes", title: "Top Processes", icon: List, ...COMPACT_HALF, hosts: "any", component: memo(TopProcessesBox) },
   { id: "disk-io", title: "Disk I/O", icon: HardDrive, ...CHART, hosts: "any", component: memo(DiskIoBox) },
   { id: "net-bandwidth", title: "Network Bandwidth", icon: Activity, ...CHART, hosts: "any", component: memo(NetworkBandwidthBox) },
   { id: "cpu-freq", title: "CPU Frequency", icon: Gauge, ...SMALL, hosts: "any", component: memo(CpuFreqBox) },

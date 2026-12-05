@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, CloudOff, PlugZap, RotateCw } from "lucide-react";
@@ -9,6 +9,9 @@ import { formatLastSeen, hostProblemOf, type HostProblem } from "@/hosts/host-pa
 import { describeError } from "./useWidgetQuery";
 import { isUnavailable, type Unavailable } from "./schemas";
 import { useElementVisible, WidgetVisibilityContext } from "./visibility";
+import { useUnavailableWidgets } from "./unavailable-context";
+
+const WidgetIdContext = createContext<string | null>(null);
 
 /*
  * Every dashboard card is
@@ -72,6 +75,7 @@ export function WidgetFrame({
   const overflowing = useOverflow(body);
   const visible = useElementVisible(frameRef);
   return (
+    <WidgetIdContext.Provider value={id}>
     <WidgetVisibilityContext.Provider value={visible}>
     <section
       ref={frameRef}
@@ -108,6 +112,7 @@ export function WidgetFrame({
       </div>
     </section>
     </WidgetVisibilityContext.Provider>
+    </WidgetIdContext.Provider>
   );
 }
 
@@ -181,6 +186,14 @@ export function QueryState<T>({
   children: (data: Exclude<T, Unavailable>) => ReactNode;
 }) {
   const host = useHost();
+  const widgetId = useContext(WidgetIdContext);
+  const unavailableCtx = useUnavailableWidgets();
+  const dataIsUnavailable = query.data !== undefined && isUnavailable(query.data);
+  useEffect(() => {
+    if (!widgetId || !unavailableCtx) return;
+    if (dataIsUnavailable) unavailableCtx.reportUnavailable(widgetId);
+    else if (query.data !== undefined) unavailableCtx.reportAvailable(widgetId);
+  }, [widgetId, unavailableCtx, dataIsUnavailable, query.data]);
   if (query.isPending) {
     return (
       <div role="status" className="space-y-2" aria-busy="true" aria-label="Loading">
