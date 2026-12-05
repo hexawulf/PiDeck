@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
+import { clientFetch, isDemoInterceptorActive } from "@/lib/queryClient";
+import { useHostLogs, type LogEntry } from "@/hooks/use-host-logs";
+import { markLogMissing, markLogPresent } from "@/hooks/use-log-pins";
+import type { Pin as LogPin } from "@/prefs/prefs";
+
+/** Follow refresh interval for local logs. */
+export const FOLLOW_MS = 3000;
+
+export function useLocalLogs() {
+  const logsQuery = useHostLogs();
+  const logs = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const storagePrefix = isDemoInterceptorActive() ? "pideck.demo." : "";
+
+  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
+  const [logContent, setLogContent] = useState<string[]>([]);
+  const [readInfo, setReadInfo] = useState<{ redacted: number; truncated: boolean }>({ redacted: 0, truncated: false });
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searchFilter, setSearchFilter] = useState(() => {
+    const params = new URLSearchParams(search);
+    return params.get("log") ? (params.get("grep") ?? "") : "";
+  });
+  const [prevSearch, setPrevSearch] = useState(search);
+  if (search !== prevSearch) {
+    setPrevSearch(search);
+    const params = new URLSearchParams(search);
+    if (params.get("log")) {
+      setSearchFilter(params.get("grep") ?? "");
+    }
+  }
+  const [tailLines, setTailLines] = useState("1000");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    localStorage.getItem(`${storagePrefix}logViewer:sidebarCollapsed`) === "true",
+  );
+
+  const requestSeq = useRef(0);
+  const selectedLogRef = useRef(selectedLog);
+  useEffect(() => {
+    selectedLogRef.current = selectedLog;
+  }, [selectedLog]);
+
+  useEffect(() => {
+    localStorage.setItem(`${storagePrefix}logViewer:sidebarCollapsed`, String(sidebarCollapsed));
+  }, [sidebarCollapsed, storagePrefix]);
+
+  const entryFor = useCallback(
+    (id: string): LogEntry =>
+      logs.find((l) => l.id === id) ?? { id, name: id, label: id, path: "", size: 0, mtime: "", source: "home" },
+    [logs],
+  );
+
+  const fetchLogContent = useCallback(
+    async (logId: string, quiet: boolean, grep = searchFilter) => {
+      const seq = ++requestSeq.current;
+      if (!quiet) {
+        setIsLoading(true);
+        setError(null);
+      }
+      try {
+        const params = new URLSearchParams({ tail: tailLines });
+        if (grep) params.append("grep", grep);
+        const response = await clientFetch(`/api/hostlogs/${logId}?${params.toString()}`, {
+          credentials: "include",
+        });
+        if (response.status === 404) markLogMissing(logId);
+        else if (response.ok) markLogPresent(logId);
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+        const text = await response.text();
+        if (seq !== requestSeq.current) return;
+        setLogContent(text ? text.split("\n").filter((l) => l.trim()) : []);
+        setReadInfo({
+          redacted: Number(response.headers.get("X-PiDeck-Redacted")) || 0,
+          truncated: response.headers.get("X-PiDeck-Truncated") === "1",
+        });
+        setError(null);
+      } catch (err) {
+        if (seq !== requestSeq.current) return;
+        if (quiet) {
+          setIsFollowing(false);
+        } else {
+          console.error("Error fetching log:", err);
+        }
+        setError(err instanceof Error ? err.message : "Failed to fetch log content");
+      } finally {
+        if (!quiet && seq === requestSeq.current) setIsLoading(false);
+      }
+    },
+    [searchFilter, tailLines],
+  );
+
+  const handleLogSelect = useCallback(
+    async (log: LogEntry, grep = searchFilter) => {
+      setIsFollowing(false);
+      setSelectedLog(log);
+      setLogContent([]);
+      setReadInfo({ redacted: 0, truncated: false });
+      setError(null);
+      localStorage.setItem(`${storagePrefix}logViewer:lastId`, log.id);
+      await fetchLogContent(log.id, false, grep);
+    },
+    [fetchLogContent, searchFilter, storagePrefix],
+  );
+
+  const openPin = useCallback(
+    (p: LogPin) => {
+      setSearchFilter(p.grep ?? "");
+      void handleLogSelect(entryFor(p.logId), p.grep ?? "");
+    },
+    [entryFor, handleLogSelect],
+  );
+
+  useEffect(() => {
+    if (!logs.length) return;
+    let cancelled = false;
+    const params = new URLSearchParams(search);
+    const wanted = params.get("log");
+    if (wanted) {
+      const grep = params.get("grep") ?? "";
+      const target = entryFor(wanted);
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        void handleLogSelect(target, grep);
+        navigate("/logs", { replace: true });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    const lastId = localStorage.getItem(`${storagePrefix}logViewer:lastId`);
+    const log = lastId ? logs.find((l) => l.id === lastId) : undefined;
+    if (log && !selectedLogRef.current) {
+      void Promise.resolve().then(() => {
+        if (!cancelled) void handleLogSelect(log);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [logs, search, entryFor, handleLogSelect, navigate, storagePrefix]);
+
+  useEffect(() => {
+    if (!isFollowing || !selectedLog) return;
+    const id = selectedLog.id;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void fetchLogContent(id, true);
+    }, FOLLOW_MS);
+    return () => clearInterval(timer);
+  }, [isFollowing, selectedLog, fetchLogContent]);
+
+  const handleFollowToggle = () => {
+    if (isFollowing) {
+      setIsFollowing(false);
+    } else if (selectedLog) {
+      setIsFollowing(true);
+      void fetchLogContent(selectedLog.id, true);
+    }
+  };
+
+  const handleRefresh = () => {
+    if (selectedLog) {
+      setLogContent([]);
+      void fetchLogContent(selectedLog.id, false);
+    }
+  };
+
+  const handleApplyFilters = () => {
+    if (!selectedLog) return;
+    setLogContent([]);
+    void fetchLogContent(selectedLog.id, false);
+  };
+
+  return {
+    logs,
+    dataUpdatedAt: logsQuery.dataUpdatedAt,
+    isLoadingLogs: logsQuery.isPending,
+    logsError: logsQuery.error?.message ?? null,
+    selectedLog,
+    logContent,
+    readInfo,
+    isFollowing,
+    isLoading,
+    error,
+    searchFilter,
+    setSearchFilter,
+    tailLines,
+    setTailLines,
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    handleLogSelect,
+    openPin,
+    handleFollowToggle,
+    handleRefresh,
+    handleApplyFilters,
+  };
+}

@@ -10,6 +10,7 @@ import { z } from "@shared/zod";
 import { AlertCircle, Box, FileText, Pin, PinOff, RefreshCw, ScrollText, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadLogButton } from "@/components/logview/download-log-button";
+import { VirtualLogPane } from "@/components/logview/virtual-log-pane";
 import { Input } from "@/components/ui/input";
 import { getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -332,28 +333,44 @@ export default function RemoteLogs() {
             <Button type="submit"><Search className="mr-1 h-4 w-4" aria-hidden /> Apply</Button>
           </form>
         )}
-        <div className="min-h-[12rem] flex-1 overflow-auto rounded-lg bg-pi-terminal-bg p-4 font-mono text-sm text-pi-terminal-text custom-scrollbar" data-testid="remote-log-lines">
-          {!current && <p className="py-16 text-center text-pi-terminal-muted">{selected ? "This source is no longer listed." : "Select a log source from the list."}</p>}
-          {current && !current.readable && (
-            <p className="py-16 text-center text-pi-terminal-muted" data-testid="unreadable">{current.hint ?? "This source can't be read."}</p>
-          )}
-          {current?.readable && tailProblem && (
-            <p role="alert" className="flex items-center gap-2 text-pi-terminal-text">
-              <AlertCircle className="h-4 w-4" aria-hidden /> {tailProblem.message}
-            </p>
-          )}
-          {current?.readable && tail.isPending && !tailProblem && <p className="text-pi-terminal-muted">Loading…</p>}
-          {tail.data?.truncated && (
-            <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">Truncated: long lines are cut at 8 kB and the answer at 1 MB (older lines not shown).</p>
-          )}
-          {current?.readable && tail.data && tail.data.lines.length === 0 && <p className="text-pi-terminal-muted">No lines{filter ? " match the filter" : ""}.</p>}
-          {current?.readable &&
-            tail.data?.lines.map((line, i) => (
-              <div key={i} className="whitespace-pre-wrap break-all leading-relaxed">
-                <RedactedLine line={line} />
-              </div>
-            ))}
-        </div>
+        <VirtualLogPane
+          lines={current?.readable ? (tail.data?.lines ?? []) : []}
+          testId="remote-log-lines"
+          headerNotice={
+            <>
+              {current?.readable && tailProblem && (
+                <p role="alert" className="mb-2 flex items-center gap-2 text-pi-terminal-text">
+                  <AlertCircle className="h-4 w-4" aria-hidden /> {tailProblem.message}
+                </p>
+              )}
+              {tail.data?.truncated && (
+                <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">
+                  Truncated: long lines are cut at 8 kB and the answer at 1 MB (older lines not shown).
+                </p>
+              )}
+            </>
+          }
+          emptyContent={
+            <>
+              {!current && (
+                <p className="py-16 text-center text-pi-terminal-muted">
+                  {selected ? "This source is no longer listed." : "Select a log source from the list."}
+                </p>
+              )}
+              {current && !current.readable && (
+                <p className="py-16 text-center text-pi-terminal-muted" data-testid="unreadable">
+                  {current.hint ?? "This source can't be read."}
+                </p>
+              )}
+              {current?.readable && tail.isPending && !tailProblem && (
+                <p className="text-pi-terminal-muted">Loading…</p>
+              )}
+              {current?.readable && tail.data && tail.data.lines.length === 0 && (
+                <p className="text-pi-terminal-muted">No lines{filter ? " match the filter" : ""}.</p>
+              )}
+            </>
+          }
+        />
         <p className="mt-2 text-xs text-pi-text-muted">Read-only, redacted on {label}; refreshes with the header's speed.</p>
       </section>
     </div>
