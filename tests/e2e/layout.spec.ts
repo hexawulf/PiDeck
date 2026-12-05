@@ -26,13 +26,48 @@ async function cardOrder(page: Page): Promise<string[]> {
   );
 }
 
+/**
+ * Wait until no card moves any more: unavailable hardware cards hide after their
+ * first poll and the grid animates the reflow, so a read right after load can
+ * catch a card mid-way.
+ */
+async function settle(page: Page) {
+  const snapshot = () =>
+    page.locator("[data-widget]").evaluateAll((els) =>
+      JSON.stringify(els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return [(e as HTMLElement).dataset.widget, Math.round(r.top), Math.round(r.left), Math.round(r.width)];
+      })),
+    );
+  let prev = "";
+  await expect.poll(async () => {
+    const cur = await snapshot();
+    const same = cur === prev;
+    prev = cur;
+    return same;
+  }, { intervals: [400], timeout: 15_000 }).toBe(true);
+}
+
 const savedPrefs = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), KEY);
 const editToggle = (page: Page) => page.getByRole("button", { name: /^(Edit layout|Done)$/ });
+
+/**
+ * Hosts without these sensors (CI runners, most VPSes) answer "unavailable" and
+ * the dashboard auto-hides the cards after their first poll. Answer that way here
+ * too, so the layout tests see the same dashboard on every machine.
+ */
+const HARDWARE = /\/api\/metrics\/(power-status|nvme|thermal-zones)$/;
+test.beforeEach(async ({ page }) => {
+  await page.route((url) => HARDWARE.test(url.pathname), (route) =>
+    route.fulfill({ json: { available: false, reason: "not-supported", message: "Not available on this host" } }),
+  );
+});
 
 async function openDashboard(page: Page) {
   await page.goto("/dashboard");
   await expect(page.getByTestId("dashboard-grid")).toBeVisible();
   await expect(page.locator("[data-widget]").first()).toBeVisible();
+  await settle(page);
 }
 
 test.describe("desktop grid", () => {
@@ -57,6 +92,7 @@ test.describe("desktop grid", () => {
     expect(order).not.toContain("nvme");
     await page.reload();
     await expect(page.locator("[data-widget]").first()).toBeVisible();
+    await settle(page);
     expect((await cardOrder(page)).slice(0, 2)).toEqual(["firewall", "cpu"]);
   });
 
@@ -74,6 +110,8 @@ test.describe("desktop grid", () => {
     await page.mouse.up();
 
     await expect.poll(async () => (await cardOrder(page)).indexOf("cpu")).toBeGreaterThan(0);
+    await editToggle(page).click(); // Done: unavailable cards hide again, as after the reload below
+    await settle(page);
     const after = await cardOrder(page);
     expect(after.indexOf("cpu")).toBeGreaterThan(after.indexOf("memory"));
     const saved = await savedPrefs(page);
@@ -81,6 +119,7 @@ test.describe("desktop grid", () => {
 
     await page.reload();
     await expect(page.locator("[data-widget]").first()).toBeVisible();
+    await settle(page);
     expect((await cardOrder(page)).slice(0, 4)).toEqual(after.slice(0, 4));
   });
 
@@ -174,6 +213,7 @@ test.describe("phone width", () => {
   test("stacked, no grid, no resize handles, no Edit toggle", async ({ page }) => {
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard-stack")).toBeVisible();
+    await settle(page);
     await expect(page.getByTestId("dashboard-grid")).toHaveCount(0);
     await expect(page.locator(".react-resizable-handle, .pi-drag-handle")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Edit layout" })).toHaveCount(0);
