@@ -90,6 +90,7 @@ export function useUiPrefs(): UiPrefsState {
   if (!s) throw new Error("useUiPrefs needs <UiPrefsProvider>");
   return s;
 }
+export const useIsEditing = () => useContext(StateCtx)?.editing ?? false;
 export const useUiPrefsDispatch = () => useContext(DispatchCtx);
 
 const SECTION_LABEL: Record<SectionName, string> = {
