@@ -34,37 +34,6 @@ export const loginSchema = z.object({
 });
 
 
-export const logIndexEntrySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  path: z.string(),
-  size: z.number(),
-  mtime: z.string(),
-  pathExists: z.boolean(),
-  tooLarge: z.boolean(),
-});
-
-export type LogIndexEntry = z.infer<typeof logIndexEntrySchema>;
-
-// Keep legacy types for now to avoid breaking changes during migration
-export type HostLog = {
-  id: string;
-  label: string;
-  pathExists: boolean;
-};
-
-export type RpiLog = {
-  id: string;
-  label: string;
-  path: string;
-  relPath: string;
-  size: number;
-  mtime: string;
-  pathExists: boolean;
-  tooLarge: boolean;
-};
-
 export type DockerContainerPort = {
   private: number;
   public?: number;
@@ -118,8 +87,6 @@ export const diskIOSchema = z.object({
   utilization: z.number().int().min(0).max(100),
 });
 
-export type DiskIOData = z.infer<typeof diskIOSchema>;
-
 export type NetworkBandwidth = {
   rx: number; // KB/s
   tx: number; // KB/s
@@ -129,8 +96,6 @@ export const networkBandwidthSchema = z.object({
   rx: z.number().int().nonnegative().max(1000000),
   tx: z.number().int().nonnegative().max(1000000),
 });
-
-export type NetworkBandwidthData = z.infer<typeof networkBandwidthSchema>;
 
 export type ProcessInfo = {
   pid: number;
@@ -380,14 +345,6 @@ export interface SystemInfo extends Omit<SystemInfoExtended, 'diskIO' | 'network
   networkBandwidth: NetworkBandwidth;
 }
 
-export interface ActiveAlert {
-  id: string;
-  message: string;
-  timestamp: string;
-  type: 'temperature';
-}
-
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
-export type LoginData = z.infer<typeof loginSchema>;
