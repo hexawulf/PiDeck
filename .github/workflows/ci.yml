@@ -226,3 +226,27 @@ jobs:
             -d "{\"password\":\"$PW\"}" http://127.0.0.1:5006/api/auth/login >/dev/null
           HOSTS_JSON="$(curl -sf -b /tmp/ci-cookies.txt http://127.0.0.1:5006/api/hosts)"
           echo "$HOSTS_JSON" | jq -e '[.[] | select(.local == false and .status == "online" and .fixture == true)] | length == 3' >/dev/null
+
+      - name: Smoke test compose.yaml + compose.host.yaml (data survives a restart)
+        env:
+          PIDECK_TAG: ci
+          POSTGRES_PASSWORD: ci-postgres-only-not-a-secret
+          SESSION_SECRET: ci-session-secret-not-for-production-00000000000001
+        run: |
+          docker tag pideck:ci 0xwulf/pideck:ci
+          dc() { docker compose -p pideck-ci-prod -f compose.yaml -f compose.host.yaml "$@"; }
+          trap 'dc down -v || true' EXIT
+          login() {
+            curl -s -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" -H "Origin: http://127.0.0.1:5006" \
+              -d "{\"password\":\"$1\"}" http://127.0.0.1:5006/api/auth/login
+          }
+          dc up -d --no-build --wait --wait-timeout 120
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5006/healthz)" = 204
+          PW="$(dc logs hub | sed -n 's/.*Initial admin password (shown ONCE): //p' | tail -n 1 | tr -d '\r\n')"
+          test -n "$PW"
+          test "$(login "$PW")" = 200
+          # Recreate the containers; the volume must keep the database (same password, no new one printed).
+          dc down
+          dc up -d --no-build --wait --wait-timeout 120
+          test "$(login "$PW")" = 200
+          if dc logs hub | grep -q "Initial admin password"; then echo "database was not kept across a restart" >&2; exit 1; fi

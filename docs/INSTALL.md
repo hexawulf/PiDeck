@@ -819,7 +819,7 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose up -d
    ```
 
-   Wait for `GET http://127.0.0.1:5006/healthz` to return `{"ok":true}`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `COOKIE_SECURE=false`.
+   Wait for `GET http://127.0.0.1:5006/healthz` to return `204`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `PIDECK_INSECURE_HTTP=1`. The PostgreSQL volume is mounted at `/var/lib/postgresql` (PostgreSQL 18+ images refuse a mount at `/var/lib/postgresql/data`).
 
 3. **Host telemetry overlay (`compose.host.yaml`):**
 
