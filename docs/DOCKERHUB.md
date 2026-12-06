@@ -29,7 +29,8 @@ mounts from [`compose.host.yaml`](https://github.com/hexawulf/PiDeck/blob/main/c
 | 90-day history, alerts, notifications, other machines via agents | ✅ | ✅ |
 | Docker containers | ✅ | – no Docker socket ([opt-in proxy](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md#requirements)) |
 | pm2 apps, cron jobs, systemd services, host logs | ✅ | – |
-| NVMe health, firewall, Pi power status | ✅ (`--sudoers`) | – |
+| NVMe health, firewall | ✅ (`--sudoers`) | – |
+| Pi power status | ✅ (Raspberry Pi, `vcgencmd`) | – |
 | Reboot-required notice, system update | ✅ | – |
 
 The rows marked – need root tools, the host's sockets or the host's own programs. A locked-down
@@ -41,8 +42,9 @@ To see everything:
 - **Keep the Docker hub and add a native agent** on the same machine (`./scripts/install.sh --agent`,
   see *Add your machines* below). The agent reads the host natively and the hub shows it as one
   more host. The agent is read-only, so it covers most rows, but not all of them: containers,
-  pm2 apps, systemd services and the reboot-required notice work as installed; NVMe health,
-  firewall and Pi power status need `--sudoers`; host logs need `PIDECK_AGENT_LOGS=on`
+  pm2 apps, systemd services and the reboot-required notice work as installed; NVMe health
+  and firewall need `--sudoers`; Pi power status needs `vcgencmd` on a Raspberry Pi; host logs
+  need `PIDECK_AGENT_LOGS=on`
   ([remote logs](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md#remote-logs-26)).
   Cron jobs and system update need the native install.
 
