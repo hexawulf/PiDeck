@@ -11,7 +11,7 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 [![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 3.1.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+**Current version: 3.2.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
 ![PiDeck dashboard](docs/screenshots/v3.1/dashboard.png)
 
@@ -34,7 +34,7 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 - **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
 - **Your whole fleet:** small read-only agents report to one hub. The All hosts page shows status, alerts and sparklines.
 - **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
-- **Alerts:** temperature, disk, service and offline alerts with quiet windows, sent to ntfy or a signed webhook.
+- **Alerts:** temperature, disk, service and offline alerts with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor.
 - **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
 - **Apps and cron:** Docker, pm2, systemd services and readable cron schedules. Press `Ctrl/⌘ K` for the command palette.
 
@@ -56,7 +56,7 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 
 2. **Agents** (every other machine): `./scripts/install.sh --agent --hub-ip <hub-ip>`. It prints a token once, plus the command to run on the hub. Agents need no database and use about 90 MB of RAM.
 3. **HTTPS:** put the hub behind nginx or Caddy ([examples](docs/INSTALL.md#https-recommended-or-plain-lan-http)). Then sign in and change the admin password under **Settings**.
-4. **Alerts:** under **Settings → Alert Notifications**, add an ntfy topic or a webhook and press **Send test**.
+4. **Alerts:** under **Settings → Alert Notifications**, add an ntfy topic, a webhook or an [Uptime Kuma push monitor](docs/INSTALL.md#alert-notifications) and press **Send test**.
 
 Update with `./scripts/install.sh --update` (it backs up the database first). For Docker in production, use [compose.yaml](compose.yaml) and the [Docker guide](docs/INSTALL.md#docker).
 
@@ -67,7 +67,7 @@ flowchart LR
   B[Browser] -- HTTPS session --> H[PiDeck hub]
   H --> P[(PostgreSQL)]
   H -- token, read-only GETs --> A[Agents]
-  H -- DNS-pinned HTTPS --> N[ntfy / webhook]
+  H -- DNS-pinned HTTPS --> N[ntfy / webhook / Kuma]
 ```
 
 Only the hub has a login and a database. Agents answer a fixed list of read-only requests. Details: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md).
@@ -77,7 +77,7 @@ Only the hub has a login and a database. Agents answer a fixed list of read-only
 Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-gh attestation verify pideck-v3.1.0.tar.gz --repo hexawulf/PiDeck
+gh attestation verify pideck-v3.2.0.tar.gz --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)

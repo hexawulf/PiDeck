@@ -16,7 +16,7 @@ A hub with a login and a database, plus small read-only agents on every other ma
 
 | Tag | What it is |
 |---|---|
-| `3.1.0`, `3.1` | The current release. Pin this in production. |
+| `3.2.0`, `3.2` | The current release. Pin this in production. |
 | `latest` | Always the newest release. |
 
 Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
@@ -47,7 +47,7 @@ Open `http://127.0.0.1:5006` and sign in with that password. Remove everything w
 - **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
 - **Your whole fleet:** read-only agents report to one hub; the All hosts page shows status, alerts and sparklines.
 - **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
-- **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy or a signed webhook.
+- **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor.
 - **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
 - **Apps and cron:** Docker, pm2, systemd services and readable cron schedules.
 
@@ -58,7 +58,7 @@ Save this as `compose.yaml`:
 ```yaml
 services:
   hub:
-    image: 0xwulf/pideck:3.1.0
+    image: 0xwulf/pideck:3.2.0
     environment:
       NODE_ENV: production
       PORT: "5006"
@@ -149,12 +149,12 @@ servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/m
 - Runs as UID `10001` under `tini`, with a read-only root filesystem, `cap_drop: ALL` and
   `no-new-privileges`. No Docker socket mount.
 - Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and
-  cloud-metadata targets for webhooks and ntfy.
+  cloud-metadata targets for webhooks, ntfy and Kuma.
 - Each release is pushed only after a Trivy scan (CRITICAL/HIGH) of both architectures passes, with
   an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
 
 ```sh
-gh attestation verify oci://index.docker.io/0xwulf/pideck:3.1.0 --repo hexawulf/PiDeck
+gh attestation verify oci://index.docker.io/0xwulf/pideck:3.2.0 --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).

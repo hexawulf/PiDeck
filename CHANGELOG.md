@@ -2,7 +2,10 @@
 
 All notable changes to PiDeck will be documented in this file.
 
-## [Unreleased]
+## [3.2.0] - 2026-12-06
+
+### Added
+- **Uptime Kuma push channel**: a third notification channel type, `kuma`. Paste a Kuma *Push* monitor URL; PiDeck moves the token into the masked channel secret and keeps only `…/api/push/`. At the end of every sampler tick (inside the advisory lock, so one hub pushes) it pushes `status=down` while any alert is open on a host outside a quiet window and `status=up` otherwise, with up to three alerts in `msg`. Kuma notifies through its own channels, and a stopped hub turns the monitor red because the pushes stop. Kuma channels skip the per-event flow; their delivery log records `state` rows only when the state or the set of open alerts changes, or when pushes start or stop failing. Settings panel option with help text, synthetic Kuma channel in `/demo`, docs in INSTALL.md › Alert notifications. No migration (the channel type column is free text).
 
 ### Fixed
 - **`compose.yaml` could not start**: the PostgreSQL 18 image refuses a volume at `/var/lib/postgresql/data`, so the production stack never became healthy. The volume now mounts at `/var/lib/postgresql`. CI's `docker` job now boots `compose.yaml` + `compose.host.yaml`, restarts it and checks that the data survived (until now it only booted the volume-less demo stack).
