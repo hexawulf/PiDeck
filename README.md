@@ -11,7 +11,7 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 [![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 3.2.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+**Current version: 3.2.1** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
 ![PiDeck dashboard](docs/screenshots/v3.1/dashboard.png)
 
@@ -60,6 +60,30 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 
 Update with `./scripts/install.sh --update` (it backs up the database first). For Docker in production, use [compose.yaml](compose.yaml) and the [Docker guide](docs/INSTALL.md#docker).
 
+## Native install or Docker: what you see
+
+The installer runs PiDeck as a normal service (pm2 or systemd). The Docker image runs it in an
+unprivileged container: UID 10001, no capabilities, read-only filesystem, no Docker socket. With
+[`compose.host.yaml`](compose.host.yaml) the container gets read-only access to the host's `/proc`,
+`/sys`, `/etc/hostname` and `/etc/os-release`, and no more. So this is what the hub shows about
+**the machine it runs on**:
+
+| | Native (installer) | Docker + `compose.host.yaml` |
+|---|---|---|
+| CPU, memory, temperature, disk I/O, network traffic, top processes | ✅ | ✅ |
+| Hostname, OS, IP addresses, listening ports, mounts | ✅ | ✅ |
+| Disk usage | ✅ every filesystem | ✅ the root filesystem only |
+| 90-day history, alerts, notifications, other machines via agents | ✅ | ✅ |
+| Docker containers | ✅ | – no Docker socket ([opt-in proxy](docs/INSTALL.md#requirements)) |
+| pm2 apps, cron jobs, systemd services, host logs | ✅ | – |
+| NVMe health, firewall, Pi power status | ✅ (`--sudoers`) | – |
+| Reboot-required notice, system update | ✅ | – |
+
+The rows marked – need root tools, the host's sockets or the host's own programs, which a locked-down
+container does not have. To get them on a Docker host, also run an agent there
+(`./scripts/install.sh --agent`): the agent reads that machine natively and the hub shows it as one
+more host. Agents always run natively. Without `compose.host.yaml` the hub describes its own container.
+
 ## How it works
 
 ```mermaid
@@ -77,7 +101,7 @@ Only the hub has a login and a database. Agents answer a fixed list of read-only
 Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-gh attestation verify pideck-v3.2.0.tar.gz --repo hexawulf/PiDeck
+gh attestation verify pideck-v3.2.1.tar.gz --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)

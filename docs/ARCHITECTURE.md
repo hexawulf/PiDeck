@@ -77,7 +77,7 @@ stuck sampler or a dead hub alerts too. Delivery rows are written only on a chan
 
 - `Dockerfile` builds a multi-arch (`linux/amd64`, `linux/arm64`) non-root (`UID 10001`) image under `tini`, digest-pinned to `node:22-bookworm-slim`, stripping `npm`/`corepack`/`yarn` from the runtime layer.
 - `compose.yaml` runs hub + PostgreSQL 18 bound to `127.0.0.1` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`).
-- `compose.host.yaml` mounts host `/proc` and `/sys` read-only via `PIDECK_PROC_ROOT` / `PIDECK_SYS_ROOT`.
+- `compose.host.yaml` mounts host `/proc` and `/sys` read-only via `PIDECK_PROC_ROOT` / `PIDECK_SYS_ROOT`, plus `/etc/hostname` and `/etc/os-release` via `PIDECK_HOST_ETC` (3.2.1). `server/services/host-view.ts` then reads the host's network namespace and mount table from `<proc>/1/{net,mounts}` and measures the host filesystem holding `/etc` with `statfs`, because the image has no `ip`/`ss` and `df`/`mount` would describe the container.
 - `compose.demo.yaml` boots a zero-config 4-host stack (`hub` + `pi-media`, `vps-edge`, `nas` running with `PIDECK_MODE=agent` and `PIDECK_AGENT_FIXTURE=<id>`). Fixture agents print a loud startup banner and return `fixture: true` in `/api/agent/info` so the UI badges them `synthetic`.
 
 ## Interactive Demo Isolation (`/demo`)

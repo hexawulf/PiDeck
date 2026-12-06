@@ -4,6 +4,7 @@ import os from "os";
 import { promisify } from "util";
 import { platform, readHwmonTemperature } from "../platform";
 import { meminfoMb, parseMeminfo } from "../proc";
+import { hostName, hostOsName, hostViewActive, inContainer, readHostFilesystems, readHostMounts, readHostPrimaryIPv4 } from "../host-view";
 
 const execAsync = promisify(exec);
 
@@ -13,12 +14,15 @@ const IP_TTL_MS = 60_000;
 let temperatureWarned = false;
 
 export async function getHostname(): Promise<string> {
-  return os.hostname() || "unknown";
+  return hostName();
 }
 
 async function detectOS(): Promise<string> {
   const p = platform();
   if (p.kind === "dsm") return p.os;
+  // In a container, lsb_release and /etc/os-release describe the image, not the host.
+  const host = await hostOsName();
+  if (host) return host;
   try {
     const { stdout } = await execAsync("lsb_release -d | cut -f2");
     if (stdout.trim()) return stdout.trim();
@@ -83,6 +87,11 @@ export async function readTemperature(): Promise<number | null> {
 }
 
 async function detectIPAddress(): Promise<string> {
+  // In a container, `ip` is missing and os.networkInterfaces() is the container's eth0.
+  if (hostViewActive()) {
+    const ip = await readHostPrimaryIPv4();
+    if (ip) return ip;
+  }
   try {
     const { stdout } = await execAsync("ip route get 1.1.1.1 2>/dev/null");
     const m = stdout.match(/\bsrc\s+(\d+\.\d+\.\d+\.\d+)\b/);
@@ -129,6 +138,11 @@ export async function getIPAddress(): Promise<string> {
   return value;
 }
 
+/** A container cannot see the host's /run/reboot-required (rebootCheckHandler says so). */
+export function rebootCheckVisible(): boolean {
+  return !inContainer();
+}
+
 export async function checkRebootRequired(): Promise<boolean> {
   try {
     await fs.access("/var/run/reboot-required");
@@ -139,6 +153,7 @@ export async function checkRebootRequired(): Promise<boolean> {
 }
 
 export async function getFilesystemUsage(): Promise<Array<{ device: string; mount: string; type: string; size: number; used: number; avail: number; pcent: number }>> {
+  if (hostViewActive()) return readHostFilesystems();
   try {
     const { stdout } = await execAsync("df -PT --block-size=1 | awk 'NR > 1 && $2 !~ /^(tmpfs|devtmpfs|proc|sysfs|cgroup2?|overlay|squashfs)$/'");
     const lines = stdout.trim().split("\n");
@@ -164,6 +179,14 @@ export async function getFilesystemUsage(): Promise<Array<{ device: string; moun
 }
 
 export async function getMountInfo(): Promise<Array<{ device: string; mountpoint: string; fstype: string; options: string }>> {
+  if (hostViewActive()) {
+    try {
+      return (await readHostMounts()).filter((m) => !m.device.includes("snap") && !m.mountpoint.includes("snap"));
+    } catch (error) {
+      console.error("Error reading host mounts:", error);
+      return [];
+    }
+  }
   try {
     const { stdout } = await execAsync("mount | grep -v snap");
     const lines = stdout.trim().split("\n");

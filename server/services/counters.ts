@@ -8,9 +8,9 @@
 // Counters only grow. A reboot (boot id changes) drops the interval (no row);
 // a single counter going backwards drops only that metric, never a negative rate.
 import fs from "node:fs/promises";
-import os from "node:os";
 import { SystemService } from "./system";
 import { diskMount } from "../config";
+import { hostEtc, hostName, hostViewActive } from "./host-view";
 import { compactServices, localServices, type CompactService } from "./systemd";
 import { cpuPercentBetween, defaultProcRoot, readCpu, readDisk, readMemory, readNet } from "./proc";
 
@@ -36,8 +36,19 @@ export type RawCounters = {
 };
 
 let mount: string | null = null;
-/** Usage % of PIDECK_DISK_MOUNT (default "/"). */
-export async function readDiskUsage(at: string = (mount ??= diskMount())): Promise<number | null> {
+/**
+ * Default disk for history: PIDECK_DISK_MOUNT, else "/". In a container with the host
+ * view (compose.host.yaml) and no PIDECK_DISK_MOUNT, the host filesystem that holds the
+ * mounted /etc/hostname (normally the host's "/"), not the container's overlay.
+ */
+function defaultDiskPath(env: NodeJS.ProcessEnv = process.env): string {
+  const etc = hostEtc(env);
+  if (!env.PIDECK_DISK_MOUNT?.trim() && hostViewActive(env) && etc) return `${etc}/hostname`;
+  return diskMount(env);
+}
+
+/** Usage % of the history disk (see defaultDiskPath). */
+export async function readDiskUsage(at: string = (mount ??= defaultDiskPath())): Promise<number | null> {
   const s = await fs.statfs(at);
   const used = s.blocks - s.bfree;
   const denom = used + s.bavail;
@@ -64,7 +75,7 @@ export async function readCounters(now: () => Date = () => new Date(), services:
     soft(readDiskUsage()),
     soft(services()),
   ]);
-  const out: RawCounters = { sampledAt: now().toISOString(), bootId, hostname: os.hostname(), cpu, disk, net, memory, temperature, diskUsage };
+  const out: RawCounters = { sampledAt: now().toISOString(), bootId, hostname: hostName(), cpu, disk, net, memory, temperature, diskUsage };
   if (svc) out.services = svc;
   return out;
 }

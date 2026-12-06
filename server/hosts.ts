@@ -10,6 +10,7 @@
 //                ▼
 //              200 JSON  |  502 {offline} {auth} {badResponse}  (never the agent's text)
 import os from "node:os";
+import { hostName } from "./services/host-view";
 import { agentLogsPathFromHubUrl, agentPathFromHubUrl } from "./agent-api";
 import type { HostEntry } from "./config";
 import { PIDECK_VERSION } from "./version";
@@ -91,7 +92,7 @@ export function createHostHub({
   fetchImpl = fetch,
   now = Date.now,
   hubVersion = PIDECK_VERSION,
-  localLabel = os.hostname(),
+  localLabel = hostName(),
   cacheMs = 15_000,
   infoTimeoutMs = 3_000,
   proxyTimeoutMs = 5_000,

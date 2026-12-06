@@ -3,6 +3,7 @@ import { exec } from 'child_process'
 import { classifyCommandFailure, SUDO, SUDOERS_HINT, unavailable } from '../services/unavailable'
 import { isDsm, notOnDsm } from '../services/platform'
 import { promisify } from 'util'
+import { hostViewActive, readHostInterfaces, readListeningSockets } from '../services/host-view'
 
 const router = Router()
 const execAsync = promisify(exec)
@@ -36,6 +37,17 @@ router.get('/metrics/ip-config', async (req, res) => {
   try {
     const includeDocker = req.query.includeDocker === '1'
     const interfaces: NetworkIface[] = []
+
+    // In a container (compose.host.yaml) `ip` is missing and would show the container's
+    // namespace anyway: read the host's from <proc>/1/net and <sys>/class/net.
+    if (hostViewActive()) {
+      for (const i of await readHostInterfaces()) {
+        if (i.ifname === 'lo' || !i.up) continue
+        if (!includeDocker && (i.ifname.startsWith('docker') || i.ifname.startsWith('veth'))) continue
+        if (i.addr.length || i.ipv6.length) interfaces.push({ ifname: i.ifname, addr: i.addr, ipv6: i.ipv6, mac: i.mac })
+      }
+      return res.json({ interfaces })
+    }
 
     // Try ip -j addr first (JSON output, available on Ubuntu >= 20.04)
     const { stdout: jsonOut } = await run('ip -j addr')
@@ -147,10 +159,18 @@ const SERVICE_NAMES: Record<number, string> = {
 router.get('/metrics/listening-ports', async (req, res) => {
   try {
     const full = req.query.full === '1'
-    const { stdout } = await run('ss -tuln')
-    
-    const lines = stdout.trim().split('\n').slice(1)
+    // Host view (container) or no `ss` on this machine: read /proc/net/{tcp,udp}{,6} instead.
+    const { stdout } = hostViewActive() ? { stdout: '' } : await run('ss -tuln')
+    const useProc = !stdout.trim()
+
+    const lines = useProc ? [] : stdout.trim().split('\n').slice(1)
     const portMap = new Map<string, ListeningPort>()
+    if (useProc) {
+      for (const s of await readListeningSockets()) {
+        const key = `${s.proto}-${s.port}-${s.ip}`
+        if (!portMap.has(key)) portMap.set(key, { proto: s.proto, port: s.port, ip: s.ip, desc: SERVICE_NAMES[s.port] || '' })
+      }
+    }
     
     for (const line of lines) {
       const parts = line.trim().split(/\s+/)

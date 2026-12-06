@@ -250,3 +250,17 @@ jobs:
           dc up -d --no-build --wait --wait-timeout 120
           test "$(login "$PW")" = 200
           if dc logs hub | grep -q "Initial admin password"; then echo "database was not kept across a restart" >&2; exit 1; fi
+          # 3.2.1: with compose.host.yaml the hub describes the runner, not its own container.
+          # Production defaults issue the Secure session cookie only behind TLS: act as the TLS
+          # reverse proxy (TRUST_PROXY=1 in compose.yaml) and pass the cookie back as a header.
+          SID="$(curl -sf -D - -o /dev/null -H "X-Forwarded-Proto: https" -H "Content-Type: application/json" -H "Origin: https://127.0.0.1:5006" \
+            -d "{\"password\":\"$PW\"}" http://127.0.0.1:5006/api/auth/login | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | head -n 1)"
+          test -n "$SID"
+          api() { curl -sf -H "X-Forwarded-Proto: https" -H "Cookie: $SID" "http://127.0.0.1:5006/api/$1"; }
+          INFO="$(api system/info)"
+          test "$(jq -r .hostname <<<"$INFO")" = "$(cat /etc/hostname)"
+          test "$(jq -r .os <<<"$INFO")" = "$(. /etc/os-release && echo "$PRETTY_NAME")"
+          test "$(api metrics/filesystems | jq -r '.[0].mount')" = "/"
+          api metrics/listening-ports | jq -e '.listening | length > 0' >/dev/null
+          api metrics/ip-config | jq -e '.interfaces | length > 0' >/dev/null
+          test "$(api reboot-check | jq -r .available)" = "false"

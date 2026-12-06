@@ -53,7 +53,7 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/system/info` | Current CPU, memory, temperature, network IP/bandwidth, disk I/O, OS metadata, and top processes |
-| `GET` | `/api/reboot-check` | Whether `/var/run/reboot-required` is present |
+| `GET` | `/api/reboot-check` | Whether `/var/run/reboot-required` is present (in a container: `available: false`, the host's `/run` is not visible) |
 | `GET` | `/api/services` | Read-only systemd unit status for configured `PIDECK_SERVICES` and failed units |
 | `GET` | `/api/metrics/filesystems` | Physical filesystem usage (excludes pseudo-filesystems) |
 | `GET` | `/api/metrics/mounts` | Active mount points (`device`, `mountpoint`, `fstype`, `options`) |
