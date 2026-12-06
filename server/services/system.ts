@@ -5,6 +5,7 @@ import { readCrontab, toCronJob } from "./cron";
 import { formatUptime } from "./proc";
 import {
   checkRebootRequired,
+  rebootCheckVisible,
   getCpuFrequency,
   getFilesystemUsage,
   getHostname,
@@ -95,6 +96,7 @@ export class SystemService {
   static stopDockerContainer = stopDockerContainer;
   static startDockerContainer = startDockerContainer;
   static checkRebootRequired = checkRebootRequired;
+  static rebootCheckVisible = rebootCheckVisible;
   static getFilesystemUsage = getFilesystemUsage;
   static getMountInfo = getMountInfo;
   static getMemoryStats = getMemoryStats;

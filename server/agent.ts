@@ -7,6 +7,7 @@
 // JSON only: no sessions, no login, no static files, no sampler, and no
 // import of ./storage or a database connection (tests/unit/agent.test.ts).
 import os from "node:os";
+import { hostName } from "./services/host-view";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { agentAllows, AGENT_PATHS } from "./agent-api";
 import { agentAuth, createFailureLimiter } from "./middleware/agentAuth";
@@ -67,7 +68,7 @@ export function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled):
   return {
     version: PIDECK_VERSION,
     protocolVersion: 1,
-    hostname: os.hostname(),
+    hostname: hostName(),
     platform: { os: os.type(), kernel: os.release(), architecture: os.arch() },
     capabilities: { read: true, sample: true, actions: false, logs, services: true, paths: AGENT_PATHS },
   };

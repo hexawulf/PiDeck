@@ -19,6 +19,10 @@ systemRouter.get("/system/info", async (_req, res) => {
 
 /** GET /api/reboot-check — shared by the hub (routes.ts) and the agent. */
 export async function rebootCheckHandler(_req: Request, res: Response) {
+  if (!SystemService.rebootCheckVisible()) {
+    res.json({ ok: true, rebootRequired: false, available: false, message: "Not visible from a container (check the host)" });
+    return;
+  }
   try {
     const rebootRequired = await SystemService.checkRebootRequired();
     res.json({ ok: true, rebootRequired, message: rebootRequired ? "System reboot required" : "System up to date" });

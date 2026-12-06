@@ -1,6 +1,14 @@
-# Optional override: mount the host's /proc and /sys read-only so the hub
-# container reports real host CPU, memory, disk I/O, network, and thermal metrics.
-# Docker, PM2, cron, and systemd remain unavailable inside the container.
+# Optional override: let the hub container describe the machine it runs on.
+# Read-only mounts, no extra privileges (the container stays UID 10001, cap_drop ALL):
+#   /proc, /sys          CPU, memory, temperature, disk I/O, network traffic, and (via
+#                        /proc/1/net and /proc/1/mounts) the host's addresses, listening
+#                        ports and mount table
+#   /etc/hostname        the host's name (else the hub shows the container id)
+#   /etc/os-release      the host's OS (else it shows the image's Debian)
+# The disk widget measures the host filesystem that holds /etc (normally "/").
+# Docker, pm2, cron, systemd services, host logs, NVMe SMART, firewall and the
+# reboot check stay unavailable: run a PiDeck agent on the host for those
+# (README › "Native install or Docker: what you see").
 #
 # Usage:
 #   docker compose -f compose.yaml -f compose.host.yaml up -d
@@ -10,6 +18,9 @@ services:
     environment:
       PIDECK_PROC_ROOT: /host/proc
       PIDECK_SYS_ROOT: /host/sys
+      PIDECK_HOST_ETC: /host/etc
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+      - /etc/hostname:/host/etc/hostname:ro
+      - /etc/os-release:/host/etc/os-release:ro

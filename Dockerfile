@@ -86,7 +86,9 @@ ENV NODE_ENV=production \
     PORT=5006 \
     PIDECK_BIND=0.0.0.0 \
     HOME=/tmp \
-    PIDECK_LOGS_DIR=/tmp/pideck-logs
+    PIDECK_LOGS_DIR=/tmp/pideck-logs \
+    PIDECK_CONTAINER=1 \
+    PIDECK_DISABLE_SYSTEM_UPDATE=1
 
 EXPOSE 5006
 
