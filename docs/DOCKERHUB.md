@@ -12,6 +12,36 @@ A hub with a login and a database, plus small read-only agents on every other ma
 
 ![PiDeck dashboard: CPU, memory, temperature, disks and network widgets for one host](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/dashboard.png)
 
+## ⚠️ Docker image or native install?
+
+**The Docker image shows less about its own machine than the native install.** The native
+install ([installer from GitHub](https://github.com/hexawulf/PiDeck#install)) runs PiDeck as a
+normal service under pm2 or systemd. The Docker image runs it in a locked-down container:
+UID 10001, no capabilities, read-only filesystem, no Docker socket. With the read-only host
+mounts from [`compose.host.yaml`](https://github.com/hexawulf/PiDeck/blob/main/compose.host.yaml)
+(also shown under *Run the hub* below), this is what the hub shows about **the machine it runs on**:
+
+| | Native (installer) | Docker + `compose.host.yaml` |
+|---|---|---|
+| CPU, memory, temperature, disk I/O, network traffic, top processes | ✅ | ✅ |
+| Hostname, OS, IP addresses, listening ports, mounts | ✅ | ✅ |
+| Disk usage | ✅ every filesystem | ✅ the root filesystem only |
+| 90-day history, alerts, notifications, other machines via agents | ✅ | ✅ |
+| Docker containers | ✅ | – no Docker socket ([opt-in proxy](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md#requirements)) |
+| pm2 apps, cron jobs, systemd services, host logs | ✅ | – |
+| NVMe health, firewall, Pi power status | ✅ (`--sudoers`) | – |
+| Reboot-required notice, system update | ✅ | – |
+
+The rows marked – need root tools, the host's sockets or the host's own programs. A locked-down
+container does not have them. Without `compose.host.yaml` the hub describes its own container.
+To see everything:
+
+- **Install natively:** clone [github.com/hexawulf/PiDeck](https://github.com/hexawulf/PiDeck)
+  and run `./scripts/install.sh` ([install guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md)), or
+- **Keep the Docker hub and add a native agent** on the same machine (`./scripts/install.sh --agent`,
+  see *Add your machines* below). The agent reads the host natively and the hub shows it as one
+  more host, with all rows ✅.
+
 ## Supported tags
 
 | Tag | What it is |
@@ -132,9 +162,9 @@ mounts (no extra privileges):
 ```
 
 Docker, pm2, cron, systemd services, host logs, NVMe health, firewall, the reboot notice and system
-updates stay unavailable in the container, and disk usage covers the root filesystem only. Run an
-agent on the host (below) to get all of them. The full comparison:
-[Native install or Docker](https://github.com/hexawulf/PiDeck#native-install-or-docker-what-you-see).
+updates stay unavailable in the container, and disk usage covers the root filesystem only (see
+*Docker image or native install?* at the top). Run an agent on the host (below), or use the
+[native install](https://github.com/hexawulf/PiDeck#install), to get all of them.
 
 ## Add your machines (agents)
 
