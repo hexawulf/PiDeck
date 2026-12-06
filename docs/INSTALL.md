@@ -798,6 +798,34 @@ What to expect on DSM:
   then `kill "$(cat ~/pideck-agent/agent.pid)"`
   and run the start script again. Update agents before the hub.
 
+## Alert notifications
+
+PiDeck opens alerts for temperature, disk, failed services and offline hosts (thresholds under
+**Alert policies** on the **All hosts** page, where each host card can also be muted with a quiet
+window). Add one or more channels
+under **Settings → Alert Notifications** and press **Send test**:
+
+| Type | Target URL | Secret | What it receives |
+|---|---|---|---|
+| ntfy | `https://ntfy.sh/<topic>` (or your own server) | access token (optional) | one push per alert opened and resolved |
+| Webhook | your HTTPS endpoint | HMAC key (optional) | JSON per alert opened and resolved, signed with `X-PiDeck-Signature-256` |
+| Uptime Kuma | the push monitor's URL | taken from the URL | the fleet's state, once a minute |
+
+**Uptime Kuma (3.2).** PiDeck keeps a Kuma *Push* monitor in step with the fleet. It pushes
+`down` while any alert is open on a host outside a quiet window and `up` otherwise, with up to three
+alerts in the message. Kuma then notifies you through whatever it already uses (Telegram, e-mail, …),
+and because PiDeck pushes every minute, a stopped hub turns the monitor red as well.
+
+1. In Kuma, add a monitor of type **Push**, set **Heartbeat Interval** to `180` seconds and copy its
+   push URL (`https://kuma.example.org/api/push/<token>?status=up&msg=OK&ping=`).
+2. In PiDeck, add a channel of type **Uptime Kuma (push monitor)** and paste the URL as it is. PiDeck
+   moves the token into the masked secret and stores only `https://kuma.example.org/api/push/`.
+3. Press **Send test**: the monitor turns green. From the next minute on it shows the real state.
+
+Kuma notifies on a change from up to down, not for every new alert while it is already down; use
+ntfy or a webhook next to it if you want a message per alert. A Kuma on your LAN (not reached through
+a public name) needs `PIDECK_NOTIFY_ALLOW_PRIVATE=1` on the hub, and plain `http://` only works then.
+
 ## Docker
 
 PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container image (`0xwulf/pideck`) with three Compose profiles:

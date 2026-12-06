@@ -11,7 +11,7 @@ flowchart LR
   B[Browser] -->|Same-origin HTTPS session| H[Hub API & SPA]
   H -->|Hub-only DB access| DB[(PostgreSQL 18)]
   H -->|Bearer token; fixed GET allowlist| A[Remote Agent / Fixture Agent]
-  H -->|DNS-pinned HTTPS egress| N[Webhook / ntfy]
+  H -->|DNS-pinned HTTPS egress| N[Webhook / ntfy / Kuma]
   H -->|Local /proc, /sys & bounded actions| OS[Hub Host]
   A -->|Read-only probes| AO[Agent Host]
 ```
@@ -66,6 +66,12 @@ sequenceDiagram
     D-->>D: Scrub secret from error & retain last 50 deliveries/channel
   end
 ```
+
+Uptime Kuma channels (3.2) take no part in the per-event flow above. At the end of every sampler tick,
+inside the advisory lock, the sampler calls `pushState(openAlerts)`: each enabled Kuma channel gets
+`…/api/push/<token>?status=down` while any alert is open on a host outside a quiet window, `status=up`
+otherwise, with up to three alerts in `msg`. Kuma marks the monitor down when the pushes stop, so a
+stuck sampler or a dead hub alerts too. Delivery rows are written only on a change.
 
 ## Container Deployment & Fixture Agents
 

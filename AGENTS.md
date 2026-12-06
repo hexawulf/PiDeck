@@ -53,6 +53,6 @@ Hub (Express 5 · server/routes.ts -> server/routes/* -> server/services/*)
    ├──► PostgreSQL 18 (users, sessions, historical_metrics, historical_rollups 90d,
    │                   alerts, alert_policies, quiet_windows, fleet_inventory, notifications)
    ├──► Remote / Fixture Agents (Bearer SHA-256 · GET allowlist · DB-free)
-   ├──► Webhook / ntfy Receivers (DNS-pinned SSRF guard · HMAC / Bearer)
+   ├──► Webhook / ntfy / Kuma push Receivers (DNS-pinned SSRF guard · HMAC / Bearer / token in secret)
    └──► Hub Host (/proc, /sys, systemd read-only, Docker, PM2, cron, apt)
 ```

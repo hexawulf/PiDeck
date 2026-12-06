@@ -30,7 +30,7 @@ export type UpdateChannelInput = Partial<{
 export type NewDeliveryInput = {
   channelId: number;
   alertId: number | null;
-  event: "opened" | "resolved" | "test";
+  event: "opened" | "resolved" | "test" | "state";
   hostId: string;
   alertType: string;
   status: "sent" | "failed" | "suppressed" | "rate_limited";

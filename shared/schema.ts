@@ -245,7 +245,7 @@ export const fleetInventorySnapshots = pgTable("fleet_inventory_snapshots", {
 export const notificationChannels = pgTable("notification_channels", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  type: text("type").notNull(), // "webhook" | "ntfy"
+  type: text("type").notNull(), // "webhook" | "ntfy" | "kuma" (no migration: free text)
   url: text("url").notNull(),
   secret: text("secret"),
   enabled: boolean("enabled").notNull().default(true),
@@ -270,7 +270,8 @@ export const notificationDeliveries = pgTable("notification_deliveries", {
   index("notification_deliveries_dedupe_idx").on(t.channelId, t.alertId, t.event),
 ]);
 
-export const notificationChannelTypeSchema = z.enum(["webhook", "ntfy"]);
+/** kuma (3.2): an Uptime Kuma push monitor that mirrors the fleet's open-alert state every sampler tick. */
+export const notificationChannelTypeSchema = z.enum(["webhook", "ntfy", "kuma"]);
 export type NotificationChannelType = z.infer<typeof notificationChannelTypeSchema>;
 
 const notificationUrlSchema = z.string().trim().min(8).max(512).refine((raw) => {
@@ -317,7 +318,7 @@ export type NotificationDeliveryView = {
   channelId: number;
   channelName?: string;
   alertId: number | null;
-  event: "opened" | "resolved" | "test";
+  event: "opened" | "resolved" | "test" | "state";
   hostId: string;
   alertType: string;
   status: "sent" | "failed" | "suppressed" | "rate_limited";

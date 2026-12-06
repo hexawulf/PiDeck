@@ -35,12 +35,12 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `PUT` | `/api/alert-policies` | Update alert policy thresholds with bounds and hysteresis validation |
 | `GET` | `/api/quiet-windows` | List currently active fleet-wide and per-host quiet windows |
 | `POST` | `/api/quiet-windows` | Create a bounded quiet window (`{ "hostId"?: "<id>", "durationMinutes": 5..10080 }`) |
-| `GET` | `/api/notifications/channels` | List configured webhook / ntfy channels (secrets masked as `hasSecret` boolean) |
-| `POST` | `/api/notifications/channels` | Create a webhook or ntfy notification channel (enforces HTTPS + SSRF egress validation) |
+| `GET` | `/api/notifications/channels` | List configured webhook / ntfy / Kuma channels (secrets masked as `hasSecret` boolean) |
+| `POST` | `/api/notifications/channels` | Create a webhook, ntfy or Kuma (`type: "kuma"`) channel (enforces HTTPS + SSRF egress validation). For Kuma, the pasted push URL's token moves into the masked secret and only `…/api/push/` is stored |
 | `PUT` | `/api/notifications/channels/:id` | Update a notification channel (preserves existing secret unless replaced or cleared) |
 | `DELETE` | `/api/notifications/channels/:id` | Delete a notification channel and cascade its delivery log |
 | `POST` | `/api/notifications/channels/:id/test` | Send an immediate test delivery through the DNS-pinned SSRF guard and record its result |
-| `GET` | `/api/notifications/deliveries` | List recent notification deliveries (up to last 50 per channel; optional `?channelId=<id>`) |
+| `GET` | `/api/notifications/deliveries` | List recent notification deliveries (up to last 50 per channel; optional `?channelId=<id>`). Kuma channels log `event: "state"` rows only when the fleet state changes or pushes start/stop failing |
 
 ## Diagnostics
 

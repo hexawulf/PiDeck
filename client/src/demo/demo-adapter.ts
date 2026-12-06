@@ -207,6 +207,16 @@ export function createDemoAdapter(opts: { clock?: () => number; seed?: number; n
             createdAt: new Date(nowMs - 86_400_000 * 7).toISOString(),
             updatedAt: new Date(nowMs - 86_400_000 * 2).toISOString(),
           },
+          {
+            id: 2,
+            name: "Uptime Kuma (synthetic)",
+            type: "kuma",
+            url: "https://status.example.org/api/push/",
+            hasSecret: true,
+            enabled: true,
+            createdAt: new Date(nowMs - 86_400_000 * 3).toISOString(),
+            updatedAt: new Date(nowMs - 86_400_000 * 3).toISOString(),
+          },
         ],
       });
     }
@@ -226,6 +236,20 @@ export function createDemoAdapter(opts: { clock?: () => number; seed?: number; n
             attempts: 1,
             error: null,
             createdAt: new Date(nowMs - 15 * 60_000).toISOString(),
+          },
+          {
+            id: 2,
+            channelId: 2,
+            channelName: "Uptime Kuma (synthetic)",
+            alertId: null,
+            event: "state",
+            hostId: "fleet",
+            alertType: "1 open",
+            status: "sent",
+            httpStatus: 200,
+            attempts: 1,
+            error: null,
+            createdAt: new Date(nowMs - 15 * 60_000 + 2_000).toISOString(),
           },
         ],
       });

@@ -4,6 +4,7 @@ import {
   hubNotifications,
   notifyEgressOptions,
   pgNotificationStore,
+  splitKumaPushUrl,
   toChannelView,
   toDeliveryView,
   validateNotificationUrlSyntax,
@@ -24,6 +25,12 @@ function parsePositiveId(raw: string | string[] | undefined): number | null {
   const id = Number(raw);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
+
+// Kuma: the URL keeps "<base>/api/push/", the token moves into the (masked) secret.
+const KUMA_URL_ERROR = "Paste the Uptime Kuma push URL (https://…/api/push/<token>)";
+const KUMA_TOKEN_ERROR = "The Kuma push URL needs its push token (https://…/api/push/<token>)";
+
+const cleanSecret = (raw: string | null | undefined) => (raw && raw.trim().length > 0 ? raw : null);
 
 export function registerNotificationRoutes(
   app: Express,
@@ -50,7 +57,16 @@ export function registerNotificationRoutes(
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid notification channel", errors: parsed.error.issues });
     }
-    const urlCheck = validateNotificationUrlSyntax(parsed.data.url, egressOptions());
+    let url = parsed.data.url;
+    let secret = cleanSecret(parsed.data.secret);
+    if (parsed.data.type === "kuma") {
+      const kuma = splitKumaPushUrl(url);
+      if (!kuma) return res.status(400).json({ message: KUMA_URL_ERROR });
+      url = kuma.base;
+      secret = kuma.token ?? secret;
+      if (!secret) return res.status(400).json({ message: KUMA_TOKEN_ERROR });
+    }
+    const urlCheck = validateNotificationUrlSyntax(url, egressOptions());
     if (!urlCheck.ok) {
       return res.status(400).json({ message: urlCheck.error });
     }
@@ -59,8 +75,8 @@ export function registerNotificationRoutes(
         {
           name: parsed.data.name,
           type: parsed.data.type,
-          url: parsed.data.url,
-          secret: parsed.data.secret && parsed.data.secret.trim().length > 0 ? parsed.data.secret : null,
+          url,
+          secret,
           enabled: parsed.data.enabled,
         },
         now(),
@@ -82,10 +98,6 @@ export function registerNotificationRoutes(
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid notification channel update", errors: parsed.error.issues });
     }
-    if (parsed.data.url !== undefined) {
-      const urlCheck = validateNotificationUrlSyntax(parsed.data.url, egressOptions());
-      if (!urlCheck.ok) return res.status(400).json({ message: urlCheck.error });
-    }
     try {
       const patch: Parameters<NotificationStore["updateChannel"]>[1] = {};
       if (parsed.data.name !== undefined) patch.name = parsed.data.name;
@@ -93,8 +105,24 @@ export function registerNotificationRoutes(
       if (parsed.data.url !== undefined) patch.url = parsed.data.url;
       if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
       // Preserve existing secret unless caller explicitly passed a new value or null/"".
-      if (parsed.data.secret !== undefined) {
-        patch.secret = parsed.data.secret && parsed.data.secret.trim().length > 0 ? parsed.data.secret : null;
+      if (parsed.data.secret !== undefined) patch.secret = cleanSecret(parsed.data.secret);
+
+      const touchesTarget = parsed.data.type !== undefined || parsed.data.url !== undefined || parsed.data.secret !== undefined;
+      if (touchesTarget) {
+        const existing = await store.getChannel(id);
+        if (!existing) return res.status(404).json({ message: "Notification channel not found" });
+        if ((patch.type ?? existing.type) === "kuma") {
+          const kuma = splitKumaPushUrl(patch.url ?? existing.url);
+          if (!kuma) return res.status(400).json({ message: KUMA_URL_ERROR });
+          if (patch.url !== undefined || patch.type !== undefined) patch.url = kuma.base;
+          if (kuma.token) patch.secret = kuma.token;
+          const finalSecret = patch.secret !== undefined ? patch.secret : existing.secret;
+          if (!finalSecret) return res.status(400).json({ message: KUMA_TOKEN_ERROR });
+        }
+        if (patch.url !== undefined) {
+          const urlCheck = validateNotificationUrlSyntax(patch.url, egressOptions());
+          if (!urlCheck.ok) return res.status(400).json({ message: urlCheck.error });
+        }
       }
       const updated = await store.updateChannel(id, patch, now());
       if (!updated) return res.status(404).json({ message: "Notification channel not found" });
