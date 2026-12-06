@@ -1,0 +1,165 @@
+# 🍓 PiDeck
+
+**One dashboard for every Raspberry Pi and Linux box you run.**
+
+Live metrics, 90-day history, logs, Docker and pm2, cron, systemd services, and alerts to your phone.
+A hub with a login and a database, plus small read-only agents on every other machine.
+
+**[Try the live demo →](https://pideck.dev/demo)** (no login, synthetic data) ·
+**[GitHub](https://github.com/hexawulf/PiDeck)** ·
+**[Install guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md)** ·
+**[Changelog](https://github.com/hexawulf/PiDeck/blob/main/CHANGELOG.md)**
+
+![PiDeck dashboard: CPU, memory, temperature, disks and network widgets for one host](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/dashboard.png)
+
+## Supported tags
+
+| Tag | What it is |
+|---|---|
+| `3.1.0`, `3.1` | The current release. Pin this in production. |
+| `latest` | Always the newest release. |
+
+Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
+
+## Try it in 1 minute
+
+A hub, PostgreSQL 18 and three synthetic agents (`pi-media`, `vps-edge`, `nas`), all on your machine:
+
+```sh
+mkdir pideck-demo && cd pideck-demo
+curl -fsSLO https://raw.githubusercontent.com/hexawulf/PiDeck/main/compose.demo.yaml
+docker compose -f compose.demo.yaml pull
+docker compose -f compose.demo.yaml up -d --no-build --wait
+docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
+```
+
+Open `http://127.0.0.1:5006` and sign in with that password. Remove everything with
+`docker compose -f compose.demo.yaml down -v`.
+
+| All hosts | Logs |
+|---|---|
+| ![All hosts overview with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/hosts.png) | ![Virtualised log viewer with filters and search](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/logs.png) |
+| **Apps** | **Command palette** |
+| ![Docker and pm2 apps](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/apps.png) | ![Command palette, opened with Ctrl/Cmd K](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/palette.png) |
+
+## What you get
+
+- **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
+- **Your whole fleet:** read-only agents report to one hub; the All hosts page shows status, alerts and sparklines.
+- **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
+- **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy or a signed webhook.
+- **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
+- **Apps and cron:** Docker, pm2, systemd services and readable cron schedules.
+
+## Run the hub
+
+Save this as `compose.yaml`:
+
+```yaml
+services:
+  hub:
+    image: 0xwulf/pideck:3.1.0
+    environment:
+      NODE_ENV: production
+      PORT: "5006"
+      PIDECK_BIND: "0.0.0.0"
+      DATABASE_URL: postgres://pideck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/pideck
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (32+ chars)}
+      TRUST_PROXY: "1"                     # behind one reverse proxy
+      # PIDECK_INSECURE_HTTP: "1"          # plain-HTTP login on a trusted LAN only
+      # PIDECK_HOSTS: pi5=http://192.0.2.10:5016,nas=http://192.0.2.20:5016
+      # PIDECK_HOST_TOKEN_PI5: <token printed by the agent installer>
+      # PIDECK_HOST_TOKEN_NAS: <token printed by the agent installer>
+    ports:
+      - "127.0.0.1:5006:5006"              # put a TLS reverse proxy in front
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: pideck
+      POSTGRES_DB: pideck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql          # PostgreSQL 18+: mount the parent dir
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pideck -d pideck"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+```
+
+Then start it:
+
+```sh
+printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env
+chmod 600 .env
+docker compose up -d --wait
+docker compose logs hub | grep "Initial admin password"
+```
+
+On first start the hub applies its database migrations and prints a one-time admin password
+(never written to disk). `GET /healthz` answers `204` when it is up. Sign in, then change the
+password under **Settings** and add an alert channel under **Settings → Alert Notifications**.
+
+**Host metrics:** inside a container the hub sees the container, not the machine. To chart the
+host's CPU, memory, disks, network and temperature, mount `/proc` and `/sys` read-only:
+
+```yaml
+    environment:
+      PIDECK_PROC_ROOT: /host/proc
+      PIDECK_SYS_ROOT: /host/sys
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+```
+
+Docker, pm2, cron, systemd, NVMe SMART and firewall status are not visible from the container;
+those parts show as unavailable. Run an agent on the host (below) to get all of them.
+
+## Add your machines (agents)
+
+Agents need no database and use about 90 MB of RAM. They read systemd, journald, pm2 and Docker
+on the machine itself, so they run on the host, not in a container:
+
+```sh
+git clone https://github.com/hexawulf/PiDeck.git && cd PiDeck
+./scripts/install.sh --agent --hub-ip <hub-ip>
+```
+
+The installer prints a token once. Put the agent in `PIDECK_HOSTS` and its token in
+`PIDECK_HOST_TOKEN_<ID>` on the hub, then `docker compose up -d`. Details, WireGuard for cloud
+servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md).
+
+## Security
+
+- Runs as UID `10001` under `tini`, with a read-only root filesystem, `cap_drop: ALL` and
+  `no-new-privileges`. No Docker socket mount.
+- Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and
+  cloud-metadata targets for webhooks and ntfy.
+- Each release is pushed only after a Trivy scan (CRITICAL/HIGH) of both architectures passes, with
+  an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
+
+```sh
+gh attestation verify oci://index.docker.io/0xwulf/pideck:3.1.0 --repo hexawulf/PiDeck
+```
+
+Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).
+
+---
+
+Built by Erling Wulf Weinreich (0xWulf) · `dev@0xwulf.dev` · MIT License ·
+[github.com/hexawulf/PiDeck](https://github.com/hexawulf/PiDeck)

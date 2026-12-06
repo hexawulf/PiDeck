@@ -2,6 +2,15 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **`compose.yaml` could not start**: the PostgreSQL 18 image refuses a volume at `/var/lib/postgresql/data`, so the production stack never became healthy. The volume now mounts at `/var/lib/postgresql`. CI's `docker` job now boots `compose.yaml` + `compose.host.yaml`, restarts it and checks that the data survived (until now it only booted the volume-less demo stack).
+- **docs/INSTALL.md**: `/healthz` answers `204` (not `{"ok":true}`), and plain-HTTP login uses `PIDECK_INSECURE_HTTP=1` (there is no `COOKIE_SECURE`).
+
+### Documentation
+- **`docs/DOCKERHUB.md`**: the Docker Hub overview for `0xwulf/pideck` (quick start, production compose, host metrics, agents, verification), with absolute screenshot URLs.
+
 ## [3.1.0] - 2026-12-06
 
 ### Added
