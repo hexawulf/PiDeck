@@ -40,7 +40,11 @@ To see everything:
   and run `./scripts/install.sh` ([install guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md)), or
 - **Keep the Docker hub and add a native agent** on the same machine (`./scripts/install.sh --agent`,
   see *Add your machines* below). The agent reads the host natively and the hub shows it as one
-  more host, with all rows ✅.
+  more host. The agent is read-only, so it covers most rows, but not all of them: containers,
+  pm2 apps, systemd services and the reboot-required notice work as installed; NVMe health,
+  firewall and Pi power status need `--sudoers`; host logs need `PIDECK_AGENT_LOGS=on`
+  ([remote logs](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md#remote-logs-26)).
+  Cron jobs and system update need the native install.
 
 ## Supported tags
 
