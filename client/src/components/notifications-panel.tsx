@@ -183,7 +183,7 @@ export default function NotificationsPanel() {
             Alert Notifications
           </h2>
           <CardDescription className="text-pi-text-muted">
-            Send alert open and resolve events to HTTPS webhooks or ntfy topics. Respects quiet windows and blocks private/metadata targets by default.
+            Send alert open and resolve events to HTTPS webhooks or ntfy topics, or mirror the fleet&apos;s alert state to an Uptime Kuma push monitor. Respects quiet windows and blocks private/metadata targets by default.
           </CardDescription>
         </div>
         {!formOpen && (
@@ -241,6 +241,7 @@ export default function NotificationsPanel() {
                 >
                   <option value="webhook">Webhook (JSON POST)</option>
                   <option value="ntfy">ntfy (Topic URL)</option>
+                  <option value="kuma">Uptime Kuma (push monitor)</option>
                 </select>
               </div>
             </div>
@@ -252,15 +253,33 @@ export default function NotificationsPanel() {
                 id="notif-url"
                 type="url"
                 required
-                placeholder={form.type === "ntfy" ? "https://ntfy.sh/my-pideck-alerts" : "https://hooks.example.org/pideck"}
+                placeholder={
+                  form.type === "ntfy"
+                    ? "https://ntfy.sh/my-pideck-alerts"
+                    : form.type === "kuma"
+                      ? "https://kuma.example.org/api/push/AbCdEf1234"
+                      : "https://hooks.example.org/pideck"
+                }
+                aria-describedby={form.type === "kuma" ? "notif-url-help" : undefined}
                 value={form.url}
                 onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
               />
+              {form.type === "kuma" && (
+                <p id="notif-url-help" className="text-xs text-pi-text-muted" data-testid="kuma-help">
+                  Paste the push URL from your Kuma push monitor. PiDeck keeps the token as a masked secret and pushes
+                  &ldquo;down&rdquo; while any alert is open (outside quiet windows), &ldquo;up&rdquo; otherwise, once a minute.
+                  Set the monitor&apos;s heartbeat interval to 180 seconds, so a stopped hub turns it red too.
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="notif-secret">
-                {form.type === "ntfy" ? "Bearer token (optional)" : "HMAC signing secret (optional)"}
+                {form.type === "ntfy"
+                  ? "Bearer token (optional)"
+                  : form.type === "kuma"
+                    ? "Push token (taken from the URL)"
+                    : "HMAC signing secret (optional)"}
               </Label>
               <Input
                 className="bg-pi-input text-pi-text placeholder:text-pi-text-muted border-pi-border focus:ring-pi-accent"
@@ -309,7 +328,7 @@ export default function NotificationsPanel() {
             <p className="text-sm text-pi-text-muted">Loading notification channels…</p>
           ) : channels.length === 0 ? (
             <p className="text-sm text-pi-text-muted rounded-md border border-dashed border-pi-border p-4">
-              No notification channels configured yet. Add a webhook or ntfy topic to receive alert open and resolve events.
+              No notification channels configured yet. Add a webhook, an ntfy topic or an Uptime Kuma push monitor.
             </p>
           ) : (
             <ul className="space-y-2" data-testid="notification-channel-list">

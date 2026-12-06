@@ -26,7 +26,8 @@ import type { SampleOutcome } from "../hosts";
 import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./counters";
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
-import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict } from "./alerts";
+import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
+import { hubNotifications } from "./notifications";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
@@ -145,6 +146,8 @@ export type TickDeps = {
   loadAlertPolicy?: typeof getAlertPolicy;
   pruneQuietWindows?: typeof pruneExpiredQuietWindows;
   inventoryStore?: InventoryStore;
+  /** 3.2: mirror the open-alert state to Uptime Kuma push channels once per tick. */
+  pushAlertState?: (open: Alert[], labelOf: (hostId: string) => string) => Promise<unknown>;
 };
 
 /** The production tick for every host. Each host keeps its own previous counters. */
@@ -162,6 +165,7 @@ export function createSampleTick({
   loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
   pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
   inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
+  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : (open, labelOf) => hubNotifications().pushState(open, labelOf),
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
@@ -344,6 +348,10 @@ export function createSampleTick({
       await recordInventorySnapshots(inventory, inventoryStore, new Date(t));
       await inventoryStore.prune(new Date(t - INVENTORY_RETENTION_MS));
       for (const p of polls) await evaluateAlerts(p, t, policy);
+      // Inside the lock, so only one hub pushes; not awaited, so a slow Kuma never delays the tick.
+      void pushAlertState(alerts.openAlerts(), (id) => byHost.get(id)?.label ?? id).catch((err: unknown) => {
+        logger.warn(`[sampler] Kuma state push failed: ${err instanceof Error ? err.message : "unknown"}`);
+      });
     });
   };
 }

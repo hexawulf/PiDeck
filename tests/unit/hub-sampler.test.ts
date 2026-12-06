@@ -31,7 +31,7 @@ const counters = (n: number, over: Partial<RawCounters> = {}): RawCounters => ({
 
 type Fleet = Record<string, "good" | "old" | "badtoken" | "down" | "slow" | "sluggish">;
 
-function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), latest = new Map<string, HistoryPoint>(), agentTimeoutMs = 40, timeouts = {} as Record<string, number> } = {}) {
+function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), latest = new Map<string, HistoryPoint>(), agentTimeoutMs = 40, timeouts = {} as Record<string, number>, pushAlertState = undefined as ((open: Alert[], labelOf: (id: string) => string) => Promise<unknown>) | undefined } = {}) {
   let clock = T0;
   let tickNo = 0;
   const agentTemp: Record<string, number> = {};
@@ -78,6 +78,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
     logger,
     hostTimeoutMs: 60,
     tickBudgetMs: 200,
+    ...(pushAlertState ? { pushAlertState } : {}),
   });
   const run = async (n = 1) => {
     for (let i = 0; i < n; i++) {
@@ -195,6 +196,29 @@ describe("hub sampler: alerts per host", () => {
     await s.run(1);
     expect(open(s)).toEqual([]);
     expect(s.store.rows[0].resolvedAt).not.toBeNull();
+  });
+
+  it("pushes the open-alert state with host labels once per tick, only while holding the lock (Kuma, 3.2)", async () => {
+    const pushes: Array<{ open: Alert[]; label: string }> = [];
+    const pushAlertState = vi.fn(async (openAlerts: Alert[], labelOf: (id: string) => string) => {
+      pushes.push({ open: openAlerts, label: labelOf("good") });
+    });
+    const s = setup({ good: "good" }, { pushAlertState });
+    await s.run(1);
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toEqual({ open: [], label: "GOOD" });
+    s.agentTemp.good = 75;
+    await s.run(2);
+    expect(pushes).toHaveLength(3);
+    expect(pushes[2].open).toEqual([expect.objectContaining({ hostId: "good", type: "temperature" })]);
+    s.lock.held = false; // another hub instance holds the lock: it pushes, this one doesn't
+    await s.run(1);
+    expect(pushes).toHaveLength(3);
+    s.lock.held = true;
+    pushAlertState.mockRejectedValueOnce(new Error("kuma down"));
+    await s.run(1); // a failing push never fails the tick
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.logger.warn).toHaveBeenCalledWith(expect.stringContaining("Kuma state push failed: kuma down"));
   });
 
   it("temperature hysteresis: a host hovering around 70 °C does not flap (PD-19)", async () => {

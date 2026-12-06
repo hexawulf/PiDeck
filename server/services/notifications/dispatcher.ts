@@ -3,7 +3,7 @@
 import type { NotificationChannelRow, NotificationChannelType, NotificationDeliveryRow } from "@shared/schema";
 import type { Alert } from "../alerts";
 import { activeQuietWindows, isQuiet, type QuietWindowView } from "../alert-policies";
-import { getNotificationAdapter, type NotificationPayload } from "./adapters";
+import { getNotificationAdapter, KUMA_MSG_MAX, type NotificationPayload } from "./adapters";
 import { notifyEgressOptions, sendPinnedNotificationRequest, type EgressPolicyOptions, type EgressResult } from "./egress";
 import { pgNotificationStore, scrubNotificationError, type NotificationStore } from "./store";
 
@@ -53,22 +53,38 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
     return true;
   }
 
+  type DeliverOptions = {
+    skipDedupe?: boolean;
+    skipQuietCheck?: boolean;
+    skipRateLimit?: boolean;
+    /** Decide after the attempt whether to write a delivery row (Kuma state pushes record changes only). */
+    shouldRecord?: (ok: boolean) => boolean;
+  };
+
   async function deliverToChannel(
     channel: NotificationChannelRow,
     payload: NotificationPayload,
-    options: { skipDedupe?: boolean; skipQuietCheck?: boolean } = {},
+    options: DeliverOptions = {},
   ): Promise<NotificationDeliveryRow | null> {
+    return (await deliver(channel, payload, options)).row;
+  }
+
+  async function deliver(
+    channel: NotificationChannelRow,
+    payload: NotificationPayload,
+    options: DeliverOptions = {},
+  ): Promise<{ row: NotificationDeliveryRow | null; ok: boolean }> {
     const at = now();
 
     if (!options.skipDedupe && payload.alertId !== null && (payload.event === "opened" || payload.event === "resolved")) {
       const alreadySent = await store.hasSentDelivery(channel.id, payload.alertId, payload.event);
-      if (alreadySent) return null;
+      if (alreadySent) return { row: null, ok: true };
     }
 
     if (!options.skipQuietCheck && payload.event !== "test") {
       const windows = await loadQuietWindows(at);
       if (isQuiet(windows, payload.hostId)) {
-        return store.recordDelivery({
+        const row = await store.recordDelivery({
           channelId: channel.id,
           alertId: payload.alertId,
           event: payload.event,
@@ -80,11 +96,12 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
           error: "Suppressed by active quiet window",
           createdAt: at,
         });
+        return { row, ok: true };
       }
     }
 
-    if (!allowChannelSend(channel.id, at.getTime())) {
-      return store.recordDelivery({
+    if (!options.skipRateLimit && !allowChannelSend(channel.id, at.getTime())) {
+      const row = await store.recordDelivery({
         channelId: channel.id,
         alertId: payload.alertId,
         event: payload.event,
@@ -96,20 +113,20 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
         error: `Rate limit exceeded (max ${maxPerMinute}/min per channel)`,
         createdAt: at,
       });
+      return { row, ok: false };
     }
 
     const adapter = getNotificationAdapter(channel.type as NotificationChannelType);
-    const req = adapter.buildRequest(
-      {
-        id: channel.id,
-        name: channel.name,
-        type: channel.type as NotificationChannelType,
-        url: channel.url,
-        secret: channel.secret,
-        enabled: channel.enabled,
-      },
-      payload,
-    );
+    const config = {
+      id: channel.id,
+      name: channel.name,
+      type: channel.type as NotificationChannelType,
+      url: channel.url,
+      secret: channel.secret,
+      enabled: channel.enabled,
+    };
+    const req = adapter.buildRequest(config, payload);
+    const target = adapter.buildUrl ? adapter.buildUrl(config, payload) : channel.url;
 
     const eOpts = egressOptions();
     let attempts = 0;
@@ -117,18 +134,20 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       attempts = attempt;
-      lastResult = await send(channel.url, { method: "POST", headers: req.headers, body: req.body }, eOpts);
+      lastResult = await send(target, { method: "POST", headers: req.headers, body: req.body }, eOpts);
       if (lastResult.ok || !lastResult.retryable || attempt === MAX_ATTEMPTS) break;
       const delay = retryDelays[attempt - 1] ?? 500;
       if (delay > 0) await sleep(delay);
     }
 
     const safeError = lastResult.ok ? null : scrubNotificationError(lastResult.error, channel.secret);
-    if (!lastResult.ok) {
+    const record = options.shouldRecord ? options.shouldRecord(lastResult.ok) : true;
+    if (!lastResult.ok && record) {
       logger.warn(`[notifications] channel=${channel.id} event=${payload.event} host=${payload.hostId} failed after ${attempts} attempt(s): ${safeError}`);
     }
 
-    return store.recordDelivery({
+    if (!record) return { row: null, ok: lastResult.ok };
+    const row = await store.recordDelivery({
       channelId: channel.id,
       alertId: payload.alertId,
       event: payload.event,
@@ -140,11 +159,16 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       error: safeError,
       createdAt: now(),
     });
+    return { row, ok: lastResult.ok };
   }
+
+  // Kuma channels: last pushed state per channel, to record history only on a change.
+  const kumaLast = new Map<number, { status: "up" | "down"; alertKeys: string; ok: boolean }>();
 
   return {
     async dispatchAlert(event: "opened" | "resolved", alert: Alert, hostLabel = alert.hostId): Promise<NotificationDeliveryRow[]> {
-      const channels = (await store.listChannels()).filter((c) => c.enabled);
+      // Kuma channels mirror the whole fleet's state in pushState() instead of per-event messages.
+      const channels = (await store.listChannels()).filter((c) => c.enabled && c.type !== "kuma");
       if (channels.length === 0) return [];
       const payload: NotificationPayload = {
         event,
@@ -182,7 +206,65 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       };
       return deliverToChannel(channel, payload, { skipDedupe: true, skipQuietCheck: true });
     },
+
+    /**
+     * Push the fleet's alert state to every enabled Kuma channel (called once per
+     * sampler tick). Down while any alert is open on a host outside a quiet window,
+     * up otherwise. Kuma marks the monitor down when the pushes stop, so a stuck
+     * sampler alerts too. A delivery row is written only when the status or the
+     * set of open alerts changes, and on the first failure and the recovery.
+     */
+    async pushState(open: Alert[], labelOf: (hostId: string) => string = (id) => id): Promise<NotificationDeliveryRow[]> {
+      const channels = (await store.listChannels()).filter((c) => c.enabled && c.type === "kuma");
+      if (channels.length === 0) return [];
+      const at = now();
+      const windows = await loadQuietWindows(at);
+      const active = open.filter((a) => !isQuiet(windows, a.hostId));
+      const quietCount = open.length - active.length;
+      const status: "up" | "down" = active.length > 0 ? "down" : "up";
+      const message = kumaStateMessage(active, quietCount, labelOf);
+      const alertKeys = active.map((a) => a.id).sort((x, y) => x - y).join(",");
+      const payload: NotificationPayload = {
+        event: "state",
+        alertId: null,
+        hostId: "fleet",
+        hostLabel: "Fleet",
+        alertType: status === "down" ? `${active.length} open` : "ok",
+        severity: status === "up" ? "info" : active.some((a) => a.severity === "critical") ? "critical" : "warning",
+        message,
+        timestamp: at.toISOString(),
+        state: { status, message },
+      };
+      const rows: NotificationDeliveryRow[] = [];
+      for (const ch of channels) {
+        const prev = kumaLast.get(ch.id);
+        const changed = !prev || prev.status !== status || prev.alertKeys !== alertKeys;
+        try {
+          const { row, ok } = await deliver(ch, payload, {
+            skipDedupe: true,
+            skipQuietCheck: true,
+            skipRateLimit: true,
+            shouldRecord: (ok) => changed || ok !== (prev?.ok ?? true),
+          });
+          kumaLast.set(ch.id, { status, alertKeys, ok });
+          if (row) rows.push(row);
+        } catch (err) {
+          logger.error(`[notifications] channel=${ch.id} kuma push error:`, scrubNotificationError(err instanceof Error ? err.message : "unknown", ch.secret));
+        }
+      }
+      return rows;
+    },
   };
+}
+
+/** "2 open alerts: pi5: Temperature above 70 °C (81.2 °C); nas: Disk 92 % full" (Kuma shows it on the monitor). */
+export function kumaStateMessage(active: Alert[], quietCount: number, labelOf: (hostId: string) => string): string {
+  const quiet = quietCount > 0 ? ` (${quietCount} in quiet windows)` : "";
+  if (active.length === 0) return `OK: no open alerts${quiet}`;
+  const shown = active.slice(0, 3).map((a) => `${labelOf(a.hostId)}: ${a.message || a.type}`);
+  const more = active.length > 3 ? `; +${active.length - 3} more` : "";
+  const head = `${active.length} open alert${active.length === 1 ? "" : "s"}: `;
+  return `${head}${shown.join("; ")}${more}${quiet}`.replace(/[\r\n]+/g, " ").slice(0, KUMA_MSG_MAX);
 }
 
 export type NotificationDispatcher = ReturnType<typeof createNotificationDispatcher>;

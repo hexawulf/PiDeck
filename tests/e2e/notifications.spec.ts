@@ -82,3 +82,52 @@ test("configure webhook channel, block metadata SSRF, send signed test, and dele
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+
+test("Uptime Kuma channel: pasted push URL keeps the token secret, test pushes status=up (3.2)", async ({ page }) => {
+  const hits: URL[] = [];
+  const server = http.createServer((req, res) => {
+    hits.push(new URL(req.url ?? "/", "http://127.0.0.1"));
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json");
+    res.end('{"ok":true}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("expected tcp address");
+  const token = "e2eKumaPushToken777";
+  const base = `http://127.0.0.1:${addr.port}/api/push/`;
+
+  try {
+    await page.goto("/settings");
+    const panel = page.getByTestId("notifications-panel");
+    await page.getByTestId("add-notification-channel").click();
+    await page.fill("#notif-name", "E2E Kuma");
+    await page.selectOption("#notif-type", "kuma");
+    await expect(page.getByTestId("kuma-help")).toContainText("180 seconds");
+    await expect(page.locator("label[for='notif-secret']")).toHaveText("Push token (taken from the URL)");
+    await page.fill("#notif-url", `${base}${token}?status=up&msg=OK&ping=`);
+    await page.getByTestId("save-notification-channel").click();
+    await expect(page.getByTestId("notification-feedback")).toContainText("Notification channel added");
+
+    const item = panel.locator("li", { hasText: "E2E Kuma" });
+    await expect(item).toContainText(base);
+    await expect(item).toContainText("Secret set");
+    await expect(panel).not.toContainText(token);
+    const channelsText = await page.evaluate(async () => (await fetch("/api/notifications/channels")).text());
+    expect(channelsText).not.toContain(token);
+
+    await item.locator("[data-testid^='test-channel-']").click();
+    await expect(page.getByTestId("notification-feedback")).toContainText("Test notification delivered");
+    const test = hits.find((u) => u.searchParams.get("msg")?.startsWith("Test notification"));
+    expect(test?.pathname).toBe(`/api/push/${token}`);
+    expect(test?.searchParams.get("status")).toBe("up");
+
+    const axe = await new AxeBuilder({ page }).include("[data-testid='notifications-panel']").withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+
+    await item.locator("[data-testid^='delete-channel-']").click();
+    await expect(page.getByTestId("notification-feedback")).toContainText("Notification channel removed");
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+  }
+});

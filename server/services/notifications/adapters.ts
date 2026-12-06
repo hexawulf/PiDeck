@@ -1,9 +1,10 @@
-// Notification channel adapters (webhook + ntfy) behind one interface.
+// Notification channel adapters (webhook, ntfy, Uptime Kuma push) behind one interface.
 import crypto from "crypto";
 import type { NotificationChannelType } from "@shared/schema";
 
 export type NotificationPayload = {
-  event: "opened" | "resolved" | "test";
+  /** "state" (3.2): the whole fleet's alert state, sent to Kuma channels once per sampler tick. */
+  event: "opened" | "resolved" | "test" | "state";
   alertId: number | null;
   hostId: string;
   hostLabel: string;
@@ -11,6 +12,8 @@ export type NotificationPayload = {
   severity: "warning" | "critical" | "info";
   message: string;
   timestamp: string;
+  /** Set for event "state": what a Kuma push monitor should show. */
+  state?: { status: "up" | "down"; message: string };
 };
 
 export type NotificationChannelConfig = {
@@ -28,6 +31,8 @@ export interface NotificationAdapter {
     headers: Record<string, string>;
     body: string;
   };
+  /** The request URL when it depends on the payload (Kuma: status and msg in the query). Default: channel.url. */
+  buildUrl?(channel: NotificationChannelConfig, payload: NotificationPayload): string;
 }
 
 const webhookAdapter: NotificationAdapter = {
@@ -85,9 +90,59 @@ const ntfyAdapter: NotificationAdapter = {
   },
 };
 
+// ---- Uptime Kuma push monitor (3.2) ---------------------------------------
+// Kuma's push URL is <base>/api/push/<token>?status=up|down&msg=…&ping=. The token
+// is a credential, so PiDeck keeps it in the channel secret (masked like any other
+// secret) and stores only "<base>/api/push/" as the URL.
+
+export const KUMA_MSG_MAX = 250;
+
+/** Split a pasted Kuma push URL into its base (ending in /api/push/) and token; null if it is not one. */
+export function splitKumaPushUrl(raw: string): { base: string; token: string | null } | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const m = /^(.*\/api\/push)(?:\/([^/]+))?\/?$/.exec(url.pathname);
+  if (!m) return null;
+  let token: string | null = null;
+  if (m[2]) {
+    try {
+      token = decodeURIComponent(m[2]);
+    } catch {
+      return null;
+    }
+  }
+  return { base: `${url.origin}${m[1]}/`, token };
+}
+
+export function kumaPushUrl(base: string, token: string, status: "up" | "down", msg: string): string {
+  const url = new URL(`${base.endsWith("/") ? base : `${base}/`}${encodeURIComponent(token)}`);
+  url.searchParams.set("status", status);
+  url.searchParams.set("msg", msg.replace(/[\r\n]+/g, " ").slice(0, KUMA_MSG_MAX));
+  url.searchParams.set("ping", "");
+  return url.toString();
+}
+
+const kumaAdapter: NotificationAdapter = {
+  type: "kuma",
+  buildRequest() {
+    // Kuma reads everything from the URL; the POST carries no body.
+    return { headers: { "User-Agent": "PiDeck-Notifications/3.2" }, body: "" };
+  },
+  buildUrl(channel, payload) {
+    const status = payload.state?.status ?? (payload.event === "opened" ? "down" : "up");
+    const msg = payload.state?.message ?? payload.message;
+    return kumaPushUrl(channel.url, channel.secret ?? "", status, msg);
+  },
+};
+
 const ADAPTERS: Record<NotificationChannelType, NotificationAdapter> = {
   webhook: webhookAdapter,
   ntfy: ntfyAdapter,
+  kuma: kumaAdapter,
 };
 
 export function getNotificationAdapter(type: NotificationChannelType): NotificationAdapter {
