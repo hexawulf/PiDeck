@@ -2,6 +2,15 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [3.2.1] - 2026-12-06
+
+### Fixed
+- **Docker: the hub described its container, not the host.** With `compose.host.yaml` the hub showed the container id as hostname, the image's Debian as OS, the container's IP, no network interfaces or listening ports (the image has no `ip` or `ss`), one filesystem mounted at `/etc/hosts`, and a reboot check that always said "up to date". It now reads the host through read-only mounts as the unprivileged container user: the host's network namespace and mount table from `/host/proc/1/{net,mounts}`, the hostname and OS from `/etc/hostname` and `/etc/os-release` (new mounts in `compose.host.yaml`, `PIDECK_HOST_ETC`), and the size of the host filesystem that holds `/etc` through `statfs`. History disk usage follows the same filesystem. `PIDECK_HOSTNAME` overrides the name. The reboot check answers `available: false` in a container, and the image sets `PIDECK_DISABLE_SYSTEM_UPDATE=1` (apt cannot update the host from a container). Native installs are unchanged, except that listening ports now fall back to `/proc/net` when `ss` is missing.
+- CI boots `compose.yaml` + `compose.host.yaml` and checks that hostname, OS, root filesystem, ports, interfaces and the reboot check describe the runner.
+
+### Documentation
+- README › "Native install or Docker: what you see": what each install shows, and why the container cannot see Docker, pm2, cron, systemd, host logs, NVMe, firewall or the reboot status.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

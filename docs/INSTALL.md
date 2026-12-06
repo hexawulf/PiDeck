@@ -855,9 +855,9 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose -f compose.yaml -f compose.host.yaml up -d
    ```
 
-   Mounts `/proc` and `/sys` read-only at `/host/proc` and `/host/sys` (`PIDECK_PROC_ROOT=/host/proc`, `PIDECK_SYS_ROOT=/host/sys`) so CPU, memory, thermal, disk, and network counters read the host rather than the container namespace. The container stays unprivileged (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`, UID `10001`).
+   Mounts `/proc` and `/sys` read-only at `/host/proc` and `/host/sys` (`PIDECK_PROC_ROOT`, `PIDECK_SYS_ROOT`), and the host's `/etc/hostname` and `/etc/os-release` at `/host/etc` (`PIDECK_HOST_ETC`, 3.2.1). The hub then reports the host's CPU, memory, temperature, disk I/O and network, its name and OS, its addresses and listening ports (from `/host/proc/1/net`), its mount table, and the usage of the host filesystem that holds `/etc` (normally `/`). `PIDECK_HOSTNAME` overrides the name. The container stays unprivileged (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`, UID `10001`).
 
-   **What requires bare-metal or opt-in access:** NVMe SMART (`smartctl`), UFW firewall status, `vcgencmd` Raspberry Pi power throttling, host `journalctl` / `systemctl`, and Docker container inspection (requires pointing `PIDECK_DOCKER_SOCKET` at a read-only Docker socket proxy). Missing capabilities show calmly as unavailable rather than throwing errors.
+   **What requires a native install or an agent on the host:** other filesystems' usage, NVMe SMART (`smartctl`), the firewall, `vcgencmd` power status, systemd services, journald and host log files, pm2, cron, the reboot-required notice and system updates (the image sets `PIDECK_DISABLE_SYSTEM_UPDATE=1`). Docker containers need `PIDECK_DOCKER_SOCKET` pointed at a read-only socket proxy. Missing parts show as unavailable. See README › [Native install or Docker: what you see](../README.md#native-install-or-docker-what-you-see).
 
    **Container hardening:** The image runs as UID `10001` under `tini`, strips `npm`/`corepack`/`yarn` from the runtime layer, verifies `/healthz`, and is scanned with Trivy (`CRITICAL,HIGH --ignore-unfixed`) plus attested with SPDX SBOM and provenance on every release.
 

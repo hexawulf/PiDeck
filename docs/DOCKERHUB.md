@@ -16,7 +16,7 @@ A hub with a login and a database, plus small read-only agents on every other ma
 
 | Tag | What it is |
 |---|---|
-| `3.2.0`, `3.2` | The current release. Pin this in production. |
+| `3.2.1`, `3.2` | The current release. Pin this in production. |
 | `latest` | Always the newest release. |
 
 Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
@@ -58,7 +58,7 @@ Save this as `compose.yaml`:
 ```yaml
 services:
   hub:
-    image: 0xwulf/pideck:3.2.0
+    image: 0xwulf/pideck:3.2.1
     environment:
       NODE_ENV: production
       PORT: "5006"
@@ -115,20 +115,26 @@ On first start the hub applies its database migrations and prints a one-time adm
 (never written to disk). `GET /healthz` answers `204` when it is up. Sign in, then change the
 password under **Settings** and add an alert channel under **Settings → Alert Notifications**.
 
-**Host metrics:** inside a container the hub sees the container, not the machine. To chart the
-host's CPU, memory, disks, network and temperature, mount `/proc` and `/sys` read-only:
+**The machine it runs on:** inside a container the hub sees the container. To show the host's
+name, OS, CPU, memory, temperature, root disk, addresses, ports and network, add these read-only
+mounts (no extra privileges):
 
 ```yaml
     environment:
       PIDECK_PROC_ROOT: /host/proc
       PIDECK_SYS_ROOT: /host/sys
+      PIDECK_HOST_ETC: /host/etc
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+      - /etc/hostname:/host/etc/hostname:ro
+      - /etc/os-release:/host/etc/os-release:ro
 ```
 
-Docker, pm2, cron, systemd, NVMe SMART and firewall status are not visible from the container;
-those parts show as unavailable. Run an agent on the host (below) to get all of them.
+Docker, pm2, cron, systemd services, host logs, NVMe health, firewall, the reboot notice and system
+updates stay unavailable in the container, and disk usage covers the root filesystem only. Run an
+agent on the host (below) to get all of them. The full comparison:
+[Native install or Docker](https://github.com/hexawulf/PiDeck#native-install-or-docker-what-you-see).
 
 ## Add your machines (agents)
 
@@ -154,7 +160,7 @@ servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/m
   an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
 
 ```sh
-gh attestation verify oci://index.docker.io/0xwulf/pideck:3.2.0 --repo hexawulf/PiDeck
+gh attestation verify oci://index.docker.io/0xwulf/pideck:3.2.1 --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).
