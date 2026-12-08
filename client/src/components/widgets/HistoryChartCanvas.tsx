@@ -49,8 +49,8 @@ export default function HistoryChartCanvas({
             label={{ value: unit, angle: -90, position: "insideLeft", fill: "var(--pi-text-muted)", fontSize: 11, dy: 16 }}
           />
           <Tooltip
-            labelFormatter={(t: number) => tick(t)}
-            formatter={(v: number) => `${formatNumber(v)} ${unit}`}
+            labelFormatter={(t) => tick(Number(t))}
+            formatter={(v) => (typeof v === "number" ? `${formatNumber(v)} ${unit}` : "—")}
             contentStyle={{ background: "var(--pi-card)", border: "1px solid var(--pi-border)", borderRadius: 6, fontSize: 12 }}
             labelStyle={{ color: "var(--pi-text-muted)" }}
           />
