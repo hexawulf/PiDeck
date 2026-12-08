@@ -1,0 +1,22 @@
+# PiDeck
+
+> PiDeck is one self-hosted dashboard for every Raspberry Pi and Linux host you run: live CPU, memory, temperature, disk and network metrics, 90-day history, logs, Docker, pm2, systemd services, cron, and alerts to your phone. Small read-only agents report to one hub.
+
+The live demo runs the real app on a synthetic four-host fleet with no login and no server calls. A Docker Compose demo starts a hub, PostgreSQL and three synthetic agents locally.
+
+## Docs
+- [Home](https://pideck.dev/): overview and the project's own hub
+- [Demo](https://pideck.dev/demo): the full app on a synthetic fleet, no login
+- [Install guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md): hub and agent setup
+- [Architecture](https://github.com/hexawulf/PiDeck/blob/main/docs/ARCHITECTURE.md): hub, agents and data flow
+- [API](https://github.com/hexawulf/PiDeck/blob/main/docs/API.md): hub and agent endpoints
+
+## Source
+- [PiDeck on GitHub](https://github.com/hexawulf/PiDeck): source code and releases (MIT)
+- [README](https://github.com/hexawulf/PiDeck#readme): features, install and configuration
+- [Changelog](https://github.com/hexawulf/PiDeck/blob/main/CHANGELOG.md): release history
+- [Security policy](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md): how to report a vulnerability
+- [Security audit](https://github.com/hexawulf/PiDeck/blob/main/docs/security/SECURITY_AUDIT_2026-11-29.md): latest published audit and its fixes
+
+## Optional
+- [0xwulf.dev](https://0xwulf.dev/): the author, 0xWulf, and other projects

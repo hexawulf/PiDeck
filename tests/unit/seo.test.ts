@@ -1,4 +1,4 @@
-// Search Console: /robots.txt and /sitemap.xml must be real files, not the SPA
+// Search Console: /robots.txt, /sitemap.xml and /llms.txt must be real files, not the SPA
 // shell. Vite copies client/public into dist/public; express.static serves them
 // before the index.html fallback in server/hub.ts.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import { serveStatic } from "../../server/vite";
 const root = path.resolve(__dirname, "../..");
 const robots = fs.readFileSync(path.join(root, "client/public/robots.txt"), "utf8");
 const sitemap = fs.readFileSync(path.join(root, "client/public/sitemap.xml"), "utf8");
+const llms = fs.readFileSync(path.join(root, "client/public/llms.txt"), "utf8");
 const html = fs.readFileSync(path.join(root, "client/index.html"), "utf8");
 
 const DESCRIPTION =
@@ -28,6 +29,12 @@ describe("crawl files", () => {
     expect(sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(sitemap).toContain("<loc>https://pideck.dev/</loc>");
     expect(sitemap).not.toContain("<!doctype html");
+  });
+
+  it("has an llms.txt summary with absolute links", () => {
+    expect(llms.startsWith("# PiDeck\n\n> ")).toBe(true);
+    expect(llms).toContain("](https://pideck.dev/demo)");
+    expect(llms).not.toMatch(/\]\((?!https:\/\/)/);
   });
 
   it("declares the canonical host and a short description", () => {
@@ -47,6 +54,7 @@ describe("static server does not rewrite crawl files to index.html", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "pideck-seo-"));
     fs.copyFileSync(path.join(root, "client/public/robots.txt"), path.join(dir, "robots.txt"));
     fs.copyFileSync(path.join(root, "client/public/sitemap.xml"), path.join(dir, "sitemap.xml"));
+    fs.copyFileSync(path.join(root, "client/public/llms.txt"), path.join(dir, "llms.txt"));
     fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>PiDeck</title><div id=\"root\"></div>");
 
     const app = express();
@@ -71,6 +79,13 @@ describe("static server does not rewrite crawl files to index.html", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toMatch(/^text\/plain/);
     expect(await r.text()).toBe(robots);
+  });
+
+  it("serves llms.txt as plain text", async () => {
+    const r = await fetch(`${base}/llms.txt`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toMatch(/^text\/plain/);
+    expect(await r.text()).toBe(llms);
   });
 
   it("serves sitemap.xml as XML", async () => {
