@@ -77,5 +77,3 @@ export function redactLine(line: string): Redacted {
   }
   return { text, count };
 }
-
-export const REDACTION_RULES = RULES.map((r) => r.name);
