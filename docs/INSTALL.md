@@ -53,7 +53,7 @@ shown once on the terminal only.
 | What | Needed | Notes |
 |---|---|---|
 | Ubuntu 22.04+ / Debian 12+ | yes | arm64 (Pi 4/5) or amd64. Other distros: package names may differ. |
-| Node.js **22.x** + npm | yes | Not installed by the script. The preflight prints the NodeSource keyring steps (nothing piped into a shell). |
+| Node.js **24 LTS** + npm | yes | Node.js 22–24 are supported so existing agents stay online; 24 is the build/hub baseline. Not installed by the script. The preflight prints the NodeSource keyring steps (nothing piped into a shell). |
 | git, curl, openssl | yes | curl/openssl are offered via apt if missing. |
 | PostgreSQL 14+ | yes | Local `postgresql` is offered via apt; or pass `--database-url`. |
 | pm2 | optional | Used when installed globally; otherwise systemd. The repo also ships pm2 (`--service pm2`). |
@@ -715,7 +715,8 @@ steps are manual. The agent runs as a non-root user (here `pideck`) from
 `/var/services/homes/pideck/pideck-agent`, started at boot by
 [`deploy/dsm/start-agent.sh`](../deploy/dsm/start-agent.sh).
 
-1. **Node.js**: install the *Node.js v22* package in Package Center. It has
+1. **Node.js**: install the *Node.js v22* package in Package Center (the supported
+   existing-agent floor; the hub and build baseline is Node.js 24). It has
    **no `npm` command**; call npm through node:
    ```bash
    NODE=/var/packages/Node.js_v22/target/usr/local/bin/node
@@ -892,8 +893,8 @@ NVMe drive, ufw, Docker (your user must be in the `docker` group) and pm2.
 "Needs a sudoers rule" means re-run with `--sudoers`. For a new drive or
 ufw, re-run with `--sudoers` after installing it.
 
-**Node is too old.** The preflight prints the NodeSource steps for Node 22
-with a signed keyring. Run them, then re-run the installer.
+**Node is too old or too new.** The preflight prints the NodeSource steps for Node 24
+with a signed keyring (Node 22–24 are supported). Run them, then re-run the installer.
 
 **Where are the logs?** Installer: `~/logs/pideck-install-*.log`. App:
 `pm2 logs pideck` or `journalctl -u pideck`.

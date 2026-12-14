@@ -6,6 +6,11 @@ const ROOT = path.resolve(__dirname, "../..");
 const RELEASE = fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
 const CI = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
 const DOCKERFILE = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
+const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+  engines?: { node?: string };
+  devDependencies: Record<string, string>;
+};
+const NVMRC = fs.readFileSync(path.join(ROOT, ".nvmrc"), "utf8");
 
 describe("release and CI container supply-chain contract", () => {
   it("gates Docker Hub push behind a multi-arch Trivy scan job in the release environment", () => {
@@ -48,8 +53,16 @@ describe("release and CI container supply-chain contract", () => {
     }
   });
 
-  it("hardens Dockerfile with digest-pinned Node 22, UID 10001, tini, APT_REFRESH, and HEALTHCHECK", () => {
-    expect(DOCKERFILE).toMatch(/node:22-bookworm-slim@sha256:[0-9a-f]{64}/);
+  it("uses the Node 24 toolchain with a Node 22 compatibility floor for existing agents", () => {
+    expect(NVMRC.trim()).toBe("24");
+    expect(PACKAGE.engines?.node).toBe(">=22 <25");
+    expect(PACKAGE.devDependencies["@types/node"]).toMatch(/^\^24\./);
+    expect(CI.match(/node-version:\s*24/g)).toHaveLength(2);
+    expect(RELEASE).toMatch(/node-version:\s*24/);
+  });
+
+  it("hardens Dockerfile with digest-pinned Node 24, UID 10001, tini, APT_REFRESH, and HEALTHCHECK", () => {
+    expect(DOCKERFILE).toMatch(/node:24-bookworm-slim@sha256:[0-9a-f]{64}/);
     expect(DOCKERFILE).toMatch(/ARG APT_REFRESH=/);
     expect(DOCKERFILE).toMatch(/USER 10001:10001/);
     expect(DOCKERFILE).toContain("/usr/bin/tini");

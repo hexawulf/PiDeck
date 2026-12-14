@@ -4,6 +4,9 @@
   "releaseDate": "2026-12-06",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22 <25"
+  },
   "scripts": {
     "dev": "dotenv -e .env -- tsx server/index.ts",
     "dev:client": "vite",
@@ -76,7 +79,7 @@
     "@types/dockerode": "^4.0.2",
     "@types/express": "^5.0.6",
     "@types/express-session": "^1.19.0",
-    "@types/node": "^22.20.4",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

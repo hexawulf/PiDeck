@@ -3,7 +3,7 @@
 # Description: Hub installation steps (preflight, packages, .env, Postgres,
 #              migrations, admin password, build, service, sudoers, health,
 #              summary) sourced by scripts/install.sh.
-# Modified:    2026-11-26
+# Modified:    2026-12-14
 
 # ── 1. preflight (read-only) ───────────────────────────────────────────
 MISSING_REQ=(); APT_PKGS=()
@@ -30,9 +30,9 @@ preflight() {
   printf '\n  %-14s %-18s %s\n' "TOOL" "STATUS" "NEEDED FOR"
   row() { printf '  %-14s %-18s %s\n' "$1" "$2" "$3"; }
   local nm; nm="$(node_major || true)"
-  if [ -z "$nm" ]; then row node "missing" "required (22.x)"; MISSING_REQ+=(node)
-  elif [ "$nm" -lt 22 ]; then row node "v$nm (too old)" "required (22.x)"; MISSING_REQ+=(node)
-  else row node "v$nm$([ "$nm" -gt 22 ] && echo ' (untested)')" "required"; fi
+  if [ -z "$nm" ]; then row node "missing" "required (22–24; 24 LTS recommended)"; MISSING_REQ+=(node)
+  elif [ "$nm" -lt 22 ] || [ "$nm" -gt 24 ]; then row node "v$nm (unsupported)" "required (22–24)"; MISSING_REQ+=(node)
+  else row node "v$nm" "supported (24 LTS recommended)"; fi
   if have npm; then row npm found required; else row npm missing required; MISSING_REQ+=(npm); fi
   if have git; then row git found required; else row git missing required; MISSING_REQ+=(git); fi
   if have curl; then row curl found "required (health check)"; else row curl missing required; APT_PKGS+=(curl); fi
@@ -60,15 +60,16 @@ preflight() {
   if [[ " ${MISSING_REQ[*]} " == *" node "* ]]; then
     cat <<'EOF'
 
-  Node.js 22.x is required. Install it from NodeSource with a signed apt
-  repository (review each step; nothing is piped into a shell):
+  Node.js 24 LTS is recommended (Node.js 22–24 are supported). Install it
+  from NodeSource with a signed apt repository (review each step; nothing is
+  piped into a shell):
 
     (
       tmpdir="$(mktemp -d)" && trap 'rm -rf "$tmpdir"' EXIT &&
       sudo install -d -m 0755 /etc/apt/keyrings &&
       curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$tmpdir/nodesource.gpg.key" &&
       sudo gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg "$tmpdir/nodesource.gpg.key" &&
-      printf '%s\n' "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > "$tmpdir/nodesource.list" &&
+      printf '%s\n' "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > "$tmpdir/nodesource.list" &&
       sudo install -m 0644 "$tmpdir/nodesource.list" /etc/apt/sources.list.d/nodesource.list &&
       sudo apt-get update && sudo apt-get install -y nodejs
     )
