@@ -62,19 +62,38 @@ export async function recordInventorySnapshots(rows: InventorySnapshot[], store:
 }
 
 async function table() {
-  const [{ getDb }, schema, { desc, lt }] = await Promise.all([import("../db"), import("@shared/schema"), import("drizzle-orm")]);
-  return { db: getDb(), snapshots: schema.fleetInventorySnapshots, desc, lt };
+  const [{ getDb }, schema, orm] = await Promise.all([import("../db"), import("@shared/schema"), import("drizzle-orm")]);
+  return { db: getDb(), snapshots: schema.fleetInventorySnapshots, ...orm };
 }
+
+/** Snapshots kept per host by latestByHost(): the newest and the one before it. */
+const LATEST_PER_HOST = 2;
 
 export const pgInventoryStore: InventoryStore = {
   async latestByHost() {
-    const { db, snapshots, desc } = await table();
-    const rows = await db.select().from(snapshots).orderBy(desc(snapshots.capturedAt));
+    const { db, snapshots, eq, sql } = await table();
+    // Per host, read only the newest snapshots through
+    // fleet_inventory_host_captured_idx (host_id, captured_at DESC NULLS
+    // LAST) instead of every retained row with its JSON columns. NULLS LAST
+    // must match the index, or Postgres sorts all of the host's rows first.
+    const hosts = db.selectDistinct({ hostId: snapshots.hostId }).from(snapshots).as("hosts");
+    const latest = db
+      .select()
+      .from(snapshots)
+      .where(eq(snapshots.hostId, hosts.hostId))
+      .orderBy(sql`${snapshots.capturedAt} desc nulls last`)
+      .limit(LATEST_PER_HOST)
+      .as("latest");
+    const rows = await db
+      .select()
+      .from(hosts)
+      .crossJoinLateral(latest)
+      .orderBy(latest.hostId, sql`${latest.capturedAt} desc nulls last`);
     const result = new Map<string, InventorySnapshot[]>();
-    for (const row of rows) {
-      const group = result.get(row.hostId) ?? [];
-      if (group.length < 2) group.push(row as InventorySnapshot);
-      result.set(row.hostId, group);
+    for (const { latest: snapshot } of rows) {
+      const group = result.get(snapshot.hostId) ?? [];
+      group.push(snapshot as InventorySnapshot);
+      result.set(snapshot.hostId, group);
     }
     return result;
   },
@@ -98,7 +117,7 @@ export function memoryInventoryStore(seed: InventorySnapshot[] = []): InventoryS
       const map = new Map<string, InventorySnapshot[]>();
       for (const row of [...rows].sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime())) {
         const list = map.get(row.hostId) ?? [];
-        if (list.length < 2) list.push(row);
+        if (list.length < LATEST_PER_HOST) list.push(row);
         map.set(row.hostId, list);
       }
       return map;
