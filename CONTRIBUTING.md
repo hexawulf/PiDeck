@@ -19,7 +19,7 @@ This project adheres to a code of conduct that we expect all contributors to fol
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ and npm
+- Node.js 24 LTS (recommended) or Node.js 22–24 and npm
 - Git
 - Basic knowledge of React, TypeScript, and Express.js
 

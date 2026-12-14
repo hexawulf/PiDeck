@@ -9,7 +9,7 @@
 ## Setup & Quality Gate Commands
 
 ```bash
-npm ci                     # Install from lockfile (Node 22.x)
+npm ci                     # Install from lockfile (Node 24 LTS; Node 22–24 supported)
 npm run dev                # Dev hub at http://localhost:5006
 npm run build              # Production client (Vite manifest) + server (esbuild)
 
