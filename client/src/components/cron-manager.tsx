@@ -280,7 +280,7 @@ export default function CronManager() {
                   <div className="overflow-x-auto rounded-lg border border-pi-border">
                     <table className="w-full">
                       <thead>
-                        <tr className="border-b border-pi-border bg-pi-darker/60">
+                        <tr className="border-b border-pi-border">
                           <th className="text-left py-2.5 px-4 pi-text-muted font-medium text-xs">Schedule</th>
                           <th className="text-left py-2.5 px-4 pi-text-muted font-medium text-xs">Command</th>
                           <th className="text-left py-2.5 px-4 pi-text-muted font-medium text-xs">Status</th>
