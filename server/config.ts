@@ -319,6 +319,11 @@ export function intSetting(
   return n;
 }
 
+/** PIDECK_DB_POOL_MAX: maximum clients in the one shared hub PostgreSQL pool. Default 10, 1–100. */
+export function dbPoolMax(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
+  return intSetting(env, "PIDECK_DB_POOL_MAX", 10, 1, 100, warn);
+}
+
 /** PIDECK_HISTORY_HOURS: how long history (and resolved alerts) are kept, per host. Default 24, 1–168. */
 export function historyHours(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
   return intSetting(env, "PIDECK_HISTORY_HOURS", 24, 1, 168, warn);

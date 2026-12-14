@@ -116,7 +116,7 @@ export async function withAdvisoryLock(fn: () => Promise<void>): Promise<boolean
   return getDb().transaction(async (tx) => {
     const rows = (await tx.execute(
       sql`select pg_try_advisory_xact_lock(${SAMPLER_LOCK_KEY}) as locked`,
-    )) as unknown as { locked: boolean }[];
+    )).rows as { locked: boolean }[];
     if (!rows[0]?.locked) return false;
     await fn();
     return true;

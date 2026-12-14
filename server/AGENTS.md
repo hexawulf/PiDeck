@@ -123,7 +123,7 @@ router.post('/api/protected', myMiddleware, (req, res) => { /* ... */ })
 ```
 
 ### Database Pattern (Drizzle ORM)
-**Location**: `server/db.ts` (connection), `shared/schema.ts` (schema)
+**Location**: `server/pg-pool.ts` (the one lazy `pg.Pool`), `server/db.ts` (Drizzle `node-postgres`), `shared/schema.ts` (schema). Storage and `connect-pg-simple` share that pool; `PIDECK_DB_POOL_MAX` sets its maximum.
 
 ```typescript
 import { db } from './db'

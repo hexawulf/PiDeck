@@ -167,7 +167,7 @@ rg -n "^export" shared/schema.ts
 - **Type imports**: Use `import type { }` for types, `import { }` for tables/schemas
 - **Zod validation**: Use `.safeParse()` not `.parse()` to avoid throwing exceptions
 - **Circular refs**: Avoid by keeping all types in single file
-- **Timestamps**: Use `timestamp('field', { mode: 'string' })` for postgres.js compatibility
+- **Timestamps**: Use `timestamp('field', { mode: 'string' })` for consistent UTC strings with the shared node-postgres pool
 
 ## Pre-PR Checks
 ```bash

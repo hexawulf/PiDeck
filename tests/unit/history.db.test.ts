@@ -24,7 +24,7 @@ beforeAll(async () => {
   if (!hasPg) return;
   name = await scratchDb("pideck_hist");
   client = await connect(dbUrl(name));
-  // Every session of this database (incl. the app's postgres-js pool) runs in Taipei time.
+  // Every session of this database (incl. the app's shared node-postgres pool) runs in Taipei time.
   await client.query(`ALTER DATABASE "${name}" SET TimeZone = '${PROD_TZ}'`);
   await migrate(client, { log: quiet });
   process.env.DATABASE_URL = dbUrl(name);
@@ -33,6 +33,8 @@ beforeAll(async () => {
 afterAll(async () => {
   if (!hasPg) return;
   await client.end().catch(() => {});
+  const { getPgPool } = await import("../../server/pg-pool");
+  await getPgPool().end().catch(() => {});
   await dropDb(name);
 });
 
@@ -45,8 +47,8 @@ describe.skipIf(!hasPg)("history under TimeZone=Asia/Taipei", () => {
   it("the app's own connection really is in Taipei time", async () => {
     const { getDb } = await import("../../server/db");
     const { sql } = await import("drizzle-orm");
-    const rows = (await getDb().execute(sql`show timezone`)) as unknown as { TimeZone: string }[];
-    expect(rows[0].TimeZone).toBe(PROD_TZ);
+    const result = await getDb().execute(sql`show timezone`);
+    expect(result.rows[0].TimeZone).toBe(PROD_TZ);
   });
 
   it("stores UTC wall time, reads it back as the same instant", async () => {
