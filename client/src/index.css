@@ -1,6 +1,124 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@plugin "tailwindcss-animate";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  /* Tailwind 3 parity (C2, pixel-neutral migration). v4 uses unitless line
+     heights, which children with arbitrary font sizes (text-[10px]) inherit as
+     a factor; v3 used fixed rem values that inherit as lengths. */
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  /* v4 ships an oklch palette; keep the v3 sRGB values for the raw palette
+     colors the app uses (status accents and log-source rails). */
+  --color-red-50: #fef2f2;
+  --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-orange-400: #fb923c;
+  --color-amber-500: #f59e0b;
+  --color-yellow-500: #eab308;
+  --color-green-400: #4ade80;
+  --color-green-500: #22c55e;
+  --color-green-600: #16a34a;
+  --color-green-700: #15803d;
+  --color-emerald-500: #10b981;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-blue-400: #60a5fa;
+  --color-violet-500: #8b5cf6;
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-inner: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-pi-dark: var(--pi-dark);
+  --color-pi-darker: var(--pi-darker);
+  --color-pi-card: var(--pi-card);
+  --color-pi-card-hover: var(--pi-card-hover);
+  --color-pi-border: var(--pi-border);
+  --color-pi-text: var(--pi-text);
+  --color-pi-text-muted: var(--pi-text-muted);
+  --color-pi-input: var(--pi-input);
+  --color-pi-accent: var(--pi-accent);
+  --color-pi-accent-text: var(--pi-accent-text);
+  --color-pi-accent-hover: var(--pi-accent-hover);
+  --color-pi-on-accent: var(--pi-on-accent);
+  --color-pi-brand: var(--pi-brand);
+  --color-pi-success: var(--pi-success);
+  --color-pi-warning: var(--pi-warning);
+  --color-pi-error: var(--pi-error);
+  --color-pi-success-soft: var(--pi-success-soft);
+  --color-pi-warning-soft: var(--pi-warning-soft);
+  --color-pi-error-soft: var(--pi-error-soft);
+  --color-pi-chart-1: var(--pi-chart-1);
+  --color-pi-chart-2: var(--pi-chart-2);
+  --color-pi-chart-3: var(--pi-chart-3);
+  --color-pi-chart-4: var(--pi-chart-4);
+  --color-pi-terminal-bg: var(--pi-terminal-bg);
+  --color-pi-terminal-text: var(--pi-terminal-text);
+  --color-pi-terminal-muted: var(--pi-terminal-muted);
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes accordion-down {
+    from { height: 0; }
+    to { height: var(--radix-accordion-content-height); }
+  }
+  @keyframes accordion-up {
+    from { height: var(--radix-accordion-content-height); }
+    to { height: 0; }
+  }
+}
 
 /*
  * Theme tokens
@@ -175,6 +293,81 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+}
+
+
+/* Tailwind 3 parity (C2). v4 moved space-* and divide-* from "every child but
+   the first" (margin/border at the start) to "every child but the last" (at the
+   end), which shifts inline content and swaps which divider gets the colour.
+   These rules restore the v3 selectors for the values this app uses. */
+@layer utilities {
+  :where(.space-y-0\.5 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.125rem; margin-bottom: 0; }
+  :where(.space-y-1 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; margin-bottom: 0; }
+  :where(.space-y-1\.5 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; margin-bottom: 0; }
+  :where(.space-y-2 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; margin-bottom: 0; }
+  :where(.space-y-3 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; margin-bottom: 0; }
+  :where(.space-y-4 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; margin-bottom: 0; }
+  :where(.space-y-5 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; margin-bottom: 0; }
+  :where(.space-y-6 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.5rem; margin-bottom: 0; }
+  :where(.space-y-8 > :not(:last-child)) { margin-block-end: 0; }
+  .space-y-8 > :not([hidden]) ~ :not([hidden]) { margin-top: 2rem; margin-bottom: 0; }
+  :where(.space-x-1 > :not(:last-child)) { margin-inline-end: 0; }
+  .space-x-1 > :not([hidden]) ~ :not([hidden]) { margin-left: 0.25rem; margin-right: 0; }
+  :where(.space-x-2 > :not(:last-child)) { margin-inline-end: 0; }
+  .space-x-2 > :not([hidden]) ~ :not([hidden]) { margin-left: 0.5rem; margin-right: 0; }
+  :where(.space-x-3 > :not(:last-child)) { margin-inline-end: 0; }
+  .space-x-3 > :not([hidden]) ~ :not([hidden]) { margin-left: 0.75rem; margin-right: 0; }
+  :where(.space-x-4 > :not(:last-child)) { margin-inline-end: 0; }
+  .space-x-4 > :not([hidden]) ~ :not([hidden]) { margin-left: 1rem; margin-right: 0; }
+  @media (width >= 40rem) {
+    :where(.sm\:space-x-2 > :not(:last-child)) { margin-inline-end: 0; }
+    .sm\:space-x-2 > :not([hidden]) ~ :not([hidden]) { margin-left: 0.5rem; margin-right: 0; }
+    :where(.sm\:space-x-3 > :not(:last-child)) { margin-inline-end: 0; }
+    .sm\:space-x-3 > :not([hidden]) ~ :not([hidden]) { margin-left: 0.75rem; margin-right: 0; }
+  }
+  :where(.divide-y > :not(:last-child)) { border-bottom-width: 0; }
+  .divide-y > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; border-bottom-width: 0; border-style: solid; }
+  :where(.divide-pi-border > :not(:last-child)) { border-color: var(--color-border); }
+  .divide-pi-border > :not([hidden]) ~ :not([hidden]) { border-color: var(--pi-border); }
+  .divide-border > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+}
+
+/* Tailwind 3 parity (C2): v4 Preflight gives buttons the browser default cursor,
+   and resets padding on every element where v3 kept the browser's 1px table-cell
+   padding (utilities such as py-1.5 / pr-3 still override it). */
+@layer base {
+  th,
+  td {
+    padding: 1px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Tailwind 4 gradient compatibility for runtime token pairs. Referencing the
+   --color-pi-* theme aliases here would leave the stops transparent. */
+.from-pi-darker.to-pi-dark {
+  --tw-gradient-position: to bottom right;
+  --tw-gradient-from: var(--pi-darker);
+  --tw-gradient-to: var(--pi-dark);
+  --tw-gradient-stops: to bottom right, var(--pi-darker), var(--pi-dark);
+}
+
+.from-pi-card.to-transparent {
+  --tw-gradient-position: to left;
+  --tw-gradient-from: var(--pi-card);
+  --tw-gradient-to: transparent;
+  --tw-gradient-stops: to left, var(--pi-card), transparent;
 }
 
 /* PiDeck specific styles */

@@ -253,7 +253,6 @@ export function VirtualLogPane({
                     className={cn(
                       "leading-relaxed px-1 rounded-sm",
                       wrapLines ? "whitespace-pre-wrap break-all" : "whitespace-pre",
-                      isActive && "bg-pi-accent/15",
                     )}
                   >
                     <LogLineHighlighter
@@ -274,7 +273,7 @@ export function VirtualLogPane({
             size="sm"
             onClick={jumpToLatest}
             data-testid="jump-to-latest"
-            className="absolute bottom-3 right-4 shadow-md gap-1.5 rounded-full bg-pi-accent text-pi-on-accent hover:bg-pi-accent/90"
+            className="absolute bottom-3 right-4 shadow-md gap-1.5 rounded-full bg-pi-accent text-pi-on-accent"
           >
             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
             {followPaused ? "Follow paused · Jump to latest" : "Jump to latest"}

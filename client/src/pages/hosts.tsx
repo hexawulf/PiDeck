@@ -173,7 +173,7 @@ function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: string 
         )}
       </Link>
 
-      <div className="border-t border-pi-border bg-pi-darker/40 px-4 py-3 space-y-2">
+      <div className="border-t border-pi-border px-4 py-3 space-y-2">
         {alerts.length > 0 && (
           <ul className="space-y-1 text-xs text-pi-text">
             {alerts.map((a) => (
