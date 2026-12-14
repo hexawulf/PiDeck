@@ -11,8 +11,9 @@
 //    `lookup` function so DNS rebinding between validation and connect is
 //    impossible, while preserving Host header and TLS SNI (`servername`).
 // 5. Redirects (3xx) are NEVER followed.
-// 6. Timeout is bounded (default 5000 ms) and response body reading is capped
-//    at 4096 bytes.
+// 6. One total deadline (default 5000 ms) covers DNS, connect, and the entire
+//    response; the socket also has an inactivity timeout. Response bodies are
+//    capped at 4096 bytes.
 import dns from "dns";
 import http from "http";
 import https from "https";
@@ -217,104 +218,122 @@ export async function sendPinnedNotificationRequest(
   input: { method?: "POST"; headers: Record<string, string>; body: string },
   opts: EgressPolicyOptions = {},
 ): Promise<EgressResult> {
-  const resolved = await resolveAndValidateEgress(rawUrl, opts);
-  if (!resolved.ok) {
-    return { ok: false, status: null, error: resolved.error, retryable: false, blockedByPolicy: true };
-  }
-
-  const { url, pinnedIp, family } = resolved;
   const timeoutMs = opts.timeoutMs ?? 5000;
   const maxBytes = opts.maxResponseBytes ?? 4096;
-  const transport = url.protocol === "https:" ? https : http;
-  const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
-  const payload = Buffer.from(input.body, "utf8");
+  const deadlineAt = Date.now() + timeoutMs;
 
   return new Promise<EgressResult>((resolve) => {
     let settled = false;
+    let req: http.ClientRequest | undefined;
     const finish = (result: EgressResult) => {
       if (settled) return;
       settled = true;
+      clearTimeout(totalDeadline);
       resolve(result);
     };
+    const totalDeadline = setTimeout(() => {
+      finish({ ok: false, status: null, error: `Request exceeded total deadline (${timeoutMs} ms)`, retryable: true });
+      req?.destroy();
+    }, timeoutMs);
 
-    // Pin the validated IP directly via lookup so no second DNS resolution occurs.
-    // Node 20/22 calls custom lookup with `{ all: true }` when autoSelectFamily is enabled.
-    const pinnedLookup: http.RequestOptions["lookup"] = ((
-      _hostname: string,
-      options: { all?: boolean } | ((err: NodeJS.ErrnoException | null, address: string, family: number) => void),
-      cb?: (err: NodeJS.ErrnoException | null, address: unknown, family?: number) => void,
-    ) => {
-      if (typeof options === "function") {
-        options(null, pinnedIp, family);
+    const start = async () => {
+      // The total deadline starts before DNS. A late DNS answer must not open a socket.
+      const resolved = await resolveAndValidateEgress(rawUrl, opts);
+      if (settled) return;
+      if (!resolved.ok) {
+        finish({ ok: false, status: null, error: resolved.error, retryable: false, blockedByPolicy: true });
         return;
       }
-      if (!cb) return;
-      if (options && options.all) {
-        cb(null, [{ address: pinnedIp, family }]);
-      } else {
-        cb(null, pinnedIp, family);
-      }
-    }) as http.RequestOptions["lookup"];
 
-    const req = transport.request(
-      {
-        protocol: url.protocol,
-        hostname: url.hostname,
-        port,
-        path: `${url.pathname}${url.search}`,
-        method: input.method ?? "POST",
-        headers: {
-          ...input.headers,
-          "Content-Length": String(payload.length),
+      const { url, pinnedIp, family } = resolved;
+      const transport = url.protocol === "https:" ? https : http;
+      const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+      const payload = Buffer.from(input.body, "utf8");
+
+      // Pin the validated IP directly via lookup so no second DNS resolution occurs.
+      // Node calls custom lookup with `{ all: true }` when autoSelectFamily is enabled.
+      const pinnedLookup: http.RequestOptions["lookup"] = ((
+        _hostname: string,
+        options: { all?: boolean } | ((err: NodeJS.ErrnoException | null, address: string, family: number) => void),
+        cb?: (err: NodeJS.ErrnoException | null, address: unknown, family?: number) => void,
+      ) => {
+        if (typeof options === "function") {
+          options(null, pinnedIp, family);
+          return;
+        }
+        if (!cb) return;
+        if (options && options.all) {
+          cb(null, [{ address: pinnedIp, family }]);
+        } else {
+          cb(null, pinnedIp, family);
+        }
+      }) as http.RequestOptions["lookup"];
+
+      req = transport.request(
+        {
+          protocol: url.protocol,
+          hostname: url.hostname,
+          port,
+          path: `${url.pathname}${url.search}`,
+          method: input.method ?? "POST",
+          headers: {
+            ...input.headers,
+            "Content-Length": String(payload.length),
+          },
+          lookup: pinnedLookup,
+          // Keep the existing inactivity timeout, capped by the total deadline.
+          timeout: Math.max(1, deadlineAt - Date.now()),
+          ...(url.protocol === "https:" ? { servername: net.isIP(url.hostname) ? undefined : url.hostname } : {}),
         },
-        lookup: pinnedLookup,
-        timeout: timeoutMs,
-        ...(url.protocol === "https:" ? { servername: net.isIP(url.hostname) ? undefined : url.hostname } : {}),
-      },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        const chunks: Buffer[] = [];
-        let bytes = 0;
+        (res) => {
+          const status = res.statusCode ?? 0;
+          const chunks: Buffer[] = [];
+          let bytes = 0;
 
-        res.on("data", (chunk: Buffer) => {
-          if (bytes < maxBytes) {
-            const slice = chunk.subarray(0, maxBytes - bytes);
-            chunks.push(slice);
-            bytes += slice.length;
-          }
-          if (bytes >= maxBytes) {
-            res.destroy();
-          }
-        });
+          res.on("data", (chunk: Buffer) => {
+            if (bytes < maxBytes) {
+              const slice = chunk.subarray(0, maxBytes - bytes);
+              chunks.push(slice);
+              bytes += slice.length;
+            }
+            if (bytes >= maxBytes) {
+              res.destroy();
+            }
+          });
 
-        const onDone = () => {
-          const preview = Buffer.concat(chunks).toString("utf8").slice(0, 256);
-          if (status >= 200 && status < 300) {
-            finish({ ok: true, status, bodyPreview: preview });
-            return;
-          }
-          if (status >= 300 && status < 400) {
-            finish({ ok: false, status, error: `Redirect (${status}) blocked by egress policy`, retryable: false, blockedByPolicy: true });
-            return;
-          }
-          const retryable = status === 429 || status >= 500;
-          finish({ ok: false, status, error: `Upstream returned HTTP ${status}`, retryable });
-        };
+          const onDone = () => {
+            const preview = Buffer.concat(chunks).toString("utf8").slice(0, 256);
+            if (status >= 200 && status < 300) {
+              finish({ ok: true, status, bodyPreview: preview });
+              return;
+            }
+            if (status >= 300 && status < 400) {
+              finish({ ok: false, status, error: `Redirect (${status}) blocked by egress policy`, retryable: false, blockedByPolicy: true });
+              return;
+            }
+            const retryable = status === 429 || status >= 500;
+            finish({ ok: false, status, error: `Upstream returned HTTP ${status}`, retryable });
+          };
 
-        res.once("end", onDone);
-        res.once("close", onDone);
-      },
-    );
+          res.once("end", onDone);
+          res.once("close", onDone);
+        },
+      );
 
-    req.on("timeout", () => {
-      req.destroy(new Error("Request timed out"));
+      req.on("timeout", () => {
+        req?.destroy(new Error("Request timed out"));
+      });
+
+      req.on("error", (err) => {
+        const msg = err instanceof Error ? err.message : "Network error";
+        finish({ ok: false, status: null, error: msg.slice(0, 200), retryable: true });
+      });
+
+      req.end(payload);
+    };
+
+    void start().catch(() => {
+      finish({ ok: false, status: null, error: "Network error", retryable: true });
     });
-
-    req.on("error", (err) => {
-      const msg = err instanceof Error ? err.message : "Network error";
-      finish({ ok: false, status: null, error: msg.slice(0, 200), retryable: true });
-    });
-
-    req.end(payload);
   });
 }
