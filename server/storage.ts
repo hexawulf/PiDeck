@@ -1,7 +1,6 @@
 import bcrypt from "bcrypt";
-import pkg from "pg";
-const { Pool } = pkg;
 import { type User, type InsertUser } from "@shared/schema";
+import { getPgPool } from "./pg-pool";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -10,13 +9,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
 }
 
-export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
-
-pool.on('error', (err) => {
-  console.error('[PgStorage] Unexpected error on idle PostgreSQL client', err);
-});
+export const pool = getPgPool();
 
 export class PgStorage implements IStorage {
   async getUser(id: number): Promise<User | undefined> {

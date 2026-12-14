@@ -89,5 +89,6 @@ stuck sampler or a dead hub alerts too. Delivery rows are written only on a chan
 
 - `client/src/**` may never import from `server/**`.
 - `shared/**` may never import from `client/**` or `server/**`.
-- `server/agent.ts` and `server/services/agent-logs/**` may never import `db`, `storage`, `runtime`, `drizzle-orm`, `pg`, or `postgres`.
+- `server/agent.ts` and `server/services/agent-logs/**` may never import `db`, `storage`, `runtime`, `drizzle-orm`, or `pg`.
+- Hub database access uses one lazy `pg.Pool` (`server/pg-pool.ts`) shared by Drizzle (`node-postgres`), storage and `connect-pg-simple`; `PIDECK_DB_POOL_MAX` is its single size setting.
 - `server/routes.ts` is pure wiring; domain handlers live in `server/routes/*` and domain services in `server/services/*`.

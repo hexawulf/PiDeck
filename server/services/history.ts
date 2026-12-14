@@ -127,7 +127,7 @@ export const historyStore = {
     const rows = (await db.execute(sql`
       SELECT DISTINCT ON (host_id) host_id, "timestamp", cpu_usage, memory_usage, temperature,
              disk_read_speed, disk_write_speed, network_rx, network_tx
-      FROM historical_metrics ORDER BY host_id, "timestamp" DESC`)) as unknown as Record<string, unknown>[];
+      FROM historical_metrics ORDER BY host_id, "timestamp" DESC`)).rows as Record<string, unknown>[];
     const out = new Map<string, HistoryPoint>();
     for (const r of rows) {
       out.set(String(r.host_id), {
@@ -145,7 +145,7 @@ export const historyStore = {
 export type HistoryStore = typeof historyStore;
 
 /**
- * The column's value (UTC wall time, no zone) → ISO with Z. postgres-js gives
+ * The column's value (UTC wall time, no zone) → ISO with Z. node-postgres gives
  * "2026-09-29 00:00:00" (or a Date when a raw query returns it); both mean UTC.
  */
 export function dbTimestampToIso(v: unknown): string {

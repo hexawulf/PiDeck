@@ -80,7 +80,6 @@ export default defineConfig([
           paths: [
             { name: "drizzle-orm", message: "Agent code must not depend on database libraries." },
             { name: "pg", message: "Agent code must not depend on PostgreSQL drivers." },
-            { name: "postgres", message: "Agent code must not depend on PostgreSQL drivers." },
           ],
           patterns: [
             {
