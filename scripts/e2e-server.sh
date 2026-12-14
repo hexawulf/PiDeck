@@ -4,8 +4,11 @@
 #              Never writes dist/ (prod, served by pm2 on :5006). Logs in with a
 #              throwaway password from .e2e/password via APP_PASSWORD_FILE;
 #              APP_PASSWORD is forced empty so a prod value in .env is ignored.
-#              When PIDECK_TEST_PG_URL is set (CI and scratch local runs), a
-#              clean pideck_e2e database is recreated and migrated before boot.
+#              PIDECK_TEST_PG_URL (a scratch Postgres admin URL) is required:
+#              a clean pideck_e2e database is recreated and migrated before
+#              boot, and the hub gets a fixed test-only SESSION_SECRET. Without
+#              it the script stops, because the hub would otherwise take
+#              DATABASE_URL and SESSION_SECRET from .env (a real install's).
 #              PIDECK_SAMPLER=off: prevents the 60s sampler from writing rows
 #              while tests run.
 #              PIDECK_DISABLE_SYSTEM_UPDATE=1: POST /api/system/update answers
@@ -13,8 +16,8 @@
 #              Also starts two read-only agents (PIDECK_MODE=agent) on
 #              127.0.0.1:5018/5019 and points the hub at them (multi-host);
 #              the first serves remote logs from test fixtures (.e2e/agent-logs).
-# Modified:    2026-11-20
-# Usage:       [PIDECK_TEST_PG_URL=postgres://…] scripts/e2e-server.sh [--dry-run]
+# Modified:    2026-12-14
+# Usage:       PIDECK_TEST_PG_URL=postgres://… scripts/e2e-server.sh [--dry-run]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,9 +26,16 @@ PORT="${E2E_PORT:-5017}"
 PWFILE="$ROOT/.e2e/password"
 LOGDIR="$HOME/logs"; LOG="$LOGDIR/pideck-e2e-server-$(date +%Y%m%d-%H%M%S).log"
 
+if [ -z "${PIDECK_TEST_PG_URL:-}" ]; then
+  echo "PIDECK_TEST_PG_URL is not set. E2E needs a scratch Postgres admin URL," >&2
+  echo "e.g. PIDECK_TEST_PG_URL=postgres://postgres:ci@127.0.0.1:5432/postgres npm run test:e2e" >&2
+  echo "Refusing to fall back to .env (its DATABASE_URL and SESSION_SECRET may be a real install's)." >&2
+  exit 1
+fi
+
 if [ "${1:-}" = "--dry-run" ]; then
   echo "would build client → $OUT/public, server → $OUT/index.js"
-  [ -n "${PIDECK_TEST_PG_URL:-}" ] && echo "would recreate scratch database pideck_e2e from PIDECK_TEST_PG_URL"
+  echo "would recreate scratch database pideck_e2e from PIDECK_TEST_PG_URL"
   echo "would serve on :$PORT with APP_PASSWORD_FILE=$PWFILE (log: $LOG)"
   echo "would start e2e agents on 127.0.0.1:${E2E_AGENT_PORT:-5018} and :$(( ${E2E_AGENT_PORT:-5018} + 1 ))"
   exit 0

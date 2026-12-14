@@ -108,7 +108,7 @@ Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](d
 
 ## Develop
 
-`npm ci && npm run dev`, then `npm run check && npm run lint && npm test` (Playwright: `npm run test:e2e`). See [CONTRIBUTING.md](CONTRIBUTING.md).
+`npm ci && npm run dev`, then `npm run check && npm run lint && npm test` (Playwright: `PIDECK_TEST_PG_URL=postgres://… npm run test:e2e`, with a scratch PostgreSQL). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

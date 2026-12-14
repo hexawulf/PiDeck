@@ -22,7 +22,7 @@ npm run check:shell        # shellcheck scripts/*.sh docker/*.sh tests/install/*
 npm run check:bundle       # Enforce per-route gzipped JS bundle budgets
 npm run test:coverage      # Vitest unit + PG DB tests with coverage floor (70/65/66/71)
 npm run test:install       # Installer tests (no root, PATH stubs)
-npm run test:e2e           # Full Playwright E2E suite (hub + agents + scratch PG)
+npm run test:e2e           # Full Playwright E2E suite (hub + agents + scratch PG; needs PIDECK_TEST_PG_URL)
 
 # Database migrations (forward-only; never db:push on a real install)
 npm run db:generate        # Generate migrations/NNNN_*.sql from shared/schema.ts
