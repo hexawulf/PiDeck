@@ -7,7 +7,7 @@
 #              Also fails if a widget body under components/widgets/ draws
 #              its own card chrome (WidgetFrame owns border radius, shadow, width),
 #              or uses the --pi-accent fill as a text colour (use text-pi-accent-text).
-# Modified:    2026-09-27
+# Modified:    2026-12-14
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,6 +34,47 @@ accent="$( { grep -rnoE "$PAT_ACCENT" "$SRC" --include='*.tsx' --include='*.ts' 
            | grep -vE 'text-pi-accent-(text|hover)$' | sort -u || true )"
 
 status=0
+
+# 5) Tailwind 4 is CSS-first: the Vite plugin, class dark variant, legacy
+#    plugins and all semantic color tokens must be declared in index.css.
+CSS="$SRC/index.css"
+required_css=(
+  '@import "tailwindcss";'
+  '@custom-variant dark'
+  '@plugin "tailwindcss-animate";'
+  '@plugin "@tailwindcss/typography";'
+  '--font-sans:'
+  '--shadow-sm:'
+  '--color-background:'
+  '--color-pi-card:'
+  '--color-pi-text:'
+  '--color-pi-accent:'
+  '--color-pi-accent-text:'
+  '--color-pi-success:'
+  '--color-pi-warning:'
+  '--color-pi-error:'
+  '--color-pi-chart-1:'
+  '--color-pi-chart-2:'
+  '--color-pi-chart-3:'
+  '--color-pi-chart-4:'
+  '--color-pi-terminal-bg:'
+  '--radius-lg:'
+)
+for marker in "${required_css[@]}"; do
+  if ! grep -Fq -- "$marker" "$CSS"; then
+    printf '%s\n' "${RED}Tailwind 4 declaration missing from client/src/index.css: $marker${RST}"
+    status=1
+  fi
+done
+if grep -nE '^@tailwind[[:space:]]' "$CSS"; then
+  printf '%s\n' "${RED}Legacy @tailwind directives found; use @import \"tailwindcss\".${RST}"
+  status=1
+fi
+if [ -e "$ROOT/tailwind.config.ts" ] || [ -e "$ROOT/tailwind.config.js" ] || [ -e "$ROOT/postcss.config.js" ]; then
+  printf '%s\n' "${RED}Legacy Tailwind/PostCSS config remains; Tailwind 4 uses @theme and @tailwindcss/vite.${RST}"
+  status=1
+fi
+
 if [ -n "$hits" ]; then
   printf '%s\n' "${RED}Raw colors found — use --pi-* tokens (bg-pi-card, text-pi-text, text-pi-success, …):${RST}"
   printf '%s\n' "${hits//$ROOT\//}"
