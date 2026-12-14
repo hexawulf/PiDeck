@@ -56,7 +56,7 @@ shown once on the terminal only.
 | Node.js **24 LTS** + npm | yes | Node.js 22–24 are supported so existing agents stay online; 24 is the build/hub baseline. Not installed by the script. The preflight prints the NodeSource keyring steps (nothing piped into a shell). |
 | git, curl, openssl | yes | curl/openssl are offered via apt if missing. |
 | PostgreSQL 14+ | yes | Local `postgresql` is offered via apt; or pass `--database-url`. |
-| pm2 | optional | Used when installed globally; otherwise systemd. The repo also ships pm2 (`--service pm2`). |
+| pm2 | optional | Used only when installed on PATH; otherwise systemd. For `--service pm2`, install it globally (`npm i -g pm2`). |
 | lm-sensors | optional | CPU temperature on non-Pi hosts. |
 | smartmontools + an NVMe drive | optional | NVMe Health (needs `--sudoers`). |
 | ufw | optional | Firewall widget (needs `--sudoers`). |

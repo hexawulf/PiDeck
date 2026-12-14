@@ -47,7 +47,7 @@ preflight() {
   fi
   if [ "$MODE" = agent ]; then row systemd "$(have systemctl && echo found || echo missing)" "service pideck-agent"
   elif have pm2; then row pm2 found "service (default when installed)"
-  elif [ "$SERVICE" = pm2 ]; then row pm2 "from npm ci" "service: the repo's own pm2 (node_modules/.bin)"
+  elif [ "$SERVICE" = pm2 ]; then row pm2 missing "required on PATH (--service pm2)"; MISSING_REQ+=(pm2)
   else row pm2 "optional-missing" "service: systemd unless --service pm2"; fi
   if have docker; then row docker found "Apps › Docker"; else row docker "optional-missing" "Apps › Docker shows 'not available'"; fi
   if have sensors; then row lm-sensors found "CPU temperature fallback"; else row lm-sensors "optional-missing" "CPU temperature on non-Pi hosts"; APT_PKGS+=(lm-sensors); fi
@@ -188,9 +188,7 @@ service() {
     none) info "not managing a service; start it with: cd $APP_DIR && node dist/index.js" ;;
     pm2)
       local pm2; pm2="$(pm2_bin)"
-      # pm2 is a dependency, so after npm ci the repo's copy is there.
-      [ -n "$pm2" ] || [ "$DRY_RUN" != 1 ] || pm2="$APP_DIR/node_modules/.bin/pm2"
-      [ -n "$pm2" ] || die "pm2 not found (npm i -g pm2, or --service systemd)"
+      [ -n "$pm2" ] || die "pm2 not found on PATH (npm i -g pm2, or --service systemd)"
       if pm2_has_pideck "$pm2"; then
         run "restart the existing pm2 app 'pideck'" "$pm2" restart pideck --update-env
       else

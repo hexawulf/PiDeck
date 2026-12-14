@@ -92,7 +92,7 @@ path_exists() {
   [ -x "$(dirname "$p")" ] && return 1
   sudo -n test -e "$p" 2>/dev/null
 }
-pm2_bin() { have pm2 && command -v pm2 || { [ -x "$APP_DIR/node_modules/.bin/pm2" ] && echo "$APP_DIR/node_modules/.bin/pm2"; } || true; }
+pm2_bin() { have pm2 && command -v pm2 || true; }
 # Asking pm2 anything (even `describe`) starts a pm2 daemon when none is
 # running, which a systemd host doesn't want. Probe the pid file first: no
 # live daemon means no pm2 app 'pideck' is running either.

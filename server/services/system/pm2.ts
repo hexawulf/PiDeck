@@ -1,9 +1,8 @@
-import { exec, execFile } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 import type { PM2Process } from "@shared/schema";
 import { classifyCommandFailure } from "../unavailable";
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 /** A refused pm2 action: 400 bad name, 404 unknown process, 409 PiDeck stopping itself. */
@@ -20,18 +19,27 @@ const PM2_RESERVED = new Set(["all"]);
 export const pm2SelfName = (env: NodeJS.ProcessEnv = process.env) =>
   env.pm_id !== undefined && env.name ? env.name : undefined;
 
-function formatPm2Uptime(uptime?: number): string {
-  if (!uptime) return "0s";
-  const seconds = Math.floor((Date.now() - uptime) / 1000);
+function formatPm2Uptime(uptime: number | undefined, now: number): string {
+  if (!uptime) return "0m";
+  const elapsed = now - uptime;
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return "0m";
+  const seconds = Math.floor(elapsed / 1000);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
+export type Pm2ListDeps = {
+  run?: (args: string[]) => Promise<{ stdout: string }>;
+  now?: () => number;
+};
+
 /** null = pm2 isn't installed on this host (e.g. a systemd install). */
-export async function getPM2Processes(): Promise<PM2Process[] | null> {
+export async function getPM2Processes(deps: Pm2ListDeps = {}): Promise<PM2Process[] | null> {
+  const run = deps.run ?? ((args: string[]) => execFileAsync("pm2", args, { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 }));
+  const now = deps.now ?? Date.now;
   try {
-    const { stdout } = await execAsync("pm2 jlist");
+    const { stdout } = await run(["jlist"]);
     const processes = JSON.parse(stdout || "[]") as Array<{
       pid?: number;
       name?: string;
@@ -44,8 +52,8 @@ export async function getPM2Processes(): Promise<PM2Process[] | null> {
       name: proc.name || "",
       status: proc.pm2_env?.status || "unknown",
       cpu: `${proc.monit?.cpu || 0}%`,
-      memory: `${Math.round((proc.monit?.memory || 0) / 1024 / 1024)}MB`,
-      uptime: formatPm2Uptime(proc.pm2_env?.pm_uptime),
+      memory: `${Math.round(((proc.monit?.memory || 0) / 1024 / 1024) * 10) / 10}MB`,
+      uptime: formatPm2Uptime(proc.pm2_env?.pm_uptime, now()),
     }));
   } catch (error) {
     if (classifyCommandFailure(error as { code?: unknown; message?: string }) === "not-installed") return null;

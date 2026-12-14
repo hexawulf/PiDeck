@@ -54,7 +54,6 @@
     "helmet": "^8.3.0",
     "lucide-react": "^1.78.0",
     "pg": "^8.23.1",
-    "pm2": "^7.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-grid-layout": "^2.3.0",
@@ -116,7 +115,6 @@
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
     },
-    "websocket-driver": "^0.8.3",
-    "ws": "^8.23.0"
+    "websocket-driver": "^0.8.3"
   }
 }
