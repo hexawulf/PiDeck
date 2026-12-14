@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express'
 import { exec } from 'child_process'
-import { hasTool, unavailable } from '../services/unavailable'
+import { hasTool, unavailable, type Unavailable } from '../services/unavailable'
 import { isDsm, notOnDsm } from '../services/platform'
 
 export interface PowerStatusDeps {
@@ -32,7 +32,7 @@ export function createPowerStatusHandler(deps: PowerStatusDeps = {}) {
   const cacheMs = deps.cacheMs ?? 5000
   const nowFn = deps.now ?? Date.now
 
-  type PowerBody = { voltage: number | null; current: null; status: string }
+  type PowerBody = { voltage: number | null; current: null; status: string } | Unavailable
   let cached: { at: number; body: PowerBody } | null = null
   let inFlight: Promise<PowerBody> | null = null
 
@@ -47,9 +47,11 @@ export function createPowerStatusHandler(deps: PowerStatusDeps = {}) {
           const output = (throttleOut || '').trim()
 
           let status = 'Unavailable'
+          let validThrottle = false
           if (!throttleErr) {
             const match = output.match(/throttled=0x([0-9a-fA-F]+)/)
             if (match) {
+              validThrottle = true
               const binary = parseInt(match[1], 16).toString(2).padStart(20, '0')
               const undervoltageNow = binary[19] === '1'
               const throttlingNow = binary[18] === '1'
@@ -71,6 +73,10 @@ export function createPowerStatusHandler(deps: PowerStatusDeps = {}) {
               }
             }
 
+            if (throttleErr || !validThrottle) {
+              resolve(unavailable('not-supported', 'Raspberry Pi power status could not be read (vcgencmd get_throttled failed).'))
+              return
+            }
             resolve({
               voltage,
               current: null,

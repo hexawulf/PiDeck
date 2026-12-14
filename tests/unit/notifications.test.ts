@@ -127,6 +127,47 @@ describe("notifications SSRF egress guard", () => {
     expect(huge.ok).toBe(true);
     if (huge.ok) expect(huge.bodyPreview.length).toBeLessThanOrEqual(256);
   });
+
+  it("enforces one total deadline across DNS and a continuously trickling response", async () => {
+    let requests = 0;
+    const { port } = await startServer((_req, res) => {
+      requests += 1;
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      let chunks = 0;
+      const timer = setInterval(() => {
+        chunks += 1;
+        res.write(".");
+        if (chunks === 10) {
+          clearInterval(timer);
+          res.end();
+        }
+      }, 20);
+      res.on("close", () => clearInterval(timer));
+    });
+
+    const dnsResult = await sendPinnedNotificationRequest(
+      `http://receiver.local:${port}/dns`,
+      { headers: { "Content-Type": "application/json" }, body: "{}" },
+      {
+        allowPrivate: true,
+        allowLoopback: true,
+        timeoutMs: 40,
+        lookupAll: () => new Promise((resolve) => setTimeout(() => resolve([{ address: LOOP_V4, family: 4 }]), 120)),
+      },
+    );
+    expect(dnsResult.ok).toBe(false);
+    if (!dnsResult.ok) expect(dnsResult.error).toMatch(/total deadline/i);
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    expect(requests).toBe(0);
+
+    const trickleResult = await sendPinnedNotificationRequest(
+      `http://${LOOP_V4}:${port}/trickle`,
+      { headers: { "Content-Type": "application/json" }, body: "{}" },
+      { allowPrivate: true, allowLoopback: true, timeoutMs: 60, maxResponseBytes: 1024 },
+    );
+    expect(trickleResult.ok).toBe(false);
+    if (!trickleResult.ok) expect(trickleResult.error).toMatch(/total deadline/i);
+  });
 });
 
 describe("notifications adapters, dispatcher, dedupe, quiet windows, and secret masking", () => {

@@ -23,7 +23,7 @@ flowchart LR
 | Browser | Same-origin `HttpOnly` `SameSite=Strict` cookie; never receives agent tokens or notification secrets | Call hub APIs; run authenticated hub actions |
 | Hub | Session auth, optional Firebase email allowlist, same-origin CSRF guard on mutations, strict CSP | Persist history/rollups/alerts/notifications/inventory; proxy allowlisted agent GETs; execute bounded hub actions |
 | Agent | Bearer token verified against SHA-256 digest (`timingSafeEqual`); ESLint-enforced no-DB boundary | Serve allowlisted GETs; redact secrets before returning log tails |
-| Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
+| Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s total deadline plus socket idle timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
 | PostgreSQL 18 | Hub process only; forward-only Drizzle migrations (`0000`–`0006`) | Store users, sessions, `historical_metrics`, `historical_rollups`, `alerts`, `alert_policies`, `quiet_windows`, `fleet_inventory_snapshots`, `notification_channels`, `notification_deliveries` |
 
 ## Sampling and 90-Day Hourly Rollups
