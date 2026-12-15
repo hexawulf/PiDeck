@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "dotenv -e .env -- tsx server/index.ts",
     "dev:client": "vite",
-    "build:client": "vite build --debug",
+    "build:client": "vite build --debug && node scripts/precompress-assets.mjs",
     "build:server": "node scripts/prune-dist.mjs --rotate && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --splitting --outdir=dist --metafile=dist/.server-meta.json && node scripts/prune-dist.mjs",
     "build": "npm run build:client && npm run build:server && npm run generate:openapi",
     "start": "NODE_ENV=production node dist/index.js",

@@ -88,6 +88,8 @@ const pg = require("pg");
 fi
 
 npx vite build --outDir "$OUT/public" --emptyOutDir >>"$LOG" 2>&1
+# S4: precompressed .gz/.br copies of the assets, served by server/static.ts.
+node scripts/precompress-assets.mjs "$OUT/public" >>"$LOG" 2>&1
 # --splitting: the hub and the agent (PIDECK_MODE=agent) load separate chunks,
 # so an agent never loads the hub's packages. Stale chunks are removed first.
 rm -f "$OUT"/*.js

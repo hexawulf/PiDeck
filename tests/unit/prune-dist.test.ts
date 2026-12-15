@@ -36,6 +36,21 @@ describe("prune-dist", () => {
     expect(fs.readFileSync(path.join(dist, ".build-commit"), "utf8")).toBe("abc\n"); // never touched
   });
 
+  it("S4: precompressed asset copies under public/ survive a prune", () => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), "prune-dist-"));
+    dirs.push(dist);
+    build(dist, ["index.js", "hub-1.js"]);
+    const assets = path.join(dist, "public", "assets");
+    fs.mkdirSync(assets, { recursive: true });
+    for (const f of ["index-aaa.js", "index-aaa.js.gz", "index-aaa.js.br"]) fs.writeFileSync(path.join(assets, f), "// asset");
+    build(dist, ["index.js", "hub-2.js"]); // hub-1.js is the previous build: kept
+    build(dist, ["index.js", "hub-3.js"]); // now hub-1.js is two builds old: pruned
+    expect(fs.existsSync(path.join(dist, "hub-1.js"))).toBe(false);
+    expect(fs.existsSync(path.join(assets, "index-aaa.js"))).toBe(true);
+    expect(fs.existsSync(path.join(assets, "index-aaa.js.gz"))).toBe(true);
+    expect(fs.existsSync(path.join(assets, "index-aaa.js.br"))).toBe(true);
+  });
+
   it("an old dist without a metafile loses nothing on the first new build", () => {
     const dist = fs.mkdtempSync(path.join(os.tmpdir(), "prune-dist-"));
     dirs.push(dist);

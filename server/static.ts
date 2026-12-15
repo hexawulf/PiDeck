@@ -1,6 +1,7 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
+import { Readable } from "stream";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -25,6 +26,111 @@ export function staticCacheControl(filePath: string): string | null {
  *   asset is a plain 404, never index.html (PD-13).
  * - everything else (index.html, favicon, …): one hour, HTML no-cache.
  */
+/**
+ * S4: pick the representation for an /assets request. The build writes .br
+ * and .gz copies next to every compressible file (scripts/precompress-assets.mjs);
+ * we serve the best one the client accepts. Identity is always available.
+ * Exported pure for tests.
+ */
+export function pickEncoding(
+  acceptEncoding: string | undefined,
+  available: { br: boolean; gzip: boolean },
+): "br" | "gzip" | "identity" {
+  if (!acceptEncoding) return "identity";
+  // q=0 means "do not send". Good enough for real clients (they never send q=0
+  // for an encoding they list, but honour it anyway).
+  const accepts = (token: string) => {
+    const m = new RegExp(`(?:^|,)\\s*${token}\\s*(?:;\\s*q=([0-9.]+))?`, "i").exec(acceptEncoding);
+    if (!m) return false;
+    const q = m[1] === undefined ? 1 : Number(m[1]);
+    return Number.isFinite(q) && q > 0;
+  };
+  if (available.br && accepts("br")) return "br";
+  if (available.gzip && accepts("gzip")) return "gzip";
+  return "identity";
+}
+
+const MIME: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+/** Parse a single-range "bytes=a-b" header. Returns null when absent/invalid/multi. Exported for tests. */
+export function parseRange(range: string | undefined, size: number): { start: number; end: number } | "unsatisfiable" | null {
+  if (!range) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") {
+    // suffix range: last N bytes
+    const n = Number(m[2]);
+    if (!Number.isFinite(n) || n <= 0) return "unsatisfiable";
+    return { start: Math.max(0, size - n), end: size - 1 };
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (!Number.isFinite(start) || start > end || start >= size) return "unsatisfiable";
+  return { start, end };
+}
+
+/**
+ * Serve /assets from disk, preferring a precompressed copy (.br/.gz) when the
+ * client's Accept-Encoding allows it. Content-Type always describes the
+ * ORIGINAL file; Content-Length/Range describe the served representation.
+ * No ETag (hashed names + immutable); Vary: Accept-Encoding always.
+ */
+function serveAssets(assetsDir: string) {
+  return (req: Request, res: Response, next: () => void) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const rel = decodeURIComponent(req.path).replace(/^\/+/, "");
+    if (!rel || rel.includes("..") || rel.includes("\0")) return next();
+    const file = path.join(assetsDir, rel);
+    if (!file.startsWith(assetsDir + path.sep)) return next();
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(file);
+      if (!st.isFile()) return next();
+    } catch {
+      return next(); // the 404 handler after this mount answers
+    }
+    const brExists = fs.existsSync(file + ".br");
+    const gzExists = fs.existsSync(file + ".gz");
+    const enc = pickEncoding(req.headers["accept-encoding"], { br: brExists, gzip: gzExists });
+    const served = enc === "identity" ? file : enc === "br" ? file + ".br" : file + ".gz";
+    const servedStat = enc === "identity" ? st : fs.statSync(served);
+    const ext = path.extname(file).toLowerCase();
+    res.setHeader("Content-Type", MIME[ext] ?? "application/octet-stream");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (enc !== "identity") res.setHeader("Content-Encoding", enc);
+    const range = parseRange(req.headers.range, servedStat.size);
+    if (range === "unsatisfiable") {
+      res.setHeader("Content-Range", `bytes */${servedStat.size}`);
+      res.status(416).end();
+      return;
+    }
+    if (range) {
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${servedStat.size}`);
+      res.setHeader("Content-Length", range.end - range.start + 1);
+    } else {
+      res.setHeader("Content-Length", servedStat.size);
+    }
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    Readable.from(fs.createReadStream(served, range ? { start: range.start, end: range.end } : undefined)).pipe(res);
+  };
+}
+
 export function serveStatic(app: Express, distPath = path.resolve(import.meta.dirname, "public")) {
   if (!fs.existsSync(distPath)) {
     throw new Error(
@@ -32,11 +138,7 @@ export function serveStatic(app: Express, distPath = path.resolve(import.meta.di
     );
   }
 
-  app.use("/assets", express.static(path.join(distPath, "assets"), {
-    maxAge: "1y",
-    immutable: true,
-    index: false,
-  }));
+  app.use("/assets", serveAssets(path.join(distPath, "assets")));
   app.use("/assets", (_req, res) => res.sendStatus(404));
 
   app.use(express.static(distPath, {
