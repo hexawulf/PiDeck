@@ -4,6 +4,21 @@
 // (sessions, ./storage, Postgres); esbuild keeps them lazy in the bundle.
 import "./env";
 import { agentConfig, agentFixtureHost, isAgentMode } from "./config";
+import { formatStartupEnvIssues, validateEnv } from "./config-schema";
+
+// One startup validation pass over the whole environment: every invalid
+// variable is listed at once (previously only the first hard error surfaced).
+// Warn-severity issues keep their runtime fallback behaviour; error-severity
+// issues refuse to start, now with all of them in one message.
+const envIssues = validateEnv(process.env);
+for (const issue of envIssues) {
+  if (issue.severity === "warn") console.warn(`[config] ${issue.message}`);
+}
+const fatalEnv = envIssues.filter((i) => i.severity === "error");
+if (fatalEnv.length > 0) {
+  console.error(formatStartupEnvIssues(fatalEnv));
+  process.exit(1);
+}
 
 if (isAgentMode()) {
   const cfg = agentConfig();
