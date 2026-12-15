@@ -2,7 +2,7 @@
 # Author:      0xWulf (dev@0xwulf.dev)
 # Description: Update mode (--update) and self-reexec after pulling installer
 #              changes, sourced by scripts/install.sh.
-# Modified:    2026-11-20
+# Modified:    2026-12-16
 
 # After --update's git pull: when the pull changed this script or any of its
 # modules, continue with the new one (exec, same arguments) so its fixes apply
@@ -15,8 +15,7 @@ reexec_after_pull() { # reexec_after_pull OLD_HEAD PREV_BUILD BACKUP_DIR
   git -C "$APP_DIR" diff --quiet "$1" HEAD -- scripts/install.sh scripts/install && return 0
   info "the pull changed scripts/install.sh: continuing with the new version"
   rm -rf "$TMP_DIR"                 # exec skips the EXIT trap
-  exec >&3 2>&3                     # back to the terminal: the new run starts its own tee on the same log
-  wait "$TEE_PID" 2>/dev/null || true
+  log_stop                          # the new run starts its own tee on the same log
   exec env PIDECK_INSTALL_REEXEC=1 PIDECK_INSTALL_PREV="$2" PIDECK_INSTALL_BACKUP="$3" PIDECK_INSTALL_TS="$TS" \
     bash "$APP_DIR/scripts/install.sh" "${ORIG_ARGS[@]}"
 }
