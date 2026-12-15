@@ -43,6 +43,8 @@ export interface ChangePasswordDeps {
   updateUser?: (user: NonNullable<Awaited<ReturnType<typeof AuthService.validatePassword>>["user"]>) => Promise<unknown>;
   markPasswordChanged?: () => void;
   deleteOtherSessions?: (keepSid: string) => Promise<{ rowCount?: number | null }>;
+  /** End every open live stream: they belong to sessions that no longer exist. */
+  endStreams?: () => void;
 }
 
 export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
@@ -125,6 +127,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
       const { rowCount } = deps.deleteOtherSessions
         ? await deps.deleteOtherSessions(req.sessionID)
         : await pool.query("DELETE FROM user_sessions WHERE sid <> $1", [req.sessionID]);
+      deps.endStreams?.();
       console.log(`[auth] password changed; ended ${rowCount ?? 0} other session(s) ip=${sanitizeLogValue(ip, 120)}`);
 
       res.json({ message: "Password changed successfully." });
@@ -143,7 +146,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
  * /api/auth/logout, /api/auth/me) and returns the fail-closed `requireAuth`
  * middleware for all protected mounts.
  */
-export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "historyHours" | "rollupDays">): RequestHandler {
+export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "historyHours" | "rollupDays" | "live">): RequestHandler {
   app.post("/api/auth/login", rateLimitLogin, async (req, res) => {
     try {
       const { password } = loginSchema.parse(req.body);
@@ -279,12 +282,14 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
     const s = req.session as AuthSession | undefined;
     const actor = s?.userId ?? "?";
     const ip = sanitizeLogValue(clientKey(req), 64);
+    const sid = req.sessionID;
     req.session.destroy((err) => {
       if (err) {
         console.error("Session destroy error:", err);
         console.warn(`[audit] auth action=logout result=error user=${actor} ip=${ip}`);
         return res.status(500).json({ message: "Logout failed" });
       }
+      runtime.live?.closeSession(sid);
       console.log(`[audit] auth action=logout result=ok user=${actor} ip=${ip}`);
       res.json({ message: "Logout successful" });
     });

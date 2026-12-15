@@ -1,10 +1,13 @@
-// Refresh control (D5, what is left of E1). SAFETY: only the speed/pause
+// Refresh control (D5, what is left of E1) while polling, the fallback of the
+// live channel; live.spec.ts has the same checks for the stream. SAFETY: only the speed/pause
 // controls and the header Refresh button are clicked.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 
 test.use({ viewport: { width: 1280, height: 900 } });
+
+test.beforeEach(({ page }) => pollingOnly(page));
 
 const WIDGET_POLL = /^\/api\/(metrics\/|system\/(info|history)$|docker\/|pm2\/)/;
 

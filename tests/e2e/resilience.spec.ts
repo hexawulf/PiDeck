@@ -1,6 +1,8 @@
 // A failing or misbehaving endpoint only ever breaks its own card.
 // SAFETY: read-only; responses are stubbed with page.route.
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
+
+test.beforeEach(({ page }) => pollingOnly(page));
 
 const DATA_ENDPOINTS = /\/api\/(system\/(info|history)|metrics\/.*)$/;
 

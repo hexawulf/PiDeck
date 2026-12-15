@@ -22,6 +22,7 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/overview` | Fleet samples, 1h `cpuSparkline`, open alerts, service summaries, `generatedAt`, `historyHours`, `rollupDays`, and `quietUntil` |
 | `GET` | `/api/history` | Per-host history (`?host=<id>&range=15m\|1h\|6h\|24h\|3d\|7d\|30d\|90d`); `7d`/`30d`/`90d` read from hourly `historical_rollups` |
 | `GET` | `/api/system/history` | Local hub raw history alias (2.4 shape) |
+| `GET` | `/api/stream` | Live channel (server-sent events): `?host=<id>&topics=system/info,alerts&speed=live\|relaxed\|slow`. Events: `ready`, `update {t: topic, s: status, b: body}`, `same {t}`, `ping`. Topics are listed in `shared/live-topics.ts`. `429` above 4 streams per session |
 | `GET` | `/api/alerts` | Open and recently resolved alerts (`?host=all\|<id>`) with `suppressed` quiet-window flag |
 | `GET` | `/api/system/alerts` | Local hub open alerts alias (2.4 shape) |
 | `GET` | `/api/inventory` | Latest and previous fleet inventory snapshots and changed fields per host |

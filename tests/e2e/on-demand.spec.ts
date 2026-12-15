@@ -48,16 +48,26 @@ test.describe("on-demand chunks (S8)", () => {
     });
     await page.goto("/demo");
     await expect(page.locator('[data-widget="cpu"]')).toBeVisible();
-    // Give every on-demand chunk time to fetch and mount (toaster, About, banner chunks).
+    // Give every on-demand chunk time to fetch and mount (toaster, banner).
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1500);
     const { cls, entries } = await clsOf(page);
-    // The lazy parts that mount (Toaster, AboutModal trigger) sit in fixed-height
-    // slots, so nothing visible may move.
+    // The lazy parts that mount (Toaster) take no space, so nothing visible may move.
     expect(cls, `layout-shift entries: ${JSON.stringify(entries)}`).toBeLessThan(0.01);
     // sanity: the on-demand chunks really did load during this test
     expect(jsChunks.some((c) => c.includes("toaster-"))).toBe(true);
+    // About's chunk waits for the first click, then the dialog opens with focus inside
+    expect(jsChunks.filter((c) => c.includes("about-modal-"))).toEqual([]);
+    const about = page.getByRole("button", { name: "About PiDeck" });
+    await about.click();
+    const dialog = page.getByRole("dialog", { name: "About PiDeck" });
+    await expect(dialog).toBeVisible();
     expect(jsChunks.some((c) => c.includes("about-modal-"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(about).toBeFocused();
+    await page.keyboard.press("Enter"); // and again, from the keyboard
+    await expect(dialog).toBeVisible();
   });
 
   test("focus is not stolen when on-demand chunks mount on /demo", async ({ page }) => {
@@ -67,7 +77,7 @@ test.describe("on-demand chunks (S8)", () => {
     await toggle.focus();
     await expect(toggle).toBeFocused();
     await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1500); // let the toaster/About chunks mount
+    await page.waitForTimeout(1500); // let the toaster chunk mount
     await expect(toggle).toBeFocused();
     expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("theme-toggle");
   });

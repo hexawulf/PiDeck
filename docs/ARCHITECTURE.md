@@ -26,6 +26,29 @@ flowchart LR
 | Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s total deadline plus socket idle timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
 | PostgreSQL 18 | Hub process only; forward-only Drizzle migrations (`0000`–`0006`) | Store users, sessions, `historical_metrics`, `historical_rollups`, `alerts`, `alert_policies`, `quiet_windows`, `fleet_inventory_snapshots`, `notification_channels`, `notification_deliveries` |
 
+## Live Channel
+
+```mermaid
+sequenceDiagram
+  participant B as Browser tab
+  participant H as Hub (/api/stream)
+  participant R as GET handlers / agent proxy
+  B->>H: EventSource ?host&topics&speed (session cookie)
+  H-->>B: ready
+  loop each topic at its polling cadence, once for all viewers
+    H->>R: same handler the API route uses
+    R-->>H: status + JSON body
+    H-->>B: update (changed) or same
+  end
+  H-->>B: ping every 25 s, session re-checked
+  Note over B,H: logout, password change, expiry, SIGTERM end the stream; the tab polls and retries
+```
+
+- A pushed value runs through the query's own `queryFn` in the browser, so schema checks, error cards and the cache are the same as for a fetched one.
+- The route detaches `req.session` before the first byte: `express-session` would otherwise extend the session when the stream ends. A visible page keeps its session alive with one `/api/auth/me` every 10 minutes.
+- Offline hosts are re-read at most once a minute; the first topic that answers wakes the others.
+- Proxies must not buffer the response. The hub sends `X-Accel-Buffering: no` for nginx; behind a proxy that buffers anyway, pages fall back to polling after 8 seconds.
+
 ## Sampling and 90-Day Hourly Rollups
 
 ```mermaid

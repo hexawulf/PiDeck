@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 import { useRefetch } from "@/hooks/useRefetch";
+import { useLive } from "@/live/use-live";
 import { isLocalHost, LOCAL_HOST } from "./host-path";
 
 // Which host the current page shows, from the URL (App.tsx): /dashboard …
@@ -49,11 +50,12 @@ const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
 /** The hub's host list (local first), polled every 30 s (plan › UI). */
 export function useHosts() {
-  const refetchInterval = useRefetch(30_000);
+  const interval = useRefetch(30_000);
+  const live = useLive(LOCAL_HOST, HOSTS_KEY[0], interval !== false);
   return useQuery<HostSummary[], Error>({
     queryKey: HOSTS_KEY,
     queryFn: async (ctx) => hostsSchema.parse(await fetchJson(ctx)),
-    refetchInterval,
+    refetchInterval: live ? false : interval,
     staleTime: 10_000,
   });
 }

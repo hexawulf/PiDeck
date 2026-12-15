@@ -102,6 +102,11 @@ is the default layout; saved layouts get new widgets appended at the bottom auto
 
 ### TanStack Query Hooks Pattern
 **Reference**: `client/src/hooks/use-docker.ts` — one hook per resource plus colocated mutation hooks.
+The live channel (S3, `client/src/live/`) replaces polling while it is healthy: a polling hook calls
+`useLive(hostId, url, wanted)` and stops its interval when that is true. A new polled endpoint needs an entry in
+`shared/live-topics.ts` with the same interval (`tests/unit/live-topics.test.ts` checks it). E2E specs that stub a
+polled endpoint with `page.route` call `pollingOnly(page)` first, or the stream delivers the real value.
+
 A query polls only while a component using it is mounted, so keep hooks per resource
 (`useSystemInfo`, `useHistory`, `useAlerts`, `useDocker`, `usePm2`, `useCron`) — never one hook for everything.
 

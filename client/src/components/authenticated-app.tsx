@@ -2,6 +2,7 @@ import { Link, Redirect } from "wouter";
 import AppShell, { isTabId, type TabId } from "@/components/app-shell";
 import { HostProvider, useHosts } from "@/hosts/HostProvider";
 import { HOST_ID_RE, hostHref, isLocalHost, remoteTabs } from "@/hosts/host-path";
+import { LiveProvider, LiveSpeed } from "@/live/LiveProvider";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 
 function Loading() {
@@ -39,6 +40,7 @@ function RemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   return (
     <HostProvider hostId={hostId}>
       <UiPrefsProvider>
+        <LiveSpeed />
         <AppShell tab={tab as "dashboard" | "apps" | "logs"} />
       </UiPrefsProvider>
     </HostProvider>
@@ -50,11 +52,20 @@ export type AuthenticatedAppProps =
   | { kind: "tab"; tab: string }
   | { kind: "remote"; hostId: string; tab: string };
 
-/** Signed-in shell entry (lazy chunk: never downloaded by public "/" or "/login"). */
+/** Signed-in shell entry (lazy chunk: never downloaded by public "/" or "/login"). One live stream for all its pages. */
 export default function AuthenticatedApp(props: AuthenticatedAppProps) {
+  return (
+    <LiveProvider>
+      <Page {...props} />
+    </LiveProvider>
+  );
+}
+
+function Page(props: AuthenticatedAppProps) {
   if (props.kind === "hosts") {
     return (
       <UiPrefsProvider>
+        <LiveSpeed />
         <AppShell tab="hosts" />
       </UiPrefsProvider>
     );
@@ -67,6 +78,7 @@ export default function AuthenticatedApp(props: AuthenticatedAppProps) {
   }
   return (
     <UiPrefsProvider>
+      <LiveSpeed />
       <AppShell tab={props.tab as TabId} />
     </UiPrefsProvider>
   );

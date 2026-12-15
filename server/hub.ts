@@ -14,6 +14,7 @@ import { openApiValidateMiddleware, openApiValidationEnabled } from "./openapi-v
 import { serveStatic, log } from "./static";
 import { startSampler } from "./services/sampler";
 import { initializeStorage, pool } from "./storage";
+import { hubRuntime } from "./runtime";
 import { checkSchema, schemaReady, schemaState } from "./db-schema";
 import { installCsp, installSecurityHeaders } from "./security";
 import { createErrorHandler } from "./middleware/errorHandler";
@@ -162,12 +163,14 @@ app.get("/healthz", (_req, res) => res.sendStatus(204));
   server.listen({ port: PORT, host: BIND }, () => log(`serving on ${BIND}:${PORT}`));
 
   // Graceful stop for pm2 reload / Ctrl-C: stop sampling, stop accepting
-  // connections, exit. Keep-alive connections can hold server.close(), so
+  // connections, end the live streams (they would hold server.close() until
+  // the forced exit on every restart), exit. Keep-alive connections can hold server.close(), so
   // exit anyway after 1.5s (pm2's kill_timeout default is 1.6s).
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.once(signal, () => {
       log(`${signal} received, shutting down`);
       sampler?.stop();
+      hubRuntime().live?.shutdown();
       server.close(() => process.exit(0));
       setTimeout(() => process.exit(0), 1500).unref();
     });

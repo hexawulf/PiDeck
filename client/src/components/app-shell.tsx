@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Clock, FileText, Grid, KeySquare, LogOut, MoreVertical, RefreshCw, Server, SettingsIcon } from "lucide-react";
+import { Activity, Clock, FileText, Grid, Info, KeySquare, LogOut, MoreVertical, RefreshCw, Server, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -26,13 +26,13 @@ const CronManager = lazy(() => import("@/components/cron-manager"));
 const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
-// Rarely used, heavier parts (S8): the About dialog pulls in radix-dialog, the
-// migration banner its own chunk — both load only when actually rendered.
+// Rarely used, heavier parts (S8): the About dialog pulls in radix-dialog and
+// loads on the first click; the migration banner only when there is one.
 const AboutModal = lazy(() => import("@/components/modals/about-modal"));
 const DbMigrationBanner = lazy(() =>
   import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
 );
-// Toast outlet loads on demand (S8): the toast store in use-toast is module-level,
+// The toast outlet loads right after the shell, not with it (S8): the toast store in use-toast is module-level,
 // so a toast fired before the chunk arrives is rendered when the Toaster mounts.
 const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
 
@@ -124,6 +124,21 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void }) {
 
 const iconButton = "p-2 bg-transparent hover:bg-pi-card-hover border-pi-border";
 
+function AboutButton({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="outline" size="sm" className={iconButton} aria-label="About PiDeck" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
+          <Info className="h-5 w-5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <p>About PiDeck</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /**
  * Header + tab links + the active tab. Mounted once under /:tab, so switching
  * tabs swaps only <main> and each tab's queries poll only while it is shown.
@@ -147,6 +162,12 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
         : TABS.find((t) => t.id === tab)!;
   const Page = current.component;
   const [moreOpen, setMoreOpen] = useState(false);
+  const [about, setAbout] = useState<boolean | null>(null); // null = never opened: the dialog isn't loaded
+  const aboutOpener = useRef<HTMLElement | null>(null);
+  const openAbout = (button: HTMLElement) => {
+    aboutOpener.current = button;
+    setAbout(true);
+  };
   const moreRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLAnchorElement>(null);
 
@@ -210,9 +231,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
               <PaletteButton onOpen={commands.openPalette} />
               <RefreshControl />
               <span className="hidden xl:inline-flex">
-                <Suspense fallback={null}>
-                  <AboutModal />
-                </Suspense>
+                <AboutButton onOpen={openAbout} />
               </span>
               <ThemeToggle />
               {/* Full icon bar at xl (>=1280px); below xl secondary actions collapse into More menu. */}
@@ -255,9 +274,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
                   >
                     <div className="flex items-center justify-between px-2 py-1 text-sm text-pi-text">
                       <span>About</span>
-                      <Suspense fallback={null}>
-                        <AboutModal />
-                      </Suspense>
+                      <AboutButton onOpen={openAbout} />
                     </div>
                     <Link
                       href="/settings"
@@ -356,6 +373,11 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
         </div>
       </main>
       {commands.dialogs}
+      {about !== null && (
+        <Suspense fallback={null}>
+          <AboutModal open={about} onOpenChange={setAbout} returnFocusRef={aboutOpener} />
+        </Suspense>
+      )}
       </div>
     </TooltipProvider>
   );

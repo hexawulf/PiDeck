@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getQueryFn } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { useRefetch } from "@/hooks/useRefetch";
+import { useLive } from "@/live/use-live";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { formatLastSeen, hostProblemOf, journalSourceId, remoteLogHref } from "@/hosts/host-path";
 import { HostProblemNotice } from "@/widgets/WidgetFrame";
@@ -59,11 +60,12 @@ export default function ServicesCard() {
   const summary = useHostSummary(host.id);
   // A 2.7 agent has no /api/services: say so instead of asking it.
   const capable = host.isLocal || summary?.services === true;
-  const refetchInterval = useRefetch(15_000);
+  const interval = useRefetch(15_000);
+  const live = useLive(host.id, "/api/services", capable && interval !== false);
   const q = useQuery({
     queryKey: widgetQueryKey(host.id, "/api/services"),
     queryFn: async (ctx) => servicesSchema.parse(await fetchJson(ctx)),
-    refetchInterval,
+    refetchInterval: live ? false : interval,
     enabled: capable,
   });
   // "Logs" links: the agent's journal sources (remote hosts with remote logs).

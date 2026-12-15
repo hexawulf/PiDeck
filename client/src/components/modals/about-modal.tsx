@@ -1,13 +1,13 @@
-import { Copy, Info } from "lucide-react";
+import type { RefObject } from "react";
+import { Copy } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { diagnosticsLine } from "@/lib/diagnostics";
 import { PREFS_VERSION } from "@/prefs/prefs";
 import { useUiPrefs } from "@/prefs/UiPrefsProvider";
 import { widgetsFor } from "@/widgets/registry";
 import { useHost } from "@/hosts/HostProvider";
-import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 
 // Injected by vite.config.ts from package.json; absent under vitest.
 declare const __APP_VERSION__: string;
@@ -64,27 +64,25 @@ function Diagnostics() {
   );
 }
 
-export default function AboutModal() {
+export default function AboutModal({
+  open,
+  onOpenChange,
+  returnFocusRef,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The button that opened it (it lives outside this lazy chunk). */
+  returnFocusRef: RefObject<HTMLElement | null>;
+}) {
   return (
-    <Dialog>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="p-2 bg-transparent hover:bg-pi-card-hover border-pi-border"
-              aria-label="About PiDeck"
-            >
-              <Info className="w-5 h-5" />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>About PiDeck</p>
-        </TooltipContent>
-      </Tooltip>
-      <DialogContent className="p-6 sm:rounded-xl">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="p-6 sm:rounded-xl"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>About PiDeck</DialogTitle>
         </DialogHeader>

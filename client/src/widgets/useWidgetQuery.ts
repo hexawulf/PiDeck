@@ -7,6 +7,7 @@ import { useAlignedTick } from "@/hooks/useAlignedTick";
 import { HOSTS_KEY, useHost, type HostSummary } from "@/hosts/HostProvider";
 import { apiPath, hostProblemOf, LOCAL_HOST } from "@/hosts/host-path";
 import { useIsEditing } from "@/prefs/UiPrefsProvider";
+import { useLive } from "@/live/use-live";
 import { useWidgetVisible } from "./visibility";
 
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
@@ -61,6 +62,7 @@ export class UnexpectedDataError extends Error {
  *  - Offline remote hosts back off up to 60 s and resume immediately on reconnect.
  *  - Widgets sharing the same effective cadence share one aligned tick, and
  *    TanStack Query dedupes concurrent fetches of the same key.
+ *  - While the live channel delivers this value (S3) there is no polling at all.
  */
 export function useWidgetQuery<S extends z.ZodType>(
   url: string,
@@ -95,7 +97,9 @@ export function useWidgetQuery<S extends z.ZodType>(
     (hostSummary?.status === "offline" || hostProblemOf(query.error)?.kind === "offline");
 
   const active = visible || editing;
-  const pollMs = effectivePollInterval(baseInterval, active, isOffline, query.failureCount);
+  const live = useLive(hostId, url, active && baseInterval !== false);
+  const polling = active && !live;
+  const pollMs = effectivePollInterval(baseInterval, polling, isOffline, query.failureCount);
 
   // Shared aligned cadence tick: refetch only if no identical query is already in flight
   // and the cached data is older than 80% of the cadence (dedupes multiple widgets sharing one endpoint).
@@ -110,20 +114,21 @@ export function useWidgetQuery<S extends z.ZodType>(
     void qc.refetchQueries({ queryKey, exact: true, type: "active" });
   });
 
-  // On mount (e.g. re-shown after being hidden) or when scrolling back into view,
-  // refresh immediately if cached data is older than the widget's cadence.
-  const wasActive = useRef(false);
+  // On mount (e.g. re-shown after being hidden), when scrolling back into view or
+  // when the live channel drops, refresh immediately if cached data is older than
+  // the widget's cadence.
+  const wasPolling = useRef(false);
   useEffect(() => {
-    const prev = wasActive.current;
-    wasActive.current = active;
-    if (!prev && active && typeof baseInterval === "number") {
+    const prev = wasPolling.current;
+    wasPolling.current = polling;
+    if (!prev && polling && typeof baseInterval === "number") {
       const state = qc.getQueryState([keyStr, hostId]);
       if (state?.fetchStatus === "fetching") return;
       if (state?.dataUpdatedAt && Date.now() - state.dataUpdatedAt >= baseInterval) {
         void qc.refetchQueries({ queryKey: [keyStr, hostId], exact: true, type: "active" });
       }
     }
-  }, [active, baseInterval, qc, keyStr, hostId]);
+  }, [polling, baseInterval, qc, keyStr, hostId]);
 
   return query;
 }
