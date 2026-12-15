@@ -109,9 +109,10 @@ jobs:
 
   # Two parallel shards, each with its own Postgres service, server ports and
   # blob report, roughly halving E2E wall time. A shard job fails on any test
-  # failure (playwright exits non-zero); e2e-merge-reports only builds the
-  # combined HTML report.
-  e2e:
+  # failure (playwright exits non-zero). Matrix jobs report as
+  # "e2e-shard (1/2)", so the `e2e` job below is the one stable check name the
+  # main ruleset requires.
+  e2e-shard:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Job-level group: the workflow-level ci-<ref> group with
@@ -173,11 +174,13 @@ jobs:
           path: blob-report/
           retention-days: 7
 
-  e2e-merge-reports:
+  # Required check: merges the shard reports and fails unless every shard
+  # passed. always(): a skipped required check would count as a pass.
+  e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    if: ${{ !cancelled() }}
-    needs: [e2e]
+    if: ${{ always() }}
+    needs: [e2e-shard]
     permissions:
       contents: read
       actions: read
@@ -212,6 +215,14 @@ jobs:
           name: playwright-report-merged
           path: playwright-report/
           retention-days: 7
+
+      - name: Require every shard to pass
+        if: always()
+        env:
+          SHARD_RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "e2e-shard: $SHARD_RESULT"
+          test "$SHARD_RESULT" = success
 
   docker:
     runs-on: ubuntu-24.04

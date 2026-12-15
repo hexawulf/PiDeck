@@ -83,6 +83,12 @@ describe("route registry (replaces the docs/API.md prose guard)", () => {
     expect(committed).toBe(renderOpenApiJson());
   });
 
+  it("importing the generator never writes docs/openapi.json (it would hide drift)", () => {
+    const src = fs.readFileSync(path.join(root, "scripts/generate-openapi.ts"), "utf8");
+    expect(src.slice(src.indexOf("function main()"))).toContain("writeFileSync(outPath");
+    expect(src).toMatch(/^if \(process\.argv\[1\][^\n]*import\.meta\.url\)\) main\(\);$/m);
+  });
+
   it("permission is recorded as data for every route", () => {
     for (const spec of ROUTE_REGISTRY) {
       expect(typeof spec.permission, `${spec.method} ${spec.path}`).toBe("string");

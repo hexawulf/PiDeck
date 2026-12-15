@@ -7,7 +7,7 @@
 // created: 2026-12-15
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { ROUTE_REGISTRY, type RouteSpec } from "../server/openapi-registry";
 import { PIDECK_VERSION } from "../server/version";
@@ -87,20 +87,26 @@ export function renderOpenApiJson(): string {
   return JSON.stringify(buildOpenApiDocument(), null, 2) + "\n";
 }
 
-const check = process.argv.includes("--check");
-const outPath = join(root, "docs", "openapi.json");
-// docs/ is in .dockerignore, so it does not exist in the build image; the
-// build runs this script and must not fail on a missing output directory.
-mkdirSync(dirname(outPath), { recursive: true });
-const rendered = renderOpenApiJson();
-if (check) {
-  const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
-  if (current !== rendered) {
-    console.error(`check:openapi: docs/openapi.json is stale — run \`npm run generate:openapi\``);
-    process.exit(1);
+function main(): void {
+  const check = process.argv.includes("--check");
+  const outPath = join(root, "docs", "openapi.json");
+  // docs/ is in .dockerignore, so it does not exist in the build image; the
+  // build runs this script and must not fail on a missing output directory.
+  mkdirSync(dirname(outPath), { recursive: true });
+  const rendered = renderOpenApiJson();
+  if (check) {
+    const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
+    if (current !== rendered) {
+      console.error(`check:openapi: docs/openapi.json is stale — run \`npm run generate:openapi\``);
+      process.exit(1);
+    }
+    console.log(`check:openapi: docs/openapi.json is in sync (${ROUTE_REGISTRY.length} routes)`);
+  } else {
+    writeFileSync(outPath, rendered);
+    console.log(`generate:openapi: wrote docs/openapi.json (${ROUTE_REGISTRY.length} routes, ${rendered.length} bytes)`);
   }
-  console.log(`check:openapi: docs/openapi.json is in sync (${ROUTE_REGISTRY.length} routes)`);
-} else {
-  writeFileSync(outPath, rendered);
-  console.log(`generate:openapi: wrote docs/openapi.json (${ROUTE_REGISTRY.length} routes, ${rendered.length} bytes)`);
 }
+
+// Only as a script: the drift test imports renderOpenApiJson(), and writing the
+// file on import would repair a stale document before the test compares it.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

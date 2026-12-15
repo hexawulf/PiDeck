@@ -41,7 +41,7 @@ npm run db:migrate         # Apply pending migrations under advisory lock
 - **Metrics**: Read `/proc` and `/sys` via `server/services/proc.ts` (respecting `PIDECK_PROC_ROOT` / `PIDECK_SYS_ROOT`); live Top Processes reads `/proc/<pid>/stat` deltas without forking `ps`.
 - **Read-only agents**: `PIDECK_MODE=agent` must stay DB-free and read-only (`GET` allowlist in `server/agent-api.ts`). ESLint enforces `client ↛ server`, `shared ↛ client/server`, and `agent ↛ db/storage/runtime`.
 - **Demo mode**: `/demo` runs the real `AppShell` against `shared/demo-fleet/` via `clientFetch` interception with zero `/api/*` calls and isolated `pideck.demo.*` storage.
-- **Release sync**: `package.json` (`version`, `releaseDate`), `package-lock.json`, `CHANGELOG.md`, and `README.md` (`**Current version: x.y.z**`) are checked by `tests/unit/release.test.ts`; every API route is checked against `docs/API.md` by `tests/unit/api-docs.test.ts`.
+- **Release sync**: `package.json` (`version`, `releaseDate`), `package-lock.json`, `CHANGELOG.md`, and `README.md` (`**Current version: x.y.z**`) are checked by `tests/unit/release.test.ts`; every API route must be in `server/openapi-registry.ts`, with `docs/openapi.json` in sync (`npm run generate:openapi` after a version bump or route change), checked by `tests/unit/api-docs.test.ts`.
 
 ## Architecture Overview
 
