@@ -4,6 +4,9 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Perf harness (`scripts/perf/`, `npm run perf:lab`): Playwright + CDP on `/demo` with a fixed clock and seed at 4× CPU and Fast 3G (median of N runs: LCP, FCP, TBT, scripted INP, JS heap, CSP reports), plus a request/byte counter on a signed-in `/dashboard` against a scratch hub. Writes one JSON report (`perf/baseline-3.3.0.json` on v3.3.0). CI job `perf-lab` runs it as a report artifact, not a gate; the bundle regression gate stays in `check-and-test` (`check:bundle`, budgets = measured + 5%).
+
 ## [3.3.0] - 2026-12-15
 
 ### Added

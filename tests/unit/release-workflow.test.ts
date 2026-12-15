@@ -58,8 +58,9 @@ describe("release and CI container supply-chain contract", () => {
     expect(NVMRC.trim()).toBe("24");
     expect(PACKAGE.engines?.node).toBe(">=22 <25");
     expect(PACKAGE.devDependencies["@types/node"]).toMatch(/^\^24\./);
-    // check-and-test, e2e-shard (one job, matrix) and e2e (report merge + gate)
-    expect(CI.match(/node-version:\s*24/g)).toHaveLength(3);
+    // check-and-test, e2e-shard (one job, matrix), e2e (report merge + gate) and
+    // perf-lab (report-only lab metrics job added by perf/harness)
+    expect(CI.match(/node-version:\s*24/g)).toHaveLength(4);
     expect(RELEASE).toMatch(/node-version:\s*24/);
     expect(MUTATION).toMatch(/node-version:\s*24/);
   });
