@@ -4,6 +4,9 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Installer: log lines can no longer land in the middle of the one-time agent token or admin password. This also made an installer test fail now and then.
+
 ## [3.4.0] - 2026-12-15
 
 ### Added

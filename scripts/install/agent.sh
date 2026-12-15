@@ -2,7 +2,7 @@
 # Author:      0xWulf (dev@0xwulf.dev)
 # Description: Read-only multi-host agent installation (--agent) sourced by
 #              scripts/install.sh.
-# Modified:    2026-11-20
+# Modified:    2026-12-16
 
 # A read-only agent (docs/plans/multi-host.md): no database, no login, one
 # systemd unit (pideck-agent). The token is generated here, shown once on
@@ -240,6 +240,13 @@ agent_health() {
   fi
 }
 
+print_agent_token() {
+  printf '\n  %sAgent token (shown once — copy it now; only its hash is stored here):%s\n    %s\n' "$B" "$RST" "$AGENT_TOKEN"
+  printf '\n  %sOn the hub, run:%s\n' "$B" "$RST"
+  printf '    cd ~/PiDeck && ./scripts/install.sh --add-host %s --url http://%s:%s\n' "$(suggest_host_id)" "$AGENT_BIND" "$AGENT_PORT"
+  printf '  and paste the token when it asks. Then restart the hub (the command prints how).\n'
+}
+
 agent_summary() {
   step "Done (agent)"
   info "Agent:     http://$AGENT_BIND:$AGENT_PORT (read-only; token required)"
@@ -247,13 +254,7 @@ agent_summary() {
   info "Config:    $ENV_FILE (0600; holds only the token's SHA-256)"
   info "Install log: $LOG"
   if [ -n "$AGENT_TOKEN" ] && [ "$DRY_RUN" != 1 ]; then
-    # Straight to the terminal (fd 3), never into the log.
-    {
-      printf '\n  %sAgent token (shown once — copy it now; only its hash is stored here):%s\n    %s\n' "$B" "$RST" "$AGENT_TOKEN"
-      printf '\n  %sOn the hub, run:%s\n' "$B" "$RST"
-      printf '    cd ~/PiDeck && ./scripts/install.sh --add-host %s --url http://%s:%s\n' "$(suggest_host_id)" "$AGENT_BIND" "$AGENT_PORT"
-      printf '  and paste the token when it asks. Then restart the hub (the command prints how).\n'
-    } >&3
+    terminal_only print_agent_token   # never into the log
     info "(token printed to the terminal only; it is not in the log)"
   elif [ "$DRY_RUN" != 1 ]; then
     info "The token was not changed (use --rotate-token for a new one; the hub then needs --add-host … --replace)."

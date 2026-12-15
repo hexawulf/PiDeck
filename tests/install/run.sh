@@ -8,7 +8,7 @@
 #              faked by tests/install/fake-helper.mjs; an agent's
 #              /api/agent/info by the curl stub (token checked against the
 #              agent's PIDECK_AGENT_TOKEN_SHA256 or $W/state/agent-hash).
-# Modified:    2026-09-30
+# Modified:    2026-12-16
 # Usage:       tests/install/run.sh            (or: npm run test:install)
 set -uo pipefail   # no -e: a failed check is counted, not fatal
 
@@ -477,6 +477,36 @@ uninst --yes || bad "uninstall exit $?"
 check "uninstall: agent unit gone (copy kept), sudoers gone" bash -c "test ! -e '$unit' && ls '$W'/home/backups/pideck-uninstall-*/pideck-agent.service >/dev/null && test ! -e '$W/etc/sudoers.d/pideck'"
 check "uninstall: deletes exactly the recorded ufw rule" grep -qE '^sudo .*/ufw delete allow from 192.0.2.1 to any port 5016 proto tcp$' "$W/state/calls"
 check "uninstall: keeps .env, forgets the rule" bash -c "test -f '$APP/.env' && test ! -e '$W/home/.config/pideck/install-agent'"
+cleanup
+
+# One-time secrets bypass the log's tee, so they must wait for it: otherwise
+# late log lines land before, after or inside the token block.
+slow_tee() { stub tee <<'EOF'
+#!/usr/bin/env bash
+while IFS= read -r line; do sleep 0.01; printf '%s\n' "$line"; printf '%s\n' "$line" >> "$2"; done
+EOF
+}
+line_of() { grep -nF -- "$1" "$W/out" | head -n 1 | cut -d: -f1; }
+in_order() {
+  local a b c; a="$(line_of "$1")"; b="$(line_of "$2")"; c="$(line_of "$3")"
+  [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]
+}
+
+new_sandbox "one-time agent token keeps its place when the log is slow"
+slow_tee
+inst "${AGENT[@]}" || { bad "agent install exit $?"; tail -n 25 "$W/out"; }
+TOKEN="$(agent_token)"; log="$(latest_log)"
+check "right under its label" bash -c "[[ '$TOKEN' =~ ^[0-9a-f]{64}\$ ]]"
+check "after the log lines before it, before the one after it" in_order "Install log:" "Agent token (shown once" "(token printed to the terminal only"
+check "still not in the log, which goes on after it" bash -c "test -n '$TOKEN' && ! grep -qF '$TOKEN' '$log' && grep -q 'token printed to the terminal only' '$log'"
+cleanup
+
+new_sandbox "one-time admin password keeps its place when the log is slow"
+slow_tee
+inst "${STD[@]}" || { bad "hub install exit $?"; tail -n 25 "$W/out"; }
+log="$(latest_log)"
+check "after the log lines before it, before the one after it" in_order "Install log:" "Admin password (shown once" "(password printed to the terminal only"
+check "still not in the log, which goes on after it" bash -c "! grep -q 'shown once' '$log' && grep -q 'password printed to the terminal only' '$log'"
 cleanup
 
 new_sandbox "agent uninstall leaves ufw alone when the installer didn't add the rule"

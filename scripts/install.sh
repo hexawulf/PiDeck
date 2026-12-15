@@ -6,7 +6,7 @@
 #              PiDeck (not root); sudo is used only for the steps it lists
 #              up front. Start with --dry-run: it prints every action and
 #              changes nothing. Modules live under scripts/install/.
-# Modified:    2026-11-26
+# Modified:    2026-12-16
 # Usage:       scripts/install.sh --dry-run            # see what would happen
 #              scripts/install.sh                      # interactive install
 #              scripts/install.sh --yes --lan-http     # unattended, plain-HTTP LAN
@@ -234,8 +234,14 @@ else
   LOG="$HOME/logs/pideck-install-$TS.log"
 fi
 exec 3>&1
-exec > >(tee -a "$LOG") 2>&1
-TEE_PID=$!
+log_start() { exec > >(tee -a "$LOG") 2>&1; TEE_PID=$!; }
+# Back to the terminal, once tee has printed everything it was given. Close our
+# end of its pipe first, else tee never sees EOF and the wait would hang.
+log_stop() { exec >&3 2>&3; wait "$TEE_PID" 2>/dev/null || true; }
+# Runs a command that prints to the terminal only. tee is a separate process:
+# without the pause its late lines land in the middle of a one-time secret.
+terminal_only() { log_stop; "$@"; log_start; }
+log_start
 
 if [ -t 3 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
   B=$'\033[1m'; RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; CYN=$'\033[36m'; RST=$'\033[0m'
@@ -246,10 +252,8 @@ fi
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pideck-install.XXXXXX")"
 # Wait for the tee behind stdout before exiting: without this the caller can
 # observe incompletely flushed terminal output right after this process exits
-# (load-dependent; the installer test harness reads stdout immediately). Close
-# our end of the tee pipe first (fd 3 = the original stdout), else tee never
-# sees EOF and the wait would hang — same pattern as install/update.sh.
-trap 'exec >&3 2>&3; wait "$TEE_PID" 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
+# (load-dependent; the installer test harness reads stdout immediately).
+trap 'log_stop; rm -rf "$TMP_DIR"' EXIT
 
 # ── identity ───────────────────────────────────────────────────────────
 RUN_USER="$(id -un)"

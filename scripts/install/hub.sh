@@ -3,7 +3,7 @@
 # Description: Hub installation steps (preflight, packages, .env, Postgres,
 #              migrations, admin password, build, service, sudoers, health,
 #              summary) sourced by scripts/install.sh.
-# Modified:    2026-12-14
+# Modified:    2026-12-16
 
 # ── 1. preflight (read-only) ───────────────────────────────────────────
 MISSING_REQ=(); APT_PKGS=()
@@ -319,8 +319,8 @@ summary() {
     info "           Logging in over plain http://<ip>:$PORT will not work (Secure cookie)."
   fi
   if [ "$GENERATED_PW" = 1 ] && [ "$DRY_RUN" != 1 ]; then
-    # Straight to the terminal (fd 3), never into the log.
-    printf '\n  %sAdmin password (shown once — save it in your password manager; it is not stored):%s %s\n' "$B" "$RST" "$(cat "$PW_FILE")" >&3
+    # Straight to the terminal, never into the log.
+    terminal_only printf '\n  %sAdmin password (shown once — save it in your password manager; it is not stored):%s %s\n' "$B" "$RST" "$(cat "$PW_FILE")"
     info "(password printed to the terminal only; it is not in the log)"
   fi
 }
