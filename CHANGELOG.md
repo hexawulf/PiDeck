@@ -4,6 +4,8 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-15
+
 ### Added
 - OpenAPI 3.0 document (`docs/openapi.json`), generated from a Zod route registry; E2E validates every JSON response against it.
 - `docs/CONFIG.md` and `.env.example` are generated from one environment schema. Startup lists every invalid variable at once.
@@ -18,6 +20,7 @@ All notable changes to PiDeck will be documented in this file.
 
 ### Fixed
 - Notification requests have one total deadline that includes DNS.
+- Demo: disk sizes were a million times too large ("110,100 TB") and the NVMe temperature showed "°C" twice.
 - Power status answers `available: false` when `vcgencmd` fails.
 - The installer and uninstaller flush their log output before they exit.
 
