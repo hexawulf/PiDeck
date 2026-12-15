@@ -150,6 +150,10 @@ dist-dev/
 .env.test
 test-results/
 playwright-report/
+# Playwright shard blob reports + merged blob dir + StrykerJS reports
+blob-report/
+all-blob-reports/
+reports/
 # installer backups of .env (contain every secret)
 .env.bak.*
 
