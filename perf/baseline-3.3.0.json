@@ -1,0 +1,443 @@
+{
+  "label": "3.3.0",
+  "note": "Baseline of v3.3.0 (bd471d8), measured by scripts/perf/run-all.mjs on a production build. Two full harness runs on the same build; noise = per-metric relative difference of the medians. Later changes inside this noise are 'no change'. Raw reports: vibe-runs/pideck-4.0-phase2/perf/run1.json, run2.json; evidence: vibe-runs/pideck-4.0-phase2/evidence/10-perf-run1.log, 11-perf-run2.log.",
+  "generatedAt": "2026-12-15T08:52:39.961Z",
+  "gitCommit": "bd471d868e6a10b041d6655f80be4489e14cf454",
+  "harness": {
+    "build": "dist/ (npm run build)",
+    "lab": {
+      "route": "/demo",
+      "fixedNow": "2026-06-15T12:00:00.000Z",
+      "cpuRate": 4,
+      "network": {
+        "offline": false,
+        "latency": 150,
+        "downloadThroughput": 209715.2,
+        "uploadThroughput": 98304
+      },
+      "runs": 5,
+      "interactions": "switch host, open palette, change chart range, open logs"
+    },
+    "counter": {
+      "route": "/dashboard",
+      "signedIn": true,
+      "seconds": 300
+    }
+  },
+  "bundle": {
+    "routes": {
+      "/": {
+        "rawKb": 318.8,
+        "gzKb": 100,
+        "chunks": 6
+      },
+      "/login": {
+        "rawKb": 353.3,
+        "gzKb": 112.8,
+        "chunks": 10
+      },
+      "/demo": {
+        "rawKb": 613.8,
+        "gzKb": 194.5,
+        "chunks": 8
+      },
+      "/dashboard": {
+        "rawKb": 589.9,
+        "gzKb": 187,
+        "chunks": 11
+      }
+    },
+    "largestChunk": {
+      "file": "assets/HistoryChartCanvas-CoSgRZvd.js",
+      "rawKb": 416.6,
+      "gzKb": 116.4
+    },
+    "topChunks": [
+      {
+        "file": "assets/HistoryChartCanvas-CoSgRZvd.js",
+        "rawKb": 416.6,
+        "gzKb": 116.4
+      },
+      {
+        "file": "assets/index-CF4eLy1p.js",
+        "rawKb": 264.5,
+        "gzKb": 81.7
+      },
+      {
+        "file": "assets/app-shell-TpQ2jC_N.js",
+        "rawKb": 234.4,
+        "gzKb": 73.7
+      },
+      {
+        "file": "assets/firebase-C9HnZwyH.js",
+        "rawKb": 111.6,
+        "gzKb": 31.4
+      },
+      {
+        "file": "assets/DashboardGrid-B8ht3VLY.js",
+        "rawKb": 89.4,
+        "gzKb": 25.9
+      },
+      {
+        "file": "assets/settings-B-JJ_j6j.js",
+        "rawKb": 61.8,
+        "gzKb": 20.3
+      },
+      {
+        "file": "assets/virtual-log-pane-1UVxpkB0.js",
+        "rawKb": 49,
+        "gzKb": 14.8
+      },
+      {
+        "file": "assets/db-migration-banner-D2nGuVX7.js",
+        "rawKb": 40.4,
+        "gzKb": 13.2
+      },
+      {
+        "file": "assets/demo-BCLg2yUQ.js",
+        "rawKb": 34.5,
+        "gzKb": 11.9
+      },
+      {
+        "file": "assets/utils-B_WnZZLF.js",
+        "rawKb": 32.2,
+        "gzKb": 10.4
+      }
+    ]
+  },
+  "lab": {
+    "runs": [
+      {
+        "run": "run1#1",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 1008,
+        "fcpMs": 1008,
+        "tbtMs": 4532,
+        "inpP98Ms": 664,
+        "inpMaxMs": 664,
+        "interactions": 24,
+        "heapBytes": 21888044,
+        "cspReports": 0
+      },
+      {
+        "run": "run1#2",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 1020,
+        "fcpMs": 1020,
+        "tbtMs": 3141,
+        "inpP98Ms": 1568,
+        "inpMaxMs": 1568,
+        "interactions": 24,
+        "heapBytes": 16982228,
+        "cspReports": 0
+      },
+      {
+        "run": "run1#3",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 996,
+        "fcpMs": 996,
+        "tbtMs": 3090,
+        "inpP98Ms": 1344,
+        "inpMaxMs": 1344,
+        "interactions": 23,
+        "heapBytes": 17164792,
+        "cspReports": 0
+      },
+      {
+        "run": "run1#4",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 996,
+        "fcpMs": 996,
+        "tbtMs": 2846,
+        "inpP98Ms": 1376,
+        "inpMaxMs": 1376,
+        "interactions": 24,
+        "heapBytes": 17144724,
+        "cspReports": 0
+      },
+      {
+        "run": "run1#5",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 984,
+        "fcpMs": 984,
+        "tbtMs": 2768,
+        "inpP98Ms": 1272,
+        "inpMaxMs": 1272,
+        "interactions": 24,
+        "heapBytes": 17222080,
+        "cspReports": 0
+      },
+      {
+        "run": "run2#1",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 1004,
+        "fcpMs": 1004,
+        "tbtMs": 4059,
+        "inpP98Ms": 1376,
+        "inpMaxMs": 1376,
+        "interactions": 23,
+        "heapBytes": 20940928,
+        "cspReports": 0
+      },
+      {
+        "run": "run2#2",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 996,
+        "fcpMs": 996,
+        "tbtMs": 4208,
+        "inpP98Ms": 616,
+        "inpMaxMs": 616,
+        "interactions": 24,
+        "heapBytes": 22175764,
+        "cspReports": 0
+      },
+      {
+        "run": "run2#3",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 996,
+        "fcpMs": 996,
+        "tbtMs": 3157,
+        "inpP98Ms": 1312,
+        "inpMaxMs": 1312,
+        "interactions": 24,
+        "heapBytes": 17112284,
+        "cspReports": 0
+      },
+      {
+        "run": "run2#4",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 996,
+        "fcpMs": 996,
+        "tbtMs": 3202,
+        "inpP98Ms": 1296,
+        "inpMaxMs": 1296,
+        "interactions": 23,
+        "heapBytes": 20896572,
+        "cspReports": 0
+      },
+      {
+        "run": "run2#5",
+        "fixedNow": "2026-06-15T12:00:00.000Z",
+        "cpuRate": 4,
+        "network": {
+          "latency": 150,
+          "downBps": 209715.2,
+          "upBps": 98304
+        },
+        "lcpMs": 1020,
+        "fcpMs": 1020,
+        "tbtMs": 3098,
+        "inpP98Ms": 1304,
+        "inpMaxMs": 1304,
+        "interactions": 23,
+        "heapBytes": 20922672,
+        "cspReports": 0
+      }
+    ],
+    "median": {
+      "lcpMs": 996,
+      "fcpMs": 996,
+      "tbtMs": 3202,
+      "inpP98Ms": 1304,
+      "inpMaxMs": 1304,
+      "heapBytes": 20922672,
+      "interactions": 23,
+      "cspReports": 0
+    },
+    "medianRun1": {
+      "lcpMs": 996,
+      "fcpMs": 996,
+      "tbtMs": 3090,
+      "inpP98Ms": 1344,
+      "inpMaxMs": 1344,
+      "heapBytes": 17164792,
+      "interactions": 24,
+      "cspReports": 0
+    },
+    "noisePercent": {
+      "lcpMs": 0,
+      "fcpMs": 0,
+      "tbtMs": 3.62,
+      "inpP98Ms": 2.98,
+      "inpMaxMs": 2.98,
+      "heapBytes": 21.89,
+      "interactions": 4.17,
+      "cspReports": 0
+    },
+    "maxNoisePercent": 21.89
+  },
+  "counter": {
+    "run1": {
+      "requestsPerMin": 23.2,
+      "bytesPerMin": 39987,
+      "seconds": 300,
+      "requests": 116,
+      "bytes": 199935,
+      "byKind": {
+        "api": 116,
+        "asset": 0,
+        "document": 0,
+        "other": 0
+      },
+      "topPaths": [
+        {
+          "path": "/api/system/info",
+          "requests": 59
+        },
+        {
+          "path": "/api/alerts",
+          "requests": 42
+        },
+        {
+          "path": "/api/hosts",
+          "requests": 10
+        },
+        {
+          "path": "/api/system/history",
+          "requests": 5
+        }
+      ],
+      "perMinute": [
+        {
+          "minute": 1,
+          "requests": 22,
+          "bytes": 37853
+        },
+        {
+          "minute": 2,
+          "requests": 24,
+          "bytes": 41148
+        },
+        {
+          "minute": 3,
+          "requests": 23,
+          "bytes": 39880
+        },
+        {
+          "minute": 4,
+          "requests": 24,
+          "bytes": 41178
+        },
+        {
+          "minute": 5,
+          "requests": 23,
+          "bytes": 39876
+        }
+      ]
+    },
+    "run2": {
+      "requestsPerMin": 23.2,
+      "bytesPerMin": 40137,
+      "seconds": 300,
+      "requests": 116,
+      "bytes": 200685,
+      "byKind": {
+        "api": 116,
+        "asset": 0,
+        "document": 0,
+        "other": 0
+      },
+      "topPaths": [
+        {
+          "path": "/api/system/info",
+          "requests": 59
+        },
+        {
+          "path": "/api/alerts",
+          "requests": 42
+        },
+        {
+          "path": "/api/hosts",
+          "requests": 10
+        },
+        {
+          "path": "/api/system/history",
+          "requests": 5
+        }
+      ],
+      "perMinute": [
+        {
+          "minute": 1,
+          "requests": 22,
+          "bytes": 37998
+        },
+        {
+          "minute": 2,
+          "requests": 24,
+          "bytes": 41312
+        },
+        {
+          "minute": 3,
+          "requests": 23,
+          "bytes": 40040
+        },
+        {
+          "minute": 4,
+          "requests": 24,
+          "bytes": 41310
+        },
+        {
+          "minute": 5,
+          "requests": 23,
+          "bytes": 40025
+        }
+      ]
+    },
+    "requestsPerMin": 23.2,
+    "bytesPerMin": 40062
+  }
+}

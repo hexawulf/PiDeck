@@ -4,6 +4,18 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- History charts: a crosshair synced across the charts of a host, drag to zoom with a reset button (the zoom survives new samples), a data-table view and a text summary for screen readers.
+- `/demo?hosts=N` shows a synthetic fleet of 4 to 100 hosts; other values are clamped.
+- Performance harness (`npm run perf:lab`, `npm run perf:render`): LCP, TBT, scripted INP, heap and CSP reports on `/demo` at 4x CPU and Fast 3G, requests and bytes per minute on a signed-in dashboard, and React commits per poll. `perf/baseline-3.3.0.json` is the reference; the CI job `perf-lab` uploads a report and is not a gate.
+
+### Changed
+- History charts are drawn with uPlot (canvas) instead of recharts. The chart chunk, loaded on demand, drops from 116.4 to about 24 KB gzip.
+- Browser code validates API answers with `zod/mini`, and dialogs, toasts and the edit-mode widget list load on demand. Initial JavaScript, gzip: `/` 100 to 89 KB, `/demo` 195 to 161 KB, `/dashboard` 187 to 153 KB. The bundle budgets are tightened to match.
+- A poll no longer re-renders the whole dashboard: 2.86 to 2.00 React commits per 5 s, longest commit 182 to 67 ms.
+- The All hosts page renders more than 30 hosts in batches while scrolling.
+- `/assets` files are precompressed at build time and served as Brotli or gzip, so installs without a compressing proxy get them too. `/api` stays `no-store` and no longer sends an ETag.
+
 ## [3.3.0] - 2026-12-15
 
 ### Added

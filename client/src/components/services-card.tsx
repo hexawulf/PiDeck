@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 import { Cog, ScrollText } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,8 +18,8 @@ import { formatLastSeen, hostProblemOf, journalSourceId, remoteLogHref } from "@
 import { HostProblemNotice } from "@/widgets/WidgetFrame";
 import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 
-const n = z.number().nullable();
-const s = z.string().nullable();
+const n = z.nullable(z.number());
+const s = z.nullable(z.string());
 const serviceSchema = z.object({
   unit: z.string(), user: z.boolean(), label: s, description: s, load: s, active: s, sub: s,
   unitFileState: s, type: s, result: s, mainPid: n, restarts: n, memory: n, since: s,
@@ -30,7 +30,7 @@ export const servicesSchema = z.object({
 });
 export type ServiceRow = z.infer<typeof serviceSchema>;
 
-const logsListSchema = z.object({ sources: z.array(z.object({ id: z.string() }).passthrough()) }).passthrough();
+const logsListSchema = z.looseObject({ sources: z.array(z.looseObject({ id: z.string() })) });
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
 const RANK: Record<ServiceRow["health"], number> = { fail: 0, warn: 1, unknown: 2, ok: 3 };

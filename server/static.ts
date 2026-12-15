@@ -1,6 +1,7 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
+import { pipeline } from "stream";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -19,6 +20,129 @@ export function staticCacheControl(filePath: string): string | null {
 }
 
 /**
+ * S4: pick the representation for an /assets request. The build writes .br
+ * and .gz copies next to every compressible file (scripts/precompress-assets.mjs);
+ * we serve the best one the client accepts. Identity is always available.
+ * Exported pure for tests.
+ */
+export function pickEncoding(
+  acceptEncoding: string | undefined,
+  available: { br: boolean; gzip: boolean },
+): "br" | "gzip" | "identity" {
+  if (!acceptEncoding) return "identity";
+  // q=0 means "do not send". Good enough for real clients (they never send q=0
+  // for an encoding they list, but honour it anyway).
+  const accepts = (token: string) => {
+    const m = new RegExp(`(?:^|,)\\s*${token}\\s*(?:;\\s*q=([0-9.]+))?`, "i").exec(acceptEncoding);
+    if (!m) return false;
+    const q = m[1] === undefined ? 1 : Number(m[1]);
+    return Number.isFinite(q) && q > 0;
+  };
+  if (available.br && accepts("br")) return "br";
+  if (available.gzip && accepts("gzip")) return "gzip";
+  return "identity";
+}
+
+const MIME: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+/** Parse a single-range "bytes=a-b" header. Returns null when absent/invalid/multi. Exported for tests. */
+export function parseRange(range: string | undefined, size: number): { start: number; end: number } | "unsatisfiable" | null {
+  if (!range) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") {
+    // suffix range: last N bytes
+    const n = Number(m[2]);
+    if (!Number.isFinite(n) || n <= 0) return "unsatisfiable";
+    return { start: Math.max(0, size - n), end: size - 1 };
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (!Number.isFinite(start) || start > end || start >= size) return "unsatisfiable";
+  return { start, end };
+}
+
+const statFile = (file: string): fs.Stats | null => {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() ? st : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Serve /assets from disk, preferring a precompressed copy (.br/.gz) when the
+ * client accepts it. Content-Type always describes the ORIGINAL file;
+ * Content-Length/Range describe the served representation. No ETag (hashed
+ * names + immutable); Vary: Accept-Encoding always.
+ *
+ * pipeline(), not pipe(): a client that aborts a download must close the file
+ * (pipe leaks the descriptor), and a read error must not be an unhandled
+ * "error" event, which would end the process.
+ */
+function serveAssets(assetsDir: string) {
+  return (req: Request, res: Response, next: () => void) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    let rel: string;
+    try {
+      rel = decodeURIComponent(req.path).replace(/^\/+/, "");
+    } catch {
+      return next(); // malformed escape: the 404 handler after this mount answers
+    }
+    if (!rel || rel.includes("..") || rel.includes("\0")) return next();
+    const file = path.join(assetsDir, rel);
+    if (!file.startsWith(assetsDir + path.sep)) return next();
+    const identity = statFile(file);
+    if (!identity) return next();
+    const br = statFile(file + ".br");
+    const gzip = statFile(file + ".gz");
+    const enc = pickEncoding(req.headers["accept-encoding"], { br: br !== null, gzip: gzip !== null });
+    const [served, size] =
+      enc === "br" && br ? [file + ".br", br.size] : enc === "gzip" && gzip ? [file + ".gz", gzip.size] : [file, identity.size];
+    res.setHeader("Content-Type", MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Vary", "Accept-Encoding");
+    if (enc !== "identity") res.setHeader("Content-Encoding", enc);
+    const range = parseRange(req.headers.range, size);
+    if (range === "unsatisfiable") {
+      res.setHeader("Content-Range", `bytes */${size}`);
+      res.status(416).end();
+      return;
+    }
+    if (range) {
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+    }
+    res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    const body = fs.createReadStream(served, range ? { start: range.start, end: range.end } : undefined);
+    // Nothing is sent before the file is open: one that vanished or cannot be
+    // read (a build swapped under the running hub) is an uncached 404.
+    body.once("error", () => {
+      if (res.headersSent || res.destroyed) return;
+      for (const h of ["Content-Type", "Content-Encoding", "Content-Length", "Content-Range", "Cache-Control"]) res.removeHeader(h);
+      res.sendStatus(404);
+    });
+    body.once("open", () => pipeline(body, res, () => {}));
+  };
+}
+
+/**
  * The built client. Mounted once, before the API routes (the SPA fallback
  * for unknown page paths is in hub.ts, after them).
  * - /assets: content-hashed file names, so one year + immutable; a missing
@@ -32,11 +156,7 @@ export function serveStatic(app: Express, distPath = path.resolve(import.meta.di
     );
   }
 
-  app.use("/assets", express.static(path.join(distPath, "assets"), {
-    maxAge: "1y",
-    immutable: true,
-    index: false,
-  }));
+  app.use("/assets", serveAssets(path.join(distPath, "assets")));
   app.use("/assets", (_req, res) => res.sendStatus(404));
 
   app.use(express.static(distPath, {

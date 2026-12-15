@@ -23,7 +23,7 @@
  *
  * Pure module: no React, no react-grid-layout (keeps RGL out of the main chunk).
  */
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 
 export const PREFS_KEY = "pideck:prefs:v1";
 export const PREFS_BAD_KEY = `${PREFS_KEY}.bad`;
@@ -32,43 +32,34 @@ export const GRID_COLS = 12;
 export const IMPORT_MAX_BYTES = 64 * 1024;
 
 // ── schemas ──────────────────────────────────────────────────────────
-const int = z.number().int();
-const layoutItemSchema = z
-  .object({ i: z.string().min(1).max(64), x: int.min(0), y: int.min(0), w: int.min(1), h: int.min(1) })
-  .strict();
+const int = z.number().check(z.int());
+const layoutItemSchema = z.strictObject({ i: z.string().check(z.minLength(1), z.maxLength(64)), x: int.check(z.minimum(0)), y: int.check(z.minimum(0)), w: int.check(z.minimum(1)), h: int.check(z.minimum(1)) });
 const densitySchema = z.enum(["comfortable", "compact"]);
 const speedSchema = z.enum(["live", "relaxed", "slow"]);
 /** Reserved for P3 log pins; nothing reads or writes it yet. */
-const pinSchema = z
-  .object({ logId: z.string().max(200), label: z.string().max(200).optional(), grep: z.string().max(200).optional() })
-  .strict();
+const pinSchema = z.strictObject({ logId: z.string().check(z.maxLength(200)), label: z.optional(z.string().check(z.maxLength(200))), grep: z.optional(z.string().check(z.maxLength(200))) });
 
-const layoutSchema = z.array(layoutItemSchema).max(200);
-const hiddenSchema = z.array(z.string().max(64)).max(200);
+const layoutSchema = z.array(layoutItemSchema).check(z.refine((a) => a.length <= 200, { error: "too many widgets" }));
+const hiddenSchema = z.array(z.string().check(z.maxLength(64))).check(z.refine((a) => a.length <= 200, { error: "too many hidden widgets" }));
 const MAX_HOST_LAYOUTS = 32;
 /** One remote host's dashboard; the local one stays in `layout`/`hidden`. */
-const hostLayoutSchema = z.object({ layout: layoutSchema, hidden: hiddenSchema }).strict();
-const layoutByHostSchema = z
-  .record(z.string().regex(/^[a-z0-9-]{1,32}$/), hostLayoutSchema)
-  .refine((o) => Object.keys(o).length <= MAX_HOST_LAYOUTS, `at most ${MAX_HOST_LAYOUTS} hosts`)
-  .refine((o) => !("local" in o), "the local layout is `layout`, not layoutByHost.local");
+const hostLayoutSchema = z.strictObject({ layout: layoutSchema, hidden: hiddenSchema });
+const layoutByHostSchema = z.record(z.string().check(z.regex(/^[a-z0-9-]{1,32}$/)), hostLayoutSchema).check(z.refine((o) => Object.keys(o).length <= MAX_HOST_LAYOUTS, { error: `at most ${MAX_HOST_LAYOUTS} hosts` }), z.refine((o) => !("local" in o), { error: "the local layout is `layout`, not layoutByHost.local" }));
 
 const SECTIONS = {
   layout: layoutSchema,
   hidden: hiddenSchema,
   density: densitySchema,
   speed: speedSchema,
-  pins: z.array(pinSchema).max(100),
+  pins: z.array(pinSchema).check(z.refine((a) => a.length <= 100, { error: "too many pins" })),
   layoutByHost: layoutByHostSchema,
 } as const;
 export type SectionName = keyof typeof SECTIONS;
 
 /** Import accepts only these exact shapes (unknown keys rejected): the current file, or a v1 file. */
-const importSchema = z
-  .object({ version: z.literal(PREFS_VERSION), ...SECTIONS })
-  .strict();
+const importSchema = z.strictObject({ version: z.literal(PREFS_VERSION), ...SECTIONS });
 const { layoutByHost: _v2only, ...V1_SECTIONS } = SECTIONS;
-const importSchemaV1 = z.object({ version: z.literal(1), ...V1_SECTIONS }).strict();
+const importSchemaV1 = z.strictObject({ version: z.literal(1), ...V1_SECTIONS });
 
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
 export type Density = z.infer<typeof densitySchema>;
@@ -342,15 +333,22 @@ export function parseImport(
     return { ok: false, error: "Not valid JSON" };
   }
   const isV1 = (data as { version?: unknown } | null)?.version === 1;
-  const parsed = isV1
-    ? importSchemaV1.transform((d) => ({ ...d, layoutByHost: {} }))
-        .safeParse(data)
-    : importSchema.safeParse(data);
+  // v1 files have no layoutByHost: default it to empty (mini has no .transform).
+  const parsed = isV1 ? importSchemaV1.safeParse(data) : importSchema.safeParse(data);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { ok: false, error: `${issue.path.join(".") || "(root)"}: ${issue.message}` };
+    // zod/mini reports extra keys as code "unrecognized_keys" with message
+    // "Invalid input"; keep the classic wording the UI/tests show.
+    const message =
+      issue.code === "unrecognized_keys" && "keys" in issue
+        ? `Unrecognized key: ${(issue.keys as string[]).map((k) => `"${k}"`).join(", ")}`
+        : issue.message;
+    return { ok: false, error: `${issue.path.join(".") || "(root)"}: ${message}` };
   }
-  const { version: _v, ...prefs } = parsed.data;
+  const full: PersistedPrefs & { version: number } = isV1
+    ? { ...parsed.data, layoutByHost: {} }
+    : (parsed.data as PersistedPrefs & { version: number });
+  const { version: _v, ...prefs } = full;
   return {
     ok: true,
     prefs: { ...prefs, ...reconcile(prefs.layout, prefs.hidden, registry), layoutByHost: reconcileHosts(prefs.layoutByHost, registry) },

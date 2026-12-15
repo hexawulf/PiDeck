@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,15 @@ import { Label } from "@/components/ui/label";
 import { Server, Eye, EyeOff } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
-import { Toaster } from "@/components/ui/toaster";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { DbMigrationBanner } from "@/components/db-migration-banner";
 import { TransportNotice } from "@/components/transport-notice";
+
+// Toast outlet on demand (S8); the toast store is module-level, so no toast is lost.
+const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
+// Loads only when a migration is actually pending (S8): keeps its chunk off /login.
+const DbMigrationBanner = lazy(() =>
+  import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
+);
 
 // The Firebase SDK is its own chunk (PD-13): only this page needs it. It is
 // fetched as soon as Google sign-in is known to be on, so the click handler's
@@ -132,7 +137,9 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pi-darker to-pi-dark">
-      <Toaster />
+      <Suspense fallback={null}>
+        <Toaster />
+      </Suspense>
       <ThemeToggle className="fixed top-4 right-4" />
       <div className="max-w-md w-full mx-4">
         <Card className="bg-pi-card border-pi-border shadow-2xl">
@@ -150,7 +157,11 @@ export default function Login() {
             </div>
             
             <TransportNotice transport={user?.transport} />
-            {user?.maintenance?.dbMigrationsPending && <DbMigrationBanner />}
+            {user?.maintenance?.dbMigrationsPending && (
+              <Suspense fallback={null}>
+                <DbMigrationBanner />
+              </Suspense>
+            )}
 
             {firebaseEnabled && (
               <div className="mb-6 space-y-4">

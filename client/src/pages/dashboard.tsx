@@ -10,10 +10,13 @@ import { DashboardCard, type EditAction } from "@/widgets/DashboardCard";
 import { GridSkeleton } from "@/widgets/GridSkeleton";
 import { WIDGETS } from "@/widgets/registry";
 import { UnavailableWidgetsProvider, useUnavailableWidgets } from "@/widgets/unavailable-context";
-import { WidgetVisibilityList } from "@/widgets/WidgetVisibilityList";
 
 // react-grid-layout loads only with the dashboard at ≥md (see DashboardGrid.tsx).
 const DashboardGrid = lazy(() => import("@/widgets/DashboardGrid"));
+// Only rendered in edit mode (S8): keeps its chunk off the initial dashboard load.
+const WidgetVisibilityList = lazy(() =>
+  import("@/widgets/WidgetVisibilityList").then((m) => ({ default: m.WidgetVisibilityList })),
+);
 const DEFS = new Map(WIDGETS.map((d) => [d.id, d]));
 
 const toolbarButton = "h-8 gap-1.5 border-pi-border bg-transparent px-3 text-pi-text hover:bg-pi-card-hover";
@@ -150,7 +153,9 @@ function DashboardInner() {
           <p className="mb-3 text-xs text-pi-text-muted">
             Drag cards by their grip, resize from the bottom-right corner, or use the arrow buttons. Esc or Done to finish.
           </p>
-          <WidgetVisibilityList idPrefix="dash-vis" />
+          <Suspense fallback={null}>
+            <WidgetVisibilityList idPrefix="dash-vis" />
+          </Suspense>
         </section>
       )}
 

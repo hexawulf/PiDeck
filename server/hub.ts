@@ -42,6 +42,9 @@ app.set("trust proxy", TRUST_PROXY);
 
 // Parsers & hardening
 app.disable("x-powered-by");
+// No ETag anywhere on the hub (S4): /api is no-store and must never answer 304s,
+// and the hashed /assets are immutable — a validator only adds bytes.
+app.disable("etag");
 // HSTS, nosniff, Referrer-Policy, frame options, … (PD-12). HSTS only when the
 // session cookie is Secure too, i.e. production over HTTPS.
 installSecurityHeaders(app, { https: cookieSecure() });

@@ -16,15 +16,11 @@ import {
   legacyAlertsResponseSchema,
   alertsResponseSchema,
   channelsResponseSchema,
-  channelCreateRequestSchema,
   channelResponseSchema,
-  changePasswordRequestSchema,
   cronJobsResponseSchema,
-  cronRunRequestSchema,
   cronRunResponseSchema,
   cpuFreqSchema,
   deliveriesResponseSchema,
-  diagnosticBundleRequestSchema,
   dockerActionResponseSchema,
   dockerContainersResponseSchema,
   errorSchema,
@@ -39,7 +35,6 @@ import {
   inventoryResponseSchema,
   ipConfigSchema,
   listeningPortsSchema,
-  loginRequestSchema,
   loginResponseSchema,
   logoutResponseSchema,
   meResponseSchema,
@@ -49,7 +44,6 @@ import {
   pm2ActionResponseSchema,
   pm2ProcessesResponseSchema,
   powerStatusSchema,
-  quietWindowCreateRequestSchema,
   quietWindowSchema,
   ramSchema,
   rebootCheckResponseSchema,
@@ -60,8 +54,16 @@ import {
   thermalZonesSchema,
   updateStartResponseSchema,
   updateStatusSchema,
-  firebaseLoginRequestSchema,
 } from "@shared/api-schemas";
+import {
+  channelCreateRequestSchema,
+  changePasswordRequestSchema,
+  cronRunRequestSchema,
+  diagnosticBundleRequestSchema,
+  firebaseLoginRequestSchema,
+  loginRequestSchema,
+  quietWindowCreateRequestSchema,
+} from "@shared/request-schemas";
 
 type HttpMethod = "get" | "post" | "put" | "delete";
 

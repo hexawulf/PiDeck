@@ -9,6 +9,7 @@ import type {
   DemoRawCounters,
 } from "./types";
 import { DEMO_HOST_IDS } from "./types";
+import { DEMO_HOSTS_DEFAULT, demoHostModel, isScaleHostId, scaleHostId, type AnyDemoHostId } from "./scale";
 import { HOST_META } from "./meta";
 import { getDemoRam } from "./metrics";
 import { getDemoDocker, getDemoPm2, getDemoServices } from "./apps";
@@ -199,38 +200,45 @@ export function getDemoAlerts(nowMs: number, seed = DEFAULT_DEMO_SEED, hostFilte
   return hostFilter === "all" ? alerts : alerts.filter((a) => a.hostId === hostFilter);
 }
 
-export function getDemoHosts(nowMs: number): DemoHostSummary[] {
-  return DEMO_HOST_IDS.map((id) => {
-    const meta = HOST_META[id];
-    const avail = hostAvailabilityAt(id, nowMs);
-    return {
-      id,
-      label: meta.label,
-      local: id === "local",
-      status: avail.online ? "online" : "offline",
-      version: meta.version,
-      lastSeen: new Date(avail.lastSeenMs).toISOString(),
-      history: "ok",
-      logs: true,
-      services: meta.hasSystemd,
-      ...(id !== "local" ? { fixture: true } : {}),
-      protocolVersion: 1,
-      capabilities: { sample: true, logs: true, services: meta.hasSystemd, paths: true },
-      platform: { os: meta.os, kernel: meta.kernel, architecture: meta.arch },
-    };
-  });
+function demoHostSummary(id: AnyDemoHostId, nowMs: number): DemoHostSummary {
+  const model = demoHostModel(id); // scale hosts reuse a fixture model's data
+  const meta = HOST_META[model];
+  const avail = hostAvailabilityAt(model, nowMs);
+  return {
+    id,
+    label: isScaleHostId(id) ? id : meta.label,
+    local: id === "local",
+    status: avail.online ? "online" : "offline",
+    version: meta.version,
+    lastSeen: new Date(avail.lastSeenMs).toISOString(),
+    history: "ok",
+    logs: true,
+    services: meta.hasSystemd,
+    ...(id !== "local" ? { fixture: true } : {}),
+    protocolVersion: 1,
+    capabilities: { sample: true, logs: true, services: meta.hasSystemd, paths: true },
+    platform: { os: meta.os, kernel: meta.kernel, architecture: meta.arch },
+  };
 }
 
-export function getDemoOverview(nowMs: number, seed = DEFAULT_DEMO_SEED) {
-  const hosts = getDemoHosts(nowMs);
+/** The standard 4-host fleet plus (count - 4) synthetic scale hosts (?hosts=N). */
+export function getDemoHosts(nowMs: number, count: number = DEMO_HOSTS_DEFAULT): DemoHostSummary[] {
+  const ids: AnyDemoHostId[] = [...DEMO_HOST_IDS];
+  for (let i = DEMO_HOST_IDS.length + 1; i <= count; i++) ids.push(scaleHostId(i));
+  return ids.map((id) => demoHostSummary(id, nowMs));
+}
+
+export function getDemoOverview(nowMs: number, seed = DEFAULT_DEMO_SEED, count: number = DEMO_HOSTS_DEFAULT) {
+  const hosts = getDemoHosts(nowMs, count);
   const openAlerts = getDemoAlerts(nowMs, seed, "all").filter((a) => a.resolvedAt === null);
   return {
     generatedAt: new Date(nowMs).toISOString(),
     historyHours: 24,
     rollupDays: 90,
     hosts: hosts.map((h) => {
-      const m = computeMetricsAt(h.id, nowMs, seed);
-      const svcs = getDemoServices(h.id, nowMs);
+      const model = demoHostModel(h.id);
+      const m = computeMetricsAt(model, nowMs, seed);
+      const svcs = getDemoServices(model, nowMs);
       const listed = svcs.services.filter((s) => s.listed);
       const servicesSummary = svcs.available
         ? {
@@ -243,7 +251,7 @@ export function getDemoOverview(nowMs: number, seed = DEFAULT_DEMO_SEED) {
       const cpuSparkline = h.status === "online"
         ? Array.from({ length: 12 }, (_, idx) => {
             const sampleAt = nowMs - (11 - idx) * 5 * 60_000;
-            return Math.round(computeMetricsAt(h.id, sampleAt, seed).cpu);
+            return Math.round(computeMetricsAt(model, sampleAt, seed).cpu);
           })
         : [];
       return {

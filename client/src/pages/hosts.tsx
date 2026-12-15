@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { filterAndSortHosts, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setHostsHomePreference, type FleetFilter } from "@/hosts/fleet-view";
 import { useOverview } from "@/hosts/overview";
@@ -11,29 +11,57 @@ export { serviceChip } from "@/components/hosts-overview/tile";
 // host from GET /api/overview (one request; the hub's sampler numbers).
 // Its own chunk (lazy in app-shell.tsx).
 
+// Above this many hosts the tile list renders in batches while scrolling (S6):
+// the first batch is in the initial paint, a sentinel reveals the next batch.
+const TILE_BATCH = 30;
+
 export default function HostsOverview() {
   const q = useOverview();
   const [filter, setFilter] = useState<FleetFilter>("all");
   const [sortBy, setSortBy] = useState<"attention" | "name" | "cpu" | "temp">("attention");
   const [hostsHome, setHostsHome] = useState(hostsHomePreferenceEnabled);
+  // Batch window keyed by filter and sort: a new choice starts
+  // at the first batch without an effect (derived during render, no ref writes).
+  const [batch, setBatch] = useState({ key: "", shown: TILE_BATCH });
+  const sentinelRef = useRef<HTMLLIElement>(null);
+  // All hooks above the early returns (React error #310 otherwise).
+  const rows = useMemo(
+    () =>
+      (q.data?.hosts ?? []).map((h) => {
+        const chip = serviceChip(h.servicesSummary);
+        const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data?.generatedAt ?? "");
+        const quiet = !!h.quietUntil && Date.parse(h.quietUntil) > Date.parse(q.data?.generatedAt ?? "");
+        const attention = hostNeedsAttention({ status: h.status, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
+        return { h, attention, stale };
+      }),
+    [q.data],
+  );
+  const ordered = useMemo(() => {
+    const base = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
+    if (sortBy === "attention") return base;
+    return [...base].sort((a, b) => {
+      if (sortBy === "name") return a.label.localeCompare(b.label);
+      if (sortBy === "cpu") return (b.sample?.cpu ?? -1) - (a.sample?.cpu ?? -1);
+      return (b.sample?.temperature ?? -1) - (a.sample?.temperature ?? -1);
+    });
+  }, [rows, filter, sortBy]);
+  // Not keyed by length: a poll that adds or drops a host must not collapse an expanded list.
+  const listKey = `${filter}|${sortBy}`;
+  const shown = batch.key === listKey ? batch.shown : TILE_BATCH;
+  const byId = useMemo(() => new Map(rows.map((r) => [r.h.id, r])), [rows]);
+  // Sentinel: reveal the next batch when it scrolls into view.
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || shown >= ordered.length) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setBatch({ key: listKey, shown: Math.min(shown + TILE_BATCH, ordered.length) });
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, ordered.length, listKey]);
   if (q.isPending) return <p className="text-sm text-pi-text-muted">Loading hosts…</p>;
   if (q.isError) return <p className="text-sm text-pi-text-muted" role="alert">Couldn't load the overview: {q.error.message}</p>;
   const hubVersion = q.data.hosts.find((h) => h.local)?.version ?? null;
-  const rows = q.data.hosts.map((h) => {
-    const chip = serviceChip(h.servicesSummary);
-    const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data.generatedAt);
-    const quiet = !!h.quietUntil && Date.parse(h.quietUntil) > Date.parse(q.data.generatedAt);
-    const attention = hostNeedsAttention({ status: h.status, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
-    return { h, attention, stale };
-  });
-  const baseOrdered = filterAndSortHosts(rows.map(({ h, attention }) => ({ ...h, attention })), filter);
-  const ordered = sortBy === "attention"
-    ? baseOrdered
-    : [...baseOrdered].sort((a, b) => {
-        if (sortBy === "name") return a.label.localeCompare(b.label);
-        if (sortBy === "cpu") return (b.sample?.cpu ?? -1) - (a.sample?.cpu ?? -1);
-        return (b.sample?.temperature ?? -1) - (a.sample?.temperature ?? -1);
-      });
   const counts = {
     healthy: rows.filter(({ attention }) => !attention).length,
     attention: rows.filter(({ attention, h }) => attention && h.status !== "offline").length,
@@ -88,10 +116,15 @@ export default function HostsOverview() {
 
       {/* Host tiles appear first (above fleet admin panels) so status is visible above the fold. */}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
-        {ordered.map(({ id }) => {
-          const row = rows.find(({ h }) => h.id === id)!;
+        {ordered.slice(0, shown).map(({ id }) => {
+          const row = byId.get(id)!;
           return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;
         })}
+        {shown < ordered.length && (
+          <li ref={sentinelRef} aria-hidden className="flex items-center justify-center rounded-xl border border-dashed border-pi-border py-6 text-sm text-pi-text-muted" data-testid="hosts-sentinel">
+            Showing {shown} of {ordered.length} — scroll for more
+          </li>
+        )}
       </ul>
       <p className="text-xs text-pi-text-muted">
         Numbers are the hub's one-minute samples; history is kept {q.data.historyHours} h (hourly rollups up to 90 d).

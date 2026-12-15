@@ -268,6 +268,31 @@
   --pi-chart-h: 150px;
 }
 
+/* uPlot legend in the chart footer (TimeSeriesChart): two compact lines at most. */
+.pi-chart-legend {
+  max-height: 100%;
+  overflow: hidden;
+}
+.pi-chart-legend .u-legend {
+  font-size: 11px;
+  line-height: 1.2;
+  margin: 0;
+  text-align: left;
+}
+.pi-chart-legend .u-legend tr {
+  margin-right: 8px;
+}
+.pi-chart-legend .u-legend :is(th, td) {
+  padding: 1px 2px;
+}
+.pi-chart-legend .u-legend .u-series:first-child .u-marker {
+  display: none; /* the time column has no colour */
+}
+.pi-chart-legend .u-legend .u-marker {
+  width: 0.75em;
+  height: 0.75em;
+}
+
 /* react-grid-layout (lazy chunk CSS loads later, so these carry .pi-grid for
    specificity): themed drop placeholder and a resize corner visible in dark mode. */
 .pi-grid .react-grid-item.react-grid-placeholder {

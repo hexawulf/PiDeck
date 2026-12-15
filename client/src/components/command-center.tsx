@@ -39,10 +39,20 @@ export function useCommandCenter() {
 
   // Latest state for the handler without re-binding the listener.
   const hostLogs = useHostSummary(host.id)?.logs === true && !host.isLocal;
-  const latest = useRef({ path, paused, editing, isWide, hostId: host.id, hostLogs });
+  const latest = useRef({ path, paused, editing, isWide, hostId: host.id, hostLogs, paletteOpen, helpOpen });
   useEffect(() => {
-    latest.current = { path, paused, editing, isWide, hostId: host.id, hostLogs };
-  }, [path, paused, editing, isWide, host.id, hostLogs]);
+    latest.current = { path, paused, editing, isWide, hostId: host.id, hostLogs, paletteOpen, helpOpen };
+  }, [path, paused, editing, isWide, host.id, hostLogs, paletteOpen, helpOpen]);
+
+  // Keys typed between "palette opened" and "palette chunk mounted" would be lost
+  // (the input does not exist yet) or misfire shortcuts. Buffer printable keys
+  // while the palette is opening and hand them to the input when it mounts (S8).
+  const pendingQuery = useRef("");
+  const takePendingQuery = () => {
+    const q = pendingQuery.current;
+    pendingQuery.current = "";
+    return q;
+  };
 
   const run = useCallback(
     (id: ShortcutId) => {
@@ -76,7 +86,15 @@ export function useCommandCenter() {
       const prev = pending.current?.key ?? null;
       if (pending.current) clearTimeout(pending.current.timer);
       pending.current = null;
-      const r = resolveKey(e, prev, { typing: isTypingTarget(e.target), dialogOpen: isDialogOpen() });
+      // A dialog that is open in state but not yet in the DOM (lazy chunk still
+      // loading) owns the keyboard too: no shortcuts, and printable keys go to
+      // the palette query instead of being lost.
+      const dialogOpen = isDialogOpen() || latest.current.paletteOpen || latest.current.helpOpen;
+      if (latest.current.paletteOpen && !isDialogOpen() && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        pendingQuery.current += e.key;
+      }
+      const r = resolveKey(e, prev, { typing: isTypingTarget(e.target), dialogOpen });
       if (r.pending) pending.current = { key: r.pending, timer: setTimeout(() => (pending.current = null), SEQUENCE_TIMEOUT_MS) };
       if (r.action) {
         e.preventDefault();
@@ -89,7 +107,9 @@ export function useCommandCenter() {
 
   const dialogs = (
     <Suspense fallback={null}>
-      {loaded.palette && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onShowHelp={openHelp} />}
+      {loaded.palette && (
+        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onShowHelp={openHelp} getInitialQuery={takePendingQuery} />
+      )}
       {loaded.help && <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />}
     </Suspense>
   );

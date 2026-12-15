@@ -43,7 +43,14 @@ test.describe("multi-host H2", () => {
     });
     await page.goto("/h/e2e-agent/dashboard");
     await expect(card(page, "disk-io")).toBeVisible();
-    await expect(card(page, "disk-io").locator(".recharts-area").first()).toBeVisible();
+    // The canvas chart actually drew the stubbed rows (live uPlot instance, not a DOM attribute).
+    const chart = card(page, "disk-io").locator("[data-chart-root]");
+    await expect(chart.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+    const plotted = await chart.evaluate((el) => {
+      const u = (el as unknown as { __uplot?: { data: unknown[][] } }).__uplot;
+      return u ? u.data[0].length : 0;
+    });
+    expect(plotted).toBe(30);
     await expect(card(page, "disk-io")).toContainText("Sampled every minute by the hub — gaps mean the host was unreachable.");
     expect(asked).toContain("?host=e2e-agent&range=24h");
   });

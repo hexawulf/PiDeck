@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Link, Redirect, Route, Switch } from "wouter";
+import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import { ShieldCheck } from "lucide-react";
 import AppShell, { isTabId } from "@/components/app-shell";
 import { HostProvider, useHosts } from "@/hosts/HostProvider";
@@ -9,8 +9,10 @@ import { getQueryFn, setApiInterceptor } from "@/lib/queryClient";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 import { PREFS_KEY, type Store } from "@/prefs/prefs";
 import { createDemoAdapter } from "@/demo/demo-adapter";
+import { parseDemoHostsParam } from "@shared/demo-fleet";
 
 const DEMO_PREFS_PREFIX = "pideck.demo.";
+const DEMO_HOSTS_KEY = "pideck.demo.hosts";
 
 /**
  * Isolated storage for demo mode: prefixes every key with `pideck.demo.` and
@@ -36,6 +38,25 @@ function createDemoPrefsStore(): Store {
     },
   };
 }
+
+/** Remembers ?hosts= across in-demo links. Storage can be blocked (it throws): then it is just forgotten. */
+const demoHosts = {
+  get(): string | null {
+    try {
+      return sessionStorage.getItem(DEMO_HOSTS_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(value: string | null) {
+    try {
+      if (value === null) sessionStorage.removeItem(DEMO_HOSTS_KEY);
+      else sessionStorage.setItem(DEMO_HOSTS_KEY, value);
+    } catch {
+      // not remembered
+    }
+  },
+};
 
 function createDemoQueryClient(): QueryClient {
   return new QueryClient({
@@ -131,16 +152,28 @@ let activeDemoMounts = 0;
  * imports Firebase, or touches the real session or prefs.
  */
 export default function Demo() {
+  // ?hosts=N scale mode (S6): fleet size from the query string, clamped
+  // (text -> 4, 0/-1 -> 4, huge -> 100). In-demo navigation (tile links) drops the
+  // query, so the value is kept in sessionStorage while the demo is mounted
+  // and cleared on unmount — a fresh /demo visit starts at the standard fleet.
+  const search = useSearch();
+  const urlParam = new URLSearchParams(search).get("hosts");
+  const hostsCount = parseDemoHostsParam(urlParam ?? demoHosts.get());
+  useEffect(() => {
+    if (urlParam !== null) demoHosts.set(urlParam);
+  }, [urlParam]);
+  useEffect(() => () => demoHosts.set(null), []);
   // Install interceptor synchronously on first render so initial child queries never touch fetch().
-  const [demo] = useState(() => {
-    const adapter = createDemoAdapter();
+  // useMemo (not useState) so a changed ?hosts= rebuilds the adapter in the same render.
+  const demo = useMemo(() => {
+    const adapter = createDemoAdapter({ hosts: hostsCount });
     setApiInterceptor(adapter);
     return {
       adapter,
       queryClient: createDemoQueryClient(),
       store: createDemoPrefsStore(),
     };
-  });
+  }, [hostsCount]);
 
   useEffect(() => {
     activeDemoMounts++;
