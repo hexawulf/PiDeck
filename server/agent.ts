@@ -10,6 +10,7 @@ import os from "node:os";
 import { hostName } from "./services/host-view";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { agentAllows, AGENT_PATHS } from "./agent-api";
+import { openApiValidateMiddleware, openApiValidationEnabled } from "./openapi-validate";
 import { agentAuth, createFailureLimiter } from "./middleware/agentAuth";
 import { PIDECK_VERSION } from "./version";
 import { readCounters } from "./services/counters";
@@ -98,6 +99,7 @@ export function createAgentApp(opts: {
   });
 
   // Auth first, so an unauthenticated caller can't even learn which paths exist.
+  if (openApiValidationEnabled()) app.use(openApiValidateMiddleware());
   app.use(agentAuth(opts.tokenSha256, opts.limiter));
   app.use((req, res, next) => (agentAllows(req.method, req.path) ? next() : res.status(404).json({ message: "Not found" })));
 
