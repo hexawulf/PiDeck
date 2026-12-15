@@ -20,7 +20,7 @@ export default function HostsOverview() {
   const [filter, setFilter] = useState<FleetFilter>("all");
   const [sortBy, setSortBy] = useState<"attention" | "name" | "cpu" | "temp">("attention");
   const [hostsHome, setHostsHome] = useState(hostsHomePreferenceEnabled);
-  // Batch window keyed by the list identity: a new filter/sort/host count starts
+  // Batch window keyed by filter and sort: a new choice starts
   // at the first batch without an effect (derived during render, no ref writes).
   const [batch, setBatch] = useState({ key: "", shown: TILE_BATCH });
   const sentinelRef = useRef<HTMLLIElement>(null);
@@ -45,8 +45,8 @@ export default function HostsOverview() {
       return (b.sample?.temperature ?? -1) - (a.sample?.temperature ?? -1);
     });
   }, [rows, filter, sortBy]);
-  // A data refetch keeps the same key, so an already-expanded list never collapses.
-  const listKey = `${filter}|${sortBy}|${ordered.length}`;
+  // Not keyed by length: a poll that adds or drops a host must not collapse an expanded list.
+  const listKey = `${filter}|${sortBy}`;
   const shown = batch.key === listKey ? batch.shown : TILE_BATCH;
   const byId = useMemo(() => new Map(rows.map((r) => [r.h.id, r])), [rows]);
   // Sentinel: reveal the next batch when it scrolls into view.

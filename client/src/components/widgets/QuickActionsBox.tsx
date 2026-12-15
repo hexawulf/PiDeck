@@ -15,6 +15,7 @@ const tile =
 export function QuickActionsBox() {
   const refreshAll = useRefreshAll();
   const [confirming, setConfirming] = useState(false);
+  const [asked, setAsked] = useState(false); // mounted from the first click on
 
   return (
     <div className="grid h-full grid-cols-2 gap-2">
@@ -22,13 +23,15 @@ export function QuickActionsBox() {
         <RefreshCw className="h-5 w-5 text-pi-accent-text" aria-hidden />
         Refresh data
       </button>
-      <button type="button" className={tile} onClick={() => setConfirming(true)} data-testid="update-system">
+      <button type="button" className={tile} onClick={() => { setAsked(true); setConfirming(true); }} data-testid="update-system">
         <Download className="h-5 w-5 text-pi-success" aria-hidden />
         Update system
       </button>
-      <Suspense fallback={null}>
-        <UpdateSystemConfirm open={confirming} onOpenChange={setConfirming} />
-      </Suspense>
+      {asked && (
+        <Suspense fallback={null}>
+          <UpdateSystemConfirm open={confirming} onOpenChange={setConfirming} />
+        </Suspense>
+      )}
       <Link href="/apps" className={tile}>
         <ListChecks className="h-5 w-5 text-pi-chart-1" aria-hidden />
         Manage apps

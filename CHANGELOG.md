@@ -4,24 +4,17 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
-### Changed
-- History charts render with uPlot (canvas) instead of recharts behind one `TimeSeriesChart`: same data, ranges, gaps, units, colours and legend, plus a synced crosshair across the charts of a host, drag-to-zoom with a reset button, a data-table view and an aria summary. The lazy chart chunk drops from 116.4 KB to 23.6 KB gz; recharts is gone from the lockfile.
-- The client shell builds every schema with `zod/mini` (jitless by design, ~38 KB raw instead of ~500 KB of classic zod) and exports them cast to the classic `ZodType`, so `server/openapi-contract.ts` and `docs/openapi.json` are byte-identical and every widget answer is still validated at runtime. No CSP report (mini never probes `new Function`). Initial JS drops to 89.3 KB gz on `/`, 160.3 on `/demo`, 152.4 on `/dashboard` (budgets tightened to the 95/170/160 targets).
-- The theme toggle renders a plain button with pre-resolved classes, keeping tailwind-merge off the public landing path; the toast outlet, the DB-migration banner, the About dialog, the update-system confirm dialog and the edit-mode widget list load on demand via `React.lazy`. Keys typed while the palette chunk is still loading are buffered and seeded into its input, so the first keystroke is never lost.
-
-### Fixed
-- `check:knip` again: three perf-harness exports (`PERF_DB_NAME`, `runLabOnce`, `medianOf`) that were only used inside their own modules are no longer exported.
-
-### Changed
-- Fewer wasted renders per poll (S6): the app shell no longer subscribes to the 5 s `/api/system/info` poll itself — the header status and refresh button own that subscription — so a poll no longer re-renders the whole tab tree. Measured with a React Profiler in a profiling build (never shipped; `PIDeck_PROFILE=1`, commit log on `window.__pideckCommits`, counted by `scripts/perf/render-count.mjs`): `/dashboard` 2.86 -> 2.00 commits per 5 s window, largest commit 181.5 -> 66.8 ms; `/demo` 5.14 -> 3.57; `/demo/hosts?hosts=50` 5.43 -> 3.57.
-- The All hosts page renders tiles in batches of 30 above 30 hosts (sentinel scrolls the next batch in) and no longer does an O(n²) lookup per tile.
-- `/demo?hosts=N` renders a synthetic fleet of N hosts (4 standard + `demo-NN` scale hosts reusing the fixture models); the value is clamped (text -> 4, 0/-1 -> 4, 1e9 -> 100) and deterministic.
-
-### Changed
-- S4 static serving: the build writes `.br` and `.gz` copies next to every compressible file under `public/assets` (`scripts/precompress-assets.mjs`, wired into `build:client` and the e2e server; idempotent, skips files under 1 KB), and `/assets` requests are served from the best copy the client accepts — `Content-Encoding`, `Vary: Accept-Encoding`, original-file `Content-Type`, representation-correct `Content-Length` and single/suffix Range (206/416), HEAD, no ETag, `immutable` cache. `/api` keeps `Cache-Control: no-store` and now sends no ETag either (`app.disable("etag")`). The installer, the Docker image and `scripts/prune-dist.mjs` all carry the extra files through (tested).
-
 ### Added
-- Perf harness (`scripts/perf/`, `npm run perf:lab`): Playwright + CDP on `/demo` with a fixed clock and seed at 4× CPU and Fast 3G (median of N runs: LCP, FCP, TBT, scripted INP, JS heap, CSP reports), plus a request/byte counter on a signed-in `/dashboard` against a scratch hub. Writes one JSON report (`perf/baseline-3.3.0.json` on v3.3.0). CI job `perf-lab` runs it as a report artifact, not a gate; the bundle regression gate stays in `check-and-test` (`check:bundle`, budgets = measured + 5%).
+- History charts: a crosshair synced across the charts of a host, drag to zoom with a reset button (the zoom survives new samples), a data-table view and a text summary for screen readers.
+- `/demo?hosts=N` shows a synthetic fleet of 4 to 100 hosts; other values are clamped.
+- Performance harness (`npm run perf:lab`, `npm run perf:render`): LCP, TBT, scripted INP, heap and CSP reports on `/demo` at 4x CPU and Fast 3G, requests and bytes per minute on a signed-in dashboard, and React commits per poll. `perf/baseline-3.3.0.json` is the reference; the CI job `perf-lab` uploads a report and is not a gate.
+
+### Changed
+- History charts are drawn with uPlot (canvas) instead of recharts. The chart chunk, loaded on demand, drops from 116.4 to about 24 KB gzip.
+- Browser code validates API answers with `zod/mini`, and dialogs, toasts and the edit-mode widget list load on demand. Initial JavaScript, gzip: `/` 100 to 89 KB, `/demo` 195 to 161 KB, `/dashboard` 187 to 153 KB. The bundle budgets are tightened to match.
+- A poll no longer re-renders the whole dashboard: 2.86 to 2.00 React commits per 5 s, longest commit 182 to 67 ms.
+- The All hosts page renders more than 30 hosts in batches while scrolling.
+- `/assets` files are precompressed at build time and served as Brotli or gzip, so installs without a compressing proxy get them too. `/api` stays `no-store` and no longer sends an ETag.
 
 ## [3.3.0] - 2026-12-15
 

@@ -1,10 +1,14 @@
 // S4: precompressed /assets serving — encoding negotiation, Range parsing,
 // and the build-time precompress script.
+import express from "express";
 import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { parseRange, pickEncoding } from "../../server/static";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseRange, pickEncoding, serveStatic } from "../../server/static";
 import { compressibleFiles, precompressFile, run as precompressRun } from "../../scripts/precompress-assets.mjs";
 
 describe("pickEncoding (S4)", () => {
@@ -56,5 +60,71 @@ describe("precompress-assets (S4)", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("/assets handler under bad conditions (S4)", () => {
+  let dir: string;
+  let server: http.Server;
+  let port: number;
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pideck-static-"));
+    fs.mkdirSync(path.join(dir, "assets"));
+    fs.writeFileSync(path.join(dir, "index.html"), "<p>page</p>");
+    fs.writeFileSync(path.join(dir, "assets", "big.js"), Buffer.alloc(20_000_000, 97));
+    const app = express();
+    serveStatic(app, dir);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    port = (server.address() as AddressInfo).port;
+  });
+  afterEach(async () => {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const get = (urlPath: string) =>
+    new Promise<{ status: number; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
+      http
+        .get({ host: "127.0.0.1", port, path: urlPath, headers: { "accept-encoding": "br" }, timeout: 3000 }, (res) => {
+          res.resume();
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+        })
+        .on("timeout", function (this: http.ClientRequest) { this.destroy(new Error("no answer")); })
+        .on("error", reject);
+    });
+
+  it.skipIf(!fs.existsSync("/proc/self/fd"))("closes the file when the client aborts the download", async () => {
+    const openFiles = () =>
+      fs.readdirSync("/proc/self/fd").filter((fd) => {
+        try {
+          return fs.readlinkSync(`/proc/self/fd/${fd}`).startsWith(dir);
+        } catch {
+          return false;
+        }
+      }).length;
+    for (let i = 0; i < 10; i++) {
+      await new Promise<void>((resolve) => {
+        const c = net.connect(port, "127.0.0.1", () => c.write("GET /assets/big.js HTTP/1.1\r\nHost: x\r\n\r\n"));
+        c.once("data", () => { c.destroy(); resolve(); });
+      });
+    }
+    await expect.poll(openFiles, { timeout: 3000 }).toBe(0);
+  });
+
+  it("answers 404 to a malformed escape", async () => {
+    expect((await get("/assets/%E0%A4%A")).status).toBe(404);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("an unreadable file is an uncached 404, not a crash", async () => {
+    const file = path.join(dir, "assets", "locked.js");
+    fs.writeFileSync(file, "x");
+    fs.chmodSync(file, 0);
+    const res = await get("/assets/locked.js");
+    expect(res.status).toBe(404);
+    expect(res.headers["cache-control"]).toBeUndefined();
+    expect((await get("/assets/big.js")).status).toBe(200); // still serving
   });
 });

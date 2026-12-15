@@ -20,12 +20,17 @@ export function toAlignedData(points: Point[], series: Series[]): uPlot.AlignedD
   return [xs, ...cols] as uPlot.AlignedData;
 }
 
-/** 5% padding like the old recharts margin; a flat series gets ±1 so it draws. */
+/**
+ * The y axis starts at zero: these are filled rate charts, and a cut-off axis
+ * turns a small dip into an apparent collapse. 5% headroom on top.
+ */
 export function yRange(min: number, max: number): [number, number] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
-  if (min === max) return [min - 1, max + 1];
-  const pad = (max - min) * 0.05;
-  return [min - pad, max + pad];
+  const lo = Math.min(0, min);
+  const hi = Math.max(0, max);
+  if (lo === hi) return [0, 1];
+  const pad = (hi - lo) * 0.05;
+  return [lo < 0 ? lo - pad : 0, hi > 0 ? hi + pad : 0];
 }
 
 export type SeriesStats = { min: number; max: number; last: number | null; nulls: number };

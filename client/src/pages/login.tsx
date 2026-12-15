@@ -10,9 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TransportNotice } from "@/components/transport-notice";
 
-// Loads only when a migration is actually pending (S8): keeps its chunk off /login.
 // Toast outlet on demand (S8); the toast store is module-level, so no toast is lost.
 const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
+// Loads only when a migration is actually pending (S8): keeps its chunk off /login.
 const DbMigrationBanner = lazy(() =>
   import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
 );
@@ -137,7 +137,9 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pi-darker to-pi-dark">
-            <Suspense fallback={null}><Toaster /></Suspense>
+      <Suspense fallback={null}>
+        <Toaster />
+      </Suspense>
       <ThemeToggle className="fixed top-4 right-4" />
       <div className="max-w-md w-full mx-4">
         <Card className="bg-pi-card border-pi-border shadow-2xl">

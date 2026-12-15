@@ -341,4 +341,82 @@ test.describe("uPlot history charts (S2)", () => {
     await expect(page.locator('[data-widget="disk-io"]')).toContainText("No samples in the last 1h");
     expect(await page.locator("[data-chart-root]").count()).toBe(0);
   });
+
+  test("the y axis starts at zero, so a small dip never looks like a collapse", async ({ page }) => {
+    await page.goto("/demo");
+    for (const widget of ["disk-io", "net-bandwidth"]) {
+      await expect(chartRoot(page, widget).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+      const u = await uplotOf(page, widget);
+      const max = Math.max(...u!.cols.flat().filter((v): v is number => v !== null));
+      expect(u!.yMin).toBe(0);
+      expect(u!.yMax).toBeGreaterThanOrEqual(max);
+    }
+  });
+
+  for (const width of [390, 1440]) {
+    test(`axis labels, legend and caption fit the card without scrolling at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/demo");
+      for (const widget of ["disk-io", "net-bandwidth"]) {
+        const root = chartRoot(page, widget);
+        await expect(root.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.locator(`[data-widget="${widget}"] .u-legend`)).toBeVisible();
+        await page.waitForTimeout(500); // a size feedback loop would grow the canvas every frame
+        const g = await root.evaluate((el) => {
+          const body = el.closest(".pi-widget-body")!;
+          const box = el.closest("[data-chart-box]")!.getBoundingClientRect();
+          const legend = body.querySelector(".u-legend")!.getBoundingClientRect();
+          const caption = [...body.querySelectorAll("p")].at(-1)!.getBoundingClientRect();
+          return {
+            bodyOverflow: body.scrollHeight - body.clientHeight,
+            canvasHeight: el.querySelector("canvas")!.getBoundingClientRect().height,
+            legendBelowRoot: legend.bottom - box.bottom,
+            legendOverCaption: legend.bottom - caption.top,
+          };
+        });
+        expect(g.canvasHeight, `${widget} canvas height is bounded`).toBeLessThanOrEqual(220);
+        expect(g.canvasHeight).toBeGreaterThan(120);
+        expect(g.legendBelowRoot, `${widget} legend inside the chart box`).toBeLessThanOrEqual(1);
+        expect(g.legendOverCaption, `${widget} legend above the caption`).toBeLessThanOrEqual(1);
+        expect(g.bodyOverflow, `${widget} card needs no scrollbar`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
+  test("a zoom survives new data: the hourly view must not jump back on the next poll", async ({ page }) => {
+    let calls = 0;
+    await page.route(/\/api\/(system\/history|history)/, (route) => {
+      calls++;
+      const now = Date.now();
+      return route.fulfill({
+        json: Array.from({ length: 50 }, (_, i) => ({
+          id: i + 1,
+          timestamp: new Date(now - (50 - i) * 60_000).toISOString().replace("T", " ").replace("Z", ""),
+          cpuUsage: 20, memoryUsage: 30, temperature: 50, diskReadSpeed: 100 + i + calls, diskWriteSpeed: 50 + i, networkRx: 10, networkTx: 5,
+        })),
+      });
+    });
+    await page.goto("/dashboard");
+    const root = chartRoot(page, "disk-io");
+    await expect(root.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+    await root.scrollIntoViewIfNeeded();
+    const box = (await root.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.getByTestId("chart-reset-disk-io")).toBeVisible();
+    const before = (await uplotOf(page, "disk-io"))!;
+    const seen = calls;
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect.poll(() => calls).toBeGreaterThan(seen);
+    await expect.poll(async () => (await uplotOf(page, "disk-io"))!.cols[0][0]).not.toBe(before.cols[0][0]);
+    const after = (await uplotOf(page, "disk-io"))!;
+    expect(after.xMin).toBeCloseTo(before.xMin, 0);
+    expect(after.xMax).toBeCloseTo(before.xMax, 0);
+    await page.getByTestId("chart-reset-disk-io").click();
+    const reset = (await uplotOf(page, "disk-io"))!;
+    expect(reset.xMax - reset.xMin).toBeCloseTo(3600, 0); // the current hour, not the one from before the poll
+    expect(Date.now() / 1000 - reset.xMax).toBeLessThan(30);
+  });
 });

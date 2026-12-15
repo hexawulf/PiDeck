@@ -39,6 +39,25 @@ function createDemoPrefsStore(): Store {
   };
 }
 
+/** Remembers ?hosts= across in-demo links. Storage can be blocked (it throws): then it is just forgotten. */
+const demoHosts = {
+  get(): string | null {
+    try {
+      return sessionStorage.getItem(DEMO_HOSTS_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(value: string | null) {
+    try {
+      if (value === null) sessionStorage.removeItem(DEMO_HOSTS_KEY);
+      else sessionStorage.setItem(DEMO_HOSTS_KEY, value);
+    } catch {
+      // not remembered
+    }
+  },
+};
+
 function createDemoQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -139,11 +158,11 @@ export default function Demo() {
   // and cleared on unmount — a fresh /demo visit starts at the standard fleet.
   const search = useSearch();
   const urlParam = new URLSearchParams(search).get("hosts");
-  const hostsCount = parseDemoHostsParam(urlParam ?? sessionStorage.getItem(DEMO_HOSTS_KEY));
+  const hostsCount = parseDemoHostsParam(urlParam ?? demoHosts.get());
   useEffect(() => {
-    if (urlParam !== null) sessionStorage.setItem(DEMO_HOSTS_KEY, urlParam);
+    if (urlParam !== null) demoHosts.set(urlParam);
   }, [urlParam]);
-  useEffect(() => () => sessionStorage.removeItem(DEMO_HOSTS_KEY), []);
+  useEffect(() => () => demoHosts.set(null), []);
   // Install interceptor synchronously on first render so initial child queries never touch fetch().
   // useMemo (not useState) so a changed ?hosts= rebuilds the adapter in the same render.
   const demo = useMemo(() => {

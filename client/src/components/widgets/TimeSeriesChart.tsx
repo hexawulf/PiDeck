@@ -5,7 +5,7 @@
 // of one host (cursor.sync), drag-to-zoom with a reset button, a data-table
 // view and an aria summary — all fed from the same `points` array that is
 // plotted, so table, summary and canvas cannot disagree.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { Point } from "@/lib/downsample";
@@ -46,18 +46,12 @@ function areaFill(self: uPlot, color: string) {
   return g;
 }
 
+const toolButton =
+  "shrink-0 rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text";
+
 const FONT = "11px system-ui, sans-serif";
 
-type Extras = { __ro?: ResizeObserver | undefined; __mo?: MutationObserver | undefined; __uplot?: uPlot | null };
-
-function detachExtras(host: HTMLElement) {
-  const e = host as unknown as Extras;
-  e.__ro?.disconnect();
-  e.__mo?.disconnect();
-  e.__ro = undefined;
-  e.__mo = undefined;
-  e.__uplot = null;
-}
+type ChartHost = HTMLDivElement & { __uplot?: uPlot | null };
 
 export default function TimeSeriesChart({
   id,
@@ -78,10 +72,13 @@ export default function TimeSeriesChart({
   tick: (t: number) => string;
   syncKey: string;
 }) {
-  const hostRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<ChartHost>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
   const uRef = useRef<uPlot | null>(null);
-  const optsRef = useRef<uPlot.Options | null>(null);
-  const zoomedRef = useRef(false);
+  /** Read by the instance's hooks, which outlive a domain. */
+  const latest = useRef<{ domainSec: [number, number] } | null>(null);
+  /** The zoomed x range in seconds (null = full) and the length of the range it was made in. */
+  const zoomRef = useRef<{ span: number; min: number; max: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [showTable, setShowTable] = useState(false);
 
@@ -100,7 +97,7 @@ export default function TimeSeriesChart({
       height: 200,
       padding: [8, 8, 0, 0],
       scales: {
-        x: { time: true, min: domainSec[0], max: domainSec[1] },
+        x: { time: true, auto: false },
         y: { auto: true, range: (_u, min, max) => yRange(min ?? 0, max ?? 1) },
       },
       axes: [
@@ -133,7 +130,7 @@ export default function TimeSeriesChart({
         },
       ],
       series: [
-        { label: "Time" },
+        { label: "Time", value: (_self: uPlot, v: number | null) => (v == null ? "—" : tick(v * 1000)) },
         ...series.map((s, i) => ({
           label: s.name,
           scale: "y",
@@ -155,104 +152,77 @@ export default function TimeSeriesChart({
         points: { show: true, size: 5 },
       },
       select: { show: true, over: true, left: 0, top: 0, width: 0, height: 0 },
-      legend: { show: true },
+      // Mounted in the footer: uPlot's height excludes the legend, so a legend inside
+      // the measured box would make the box, and then the canvas, grow without end.
+      legend: { show: true, mount: (_self, el) => legendRef.current?.appendChild(el) },
       hooks: {
         setScale: [
           (u, key) => {
-            if (key !== "x" || !uRef.current) return;
-            const min = u.scales.x.min ?? domainSec[0];
-            const max = u.scales.x.max ?? domainSec[1];
-            const full = Math.abs(min - domainSec[0]) < 1 && Math.abs(max - domainSec[1]) < 1;
-            zoomedRef.current = !full;
+            if (key !== "x" || !latest.current) return;
+            const [from, to] = latest.current.domainSec;
+            const min = u.scales.x.min ?? from;
+            const max = u.scales.x.max ?? to;
+            const full = Math.abs(min - from) < 1 && Math.abs(max - to) < 1;
+            zoomRef.current = full ? null : { span: to - from, min, max };
             setZoomed(!full);
           },
         ],
       },
     };
-  }, [series, unit, tick, domainSec, syncKey]);
+  }, [series, unit, tick, syncKey]);
 
-  // Create / update / recreate the chart. One effect owns the instance.
+  // Create once per set of options (a poll moves `domain` every minute and must not
+  // recreate the chart); cleanup leaves no instance, observer or legend behind.
   useLayoutEffect(() => {
     const host = hostRef.current;
-    if (!host || points.length === 0) return;
-    const prevOpts = optsRef.current;
-    let u = uRef.current;
-    if (!u || prevOpts !== opts) {
-      if (u) {
-        u.destroy();
-        detachExtras(host);
-      }
-      u = new uPlot(opts, data, host);
-      uRef.current = u;
-      optsRef.current = opts;
-      (host as unknown as { __uplot: uPlot | null }).__uplot = u;
-      const ro = new ResizeObserver(() => {
-        const w = host.clientWidth;
-        const h = host.clientHeight;
-        if (w > 0 && h > 0 && (u!.width !== w || u!.height !== h)) u!.setSize({ width: w, height: h });
-      });
-      ro.observe(host);
-      // Theme switch: repaint so the token-resolving stroke fns re-read the tokens.
-      const mo = new MutationObserver(() => u!.redraw());
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-density", "style"] });
-      (host as unknown as { __ro?: ResizeObserver; __mo?: MutationObserver }).__ro = ro;
-      (host as unknown as { __mo?: MutationObserver }).__mo = mo;
-      const w = host.clientWidth;
-      const h = host.clientHeight;
-      if (w > 0 && h > 0) u.setSize({ width: w, height: h });
-      zoomedRef.current = false;
-      setZoomed(false);
-    } else {
-      u.setData(data, false);
-      if (!zoomedRef.current) u.setScale("x", { min: domainSec[0], max: domainSec[1] });
-    }
-  }, [opts, data, domainSec, points.length]);
-
-  // Cleanup on unmount: no leaked instance, ResizeObserver or MutationObserver.
-  useEffect(() => {
-    const host = hostRef.current;
-    return () => {
-      if (uRef.current) {
-        uRef.current.destroy();
-        uRef.current = null;
-      }
-      if (host) detachExtras(host);
+    if (!host) return;
+    const u = new uPlot(opts, undefined, host);
+    uRef.current = u;
+    host.__uplot = u;
+    const fit = () => {
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (width > 0 && height > 0 && (u.width !== width || u.height !== height)) u.setSize({ width, height });
     };
-  }, []);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(host);
+    // Theme switch: repaint so the token-resolving stroke fns re-read the tokens.
+    const mo = new MutationObserver(() => u.redraw());
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-density", "style"] });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      u.destroy();
+      uRef.current = null;
+      host.__uplot = null;
+    };
+  }, [opts]);
 
-  if (points.length === 0) return null;
+  // New data, domain or instance: keep the zoom unless another range was picked.
+  useLayoutEffect(() => {
+    latest.current = { domainSec };
+    const u = uRef.current;
+    if (!u) return;
+    const [from, to] = domainSec;
+    const zoom = zoomRef.current;
+    const keep = zoom !== null && Math.abs(zoom.span - (to - from)) < 1 && zoom.max > from;
+    u.batch(() => {
+      u.setData(data, false);
+      // An explicit x scale also rescales y and redraws.
+      u.setScale("x", keep ? { min: zoom.min, max: zoom.max } : { min: from, max: to });
+    });
+  }, [opts, data, domainSec]);
 
-  const resetZoom = () => {
-    zoomedRef.current = false;
-    setZoomed(false);
-    uRef.current?.setScale("x", { min: domainSec[0], max: domainSec[1] });
-  };
+  const resetZoom = () => uRef.current?.setScale("x", { min: domainSec[0], max: domainSec[1] });
 
+  // The box has a definite height and its parts share it: the canvas follows the
+  // box, never the other way round.
   return (
-    <div className="flex h-full min-w-0 flex-col gap-1">
-      <div className="flex items-center justify-end gap-1">
-        {zoomed && (
-          <button
-            type="button"
-            onClick={resetZoom}
-            className="rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text"
-            data-testid={`chart-reset-${id}`}
-          >
-            Reset zoom
-          </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={showTable}
-          onClick={() => setShowTable((v) => !v)}
-          className="rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text"
-          data-testid={`chart-table-toggle-${id}`}
-        >
-          {showTable ? "Chart" : "Table"}
-        </button>
-      </div>
+    <div className="flex h-[var(--pi-chart-h)] min-w-0 flex-col" data-chart-box>
+      <p className="sr-only" data-testid={`chart-summary-${id}`}>{summary}</p>
       {showTable && (
-        <div className="min-h-0 flex-1 overflow-auto" role="region" aria-label={`${label} data table`} data-testid={`chart-table-${id}`}>
+        <div className="min-h-0 flex-1 overflow-auto" role="region" tabIndex={0} aria-label={`${label} data table`} data-testid={`chart-table-${id}`}>
           <table className="w-full table-fixed text-left text-xs tabular-nums">
             <caption className="sr-only">{summary}</caption>
             <thead>
@@ -281,18 +251,27 @@ export default function TimeSeriesChart({
           </table>
         </div>
       )}
-      <>
-        <p className="sr-only" data-testid={`chart-summary-${id}`}>{summary}</p>
-        <div
-          ref={hostRef}
-          className={cn("h-[var(--pi-chart-h)] min-w-0 flex-1", showTable && "hidden")}
-          data-chart-root
-          data-chart-id={id}
-          role="img"
-          aria-label={summary}
-          aria-hidden={showTable}
-        />
-      </>
+      <div
+        ref={hostRef}
+        className={cn("min-h-0 min-w-0 flex-1 overflow-hidden", showTable && "hidden")}
+        data-chart-root
+        data-chart-id={id}
+        role="img"
+        aria-label={summary}
+        aria-hidden={showTable}
+      />
+      {/* Fixed height: hovering changes the legend text, which must not resize the canvas. */}
+      <div className="flex h-9 shrink-0 items-center gap-1">
+        <div ref={legendRef} className={cn("pi-chart-legend min-w-0 flex-1", showTable && "invisible")} />
+        {zoomed && !showTable && (
+          <button type="button" onClick={resetZoom} className={toolButton} title="Reset zoom" aria-label="Reset zoom" data-testid={`chart-reset-${id}`}>
+            Reset
+          </button>
+        )}
+        <button type="button" aria-pressed={showTable} onClick={() => setShowTable((v) => !v)} className={toolButton} data-testid={`chart-table-toggle-${id}`}>
+          Table
+        </button>
+      </div>
     </div>
   );
 }

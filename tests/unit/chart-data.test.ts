@@ -27,9 +27,18 @@ describe("toAlignedData", () => {
 });
 
 describe("yRange", () => {
-  it("pads 5% and never returns min > max; a flat series gets ±1", () => {
-    expect(yRange(10, 20)).toEqual([9.5, 20.5]);
-    expect(yRange(5, 5)).toEqual([4, 6]);
+  it("starts at zero with 5% headroom, whatever the data minimum", () => {
+    expect(yRange(10, 20)).toEqual([0, 21]);
+    expect(yRange(400, 500)).toEqual([0, 525]);
+    expect(yRange(5, 5)).toEqual([0, 5.25]);
+  });
+  it("an idle (all-zero) or empty series still gets a drawable range", () => {
+    expect(yRange(0, 0)).toEqual([0, 1]);
+    expect(yRange(Infinity, -Infinity)).toEqual([0, 1]);
+  });
+  it("keeps negative values visible", () => {
+    expect(yRange(-10, 10)).toEqual([-11, 11]);
+    expect(yRange(-10, -5)).toEqual([-10.5, 0]);
   });
 });
 

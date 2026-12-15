@@ -1,7 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
-import { Readable } from "stream";
+import { pipeline } from "stream";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -19,13 +19,6 @@ export function staticCacheControl(filePath: string): string | null {
   return filePath.endsWith(".html") ? "no-cache" : null;
 }
 
-/**
- * The built client. Mounted once, before the API routes (the SPA fallback
- * for unknown page paths is in hub.ts, after them).
- * - /assets: content-hashed file names, so one year + immutable; a missing
- *   asset is a plain 404, never index.html (PD-13).
- * - everything else (index.html, favicon, …): one hour, HTML no-cache.
- */
 /**
  * S4: pick the representation for an /assets request. The build writes .br
  * and .gz copies next to every compressible file (scripts/precompress-assets.mjs);
@@ -80,57 +73,82 @@ export function parseRange(range: string | undefined, size: number): { start: nu
   return { start, end };
 }
 
+const statFile = (file: string): fs.Stats | null => {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() ? st : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Serve /assets from disk, preferring a precompressed copy (.br/.gz) when the
- * client's Accept-Encoding allows it. Content-Type always describes the
- * ORIGINAL file; Content-Length/Range describe the served representation.
- * No ETag (hashed names + immutable); Vary: Accept-Encoding always.
+ * client accepts it. Content-Type always describes the ORIGINAL file;
+ * Content-Length/Range describe the served representation. No ETag (hashed
+ * names + immutable); Vary: Accept-Encoding always.
+ *
+ * pipeline(), not pipe(): a client that aborts a download must close the file
+ * (pipe leaks the descriptor), and a read error must not be an unhandled
+ * "error" event, which would end the process.
  */
 function serveAssets(assetsDir: string) {
   return (req: Request, res: Response, next: () => void) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const rel = decodeURIComponent(req.path).replace(/^\/+/, "");
+    let rel: string;
+    try {
+      rel = decodeURIComponent(req.path).replace(/^\/+/, "");
+    } catch {
+      return next(); // malformed escape: the 404 handler after this mount answers
+    }
     if (!rel || rel.includes("..") || rel.includes("\0")) return next();
     const file = path.join(assetsDir, rel);
     if (!file.startsWith(assetsDir + path.sep)) return next();
-    let st: fs.Stats;
-    try {
-      st = fs.statSync(file);
-      if (!st.isFile()) return next();
-    } catch {
-      return next(); // the 404 handler after this mount answers
-    }
-    const brExists = fs.existsSync(file + ".br");
-    const gzExists = fs.existsSync(file + ".gz");
-    const enc = pickEncoding(req.headers["accept-encoding"], { br: brExists, gzip: gzExists });
-    const served = enc === "identity" ? file : enc === "br" ? file + ".br" : file + ".gz";
-    const servedStat = enc === "identity" ? st : fs.statSync(served);
-    const ext = path.extname(file).toLowerCase();
-    res.setHeader("Content-Type", MIME[ext] ?? "application/octet-stream");
+    const identity = statFile(file);
+    if (!identity) return next();
+    const br = statFile(file + ".br");
+    const gzip = statFile(file + ".gz");
+    const enc = pickEncoding(req.headers["accept-encoding"], { br: br !== null, gzip: gzip !== null });
+    const [served, size] =
+      enc === "br" && br ? [file + ".br", br.size] : enc === "gzip" && gzip ? [file + ".gz", gzip.size] : [file, identity.size];
+    res.setHeader("Content-Type", MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream");
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.setHeader("Vary", "Accept-Encoding");
     if (enc !== "identity") res.setHeader("Content-Encoding", enc);
-    const range = parseRange(req.headers.range, servedStat.size);
+    const range = parseRange(req.headers.range, size);
     if (range === "unsatisfiable") {
-      res.setHeader("Content-Range", `bytes */${servedStat.size}`);
+      res.setHeader("Content-Range", `bytes */${size}`);
       res.status(416).end();
       return;
     }
     if (range) {
       res.status(206);
-      res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${servedStat.size}`);
-      res.setHeader("Content-Length", range.end - range.start + 1);
-    } else {
-      res.setHeader("Content-Length", servedStat.size);
+      res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
     }
+    res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
     if (req.method === "HEAD") {
       res.end();
       return;
     }
-    Readable.from(fs.createReadStream(served, range ? { start: range.start, end: range.end } : undefined)).pipe(res);
+    const body = fs.createReadStream(served, range ? { start: range.start, end: range.end } : undefined);
+    // Nothing is sent before the file is open: one that vanished or cannot be
+    // read (a build swapped under the running hub) is an uncached 404.
+    body.once("error", () => {
+      if (res.headersSent || res.destroyed) return;
+      for (const h of ["Content-Type", "Content-Encoding", "Content-Length", "Content-Range", "Cache-Control"]) res.removeHeader(h);
+      res.sendStatus(404);
+    });
+    body.once("open", () => pipeline(body, res, () => {}));
   };
 }
 
+/**
+ * The built client. Mounted once, before the API routes (the SPA fallback
+ * for unknown page paths is in hub.ts, after them).
+ * - /assets: content-hashed file names, so one year + immutable; a missing
+ *   asset is a plain 404, never index.html (PD-13).
+ * - everything else (index.html, favicon, …): one hour, HTML no-cache.
+ */
 export function serveStatic(app: Express, distPath = path.resolve(import.meta.dirname, "public")) {
   if (!fs.existsSync(distPath)) {
     throw new Error(
