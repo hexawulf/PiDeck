@@ -6,8 +6,8 @@ test.describe("demo scale mode ?hosts=N (S6)", () => {
   test("?hosts=50 lists 50 hosts and renders tiles in batches of 30", async ({ page }) => {
     await page.goto("/demo/hosts?hosts=50");
     await expect(page.getByTestId("hosts-overview")).toBeVisible();
-    await expect(page.getByTestId("host-tile-local")).toBeVisible();
-    await expect(page.getByTestId("host-tile-demo-05")).toBeVisible();
+    // Which hosts come first depends on the time of day: hosts with an incident sort
+    // to the top and the demo's incidents follow the clock. Check names after expanding.
     // "All (50)" filter label reflects the clamped count
     await expect(page.getByRole("button", { name: "All (50)" })).toBeVisible();
     // Batched rendering: only the first 30 tiles are in the DOM initially
@@ -16,7 +16,7 @@ test.describe("demo scale mode ?hosts=N (S6)", () => {
     // Scrolling the sentinel into view reveals the rest
     await page.getByTestId("hosts-sentinel").scrollIntoViewIfNeeded();
     await expect(page.locator('[data-testid="hosts-overview"] [data-testid^="host-tile-"]')).toHaveCount(50);
-    await expect(page.getByTestId("host-tile-demo-50")).toBeVisible();
+    for (const id of ["local", "demo-05", "demo-50"]) await expect(page.getByTestId(`host-tile-${id}`)).toBeVisible();
     await expect(page.getByTestId("hosts-sentinel")).toHaveCount(0);
   });
 
@@ -30,6 +30,7 @@ test.describe("demo scale mode ?hosts=N (S6)", () => {
   });
 
   test("same N gives the same host list (deterministic)", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z")); // an incident may start between the two loads
     const first: string[] = [];
     await page.goto("/demo/hosts?hosts=8");
     await expect(page.getByTestId("host-tile-demo-08")).toBeVisible();
