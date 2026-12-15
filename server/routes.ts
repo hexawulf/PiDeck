@@ -24,6 +24,8 @@ import { createChangePasswordHandler, registerAuthRoutes } from "./routes/auth";
 import { registerHostProxyRoutes } from "./routes/hosts";
 import { registerAppActionRoutes } from "./routes/apps";
 import { registerCronRoutes } from "./routes/cron";
+import { createLiveReader, registerStreamRoute } from "./routes/stream";
+import { createLiveChannel } from "./services/live-channel";
 import { rateLimitLogin } from "./middleware/rateLimitLogin";
 import { requireSameOrigin } from "./middleware/sameOrigin";
 import { hubRuntime } from "./runtime";
@@ -72,6 +74,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerFleetRoutes(app, requireAuth, runtime);
   registerHostProxyRoutes(app, requireAuth, runtime.hostHub);
 
+  // Live channel (S3): pushes the values above to open pages
+  const live = createLiveChannel({ read: createLiveReader(runtime) });
+  runtime.live = live;
+  registerStreamRoute(app, requireAuth, live, (id) => runtime.hostHub.has(id));
+
   // Local hub actions & utilities
   app.post("/api/system/update", requireAuth, createSystemUpdateHandler({ runner: updateRunner() }));
   app.get("/api/system/update", requireAuth, createSystemUpdateStatusHandler({ runner: updateRunner() }));
@@ -79,7 +86,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/services", requireAuth, servicesHandler);
   registerAppActionRoutes(app, requireAuth);
   registerCronRoutes(app, requireAuth);
-  app.post("/api/auth/change-password", requireAuth, rateLimitLogin, createChangePasswordHandler());
+  app.post("/api/auth/change-password", requireAuth, rateLimitLogin, createChangePasswordHandler({ endStreams: () => live.closeAll() }));
 
   return createServer(app);
 }

@@ -7,7 +7,7 @@
 // no spec waits for a poll interval.
 import AxeBuilder from "@axe-core/playwright";
 import { request as pwRequest, type Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 
 const switcher = (page: Page) => page.getByTestId("host-switcher");
 const openSwitcher = async (page: Page) => {
@@ -57,6 +57,7 @@ test.describe("multi-host", () => {
   });
 
   test("Apps on a remote host is read-only (no action buttons)", async ({ page }) => {
+    await pollingOnly(page);
     const containers = {
       containers: [{ id: "abc123", name: "web", image: "nginx:1", status: "Up 2 hours", state: "running", ports: [], createdAt: 0, labels: {} }],
     };
@@ -83,6 +84,7 @@ test.describe("multi-host", () => {
   });
 
   test("agent goes away, then comes back: offline state, then recovery", async ({ page }) => {
+    await pollingOnly(page);
     await page.goto("/h/e2e-agent/dashboard");
     await expect(card(page, "ram")).toContainText(/GB|MB/);
     const lastSeen = new Date(Date.now() - 3 * 60_000).toISOString();
@@ -99,6 +101,7 @@ test.describe("multi-host", () => {
   });
 
   test("one slow answer: 'didn't answer in time', not offline (PD-20)", async ({ page }) => {
+    await pollingOnly(page);
     await page.goto("/h/e2e-agent/dashboard");
     await expect(card(page, "ram")).toContainText(/GB|MB/);
     await page.route("**/api/hosts/e2e-agent/metrics/ram", (route) =>
@@ -120,6 +123,7 @@ test.describe("multi-host", () => {
   });
 
   test("mixed 3.x hub and 2.x agent remain online", async ({ page }) => {
+    await pollingOnly(page);
     await page.route("**/api/hosts", async (route) => {
       const res = await route.fetch();
       const hosts = (await res.json()) as { id: string; status: string; version: string | null }[];
@@ -133,6 +137,7 @@ test.describe("multi-host", () => {
   });
 
   test("hosts view explains agent capabilities and last contact", async ({ page }) => {
+    await pollingOnly(page);
     await page.route("**/api/overview", async (route) => {
       const res = await route.fetch();
       const overview = await res.json();
@@ -149,6 +154,7 @@ test.describe("multi-host", () => {
   });
 
   test("fleet summary filters stale samples, prioritizes attention, and deep-links metric alerts", async ({ page }) => {
+    await pollingOnly(page);
     await page.route("**/api/overview", async (route) => {
       const res = await route.fetch();
       const overview = await res.json();

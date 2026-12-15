@@ -7,11 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 
 const CALLS = path.resolve(import.meta.dirname, "../../.e2e/fake-systemctl.log");
 const units = (page: Page) => page.getByTestId("services-table").locator("tr[data-unit]");
 const absentStubs = async (page: Page, host: string) => {
+  await pollingOnly(page);
   await page.route((u) => u.pathname === `/api/hosts/${host}/docker/containers`, (r) => r.fulfill({ json: { containers: [], warning: "docker_unavailable" } }));
   await page.route((u) => u.pathname === `/api/hosts/${host}/pm2/processes`, (r) => r.fulfill({ json: { available: false, reason: "not-installed", message: "pm2 isn't running on this host." } }));
 };
@@ -61,6 +62,7 @@ test("All hosts: services chip per host, opening the Apps tab", async ({ page })
 });
 
 test("an agent older than 2.8: 'update the agent', no request", async ({ page }) => {
+  await pollingOnly(page);
   await page.route((u) => u.pathname === "/api/hosts", async (route) => {
     const hosts = await (await route.fetch()).json();
     for (const h of hosts) if (h.id === "e2e-agent") h.services = false;

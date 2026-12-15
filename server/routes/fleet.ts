@@ -3,7 +3,7 @@
 //   GET /api/history?host=<id>&range=15m|1h|6h|24h|3d|7d   (3d/7d bucket-averaged; + /api/system/history = local)
 //   GET /api/alerts?host=<id|all>                    (+ /api/system/alerts  = local, 2.4 shape)
 //   GET /api/overview                                (one request for the /hosts page)
-import type { Express, RequestHandler } from "express";
+import type { IRouter, RequestHandler } from "express";
 import type { HubRuntime } from "../runtime";
 import type { Alert } from "../services/alerts";
 import { compactServices, localServices, type CompactService } from "../services/systemd";
@@ -41,7 +41,7 @@ function serviceSummary(list: CompactService[] | undefined): ServiceSummary | nu
 }
 
 export function registerFleetRoutes(
-  app: Express,
+  app: Pick<IRouter, "get">,
   requireAuth: RequestHandler,
   rt: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours"> & Partial<Pick<HubRuntime, "lastServices" | "rollupDays">>,
   {

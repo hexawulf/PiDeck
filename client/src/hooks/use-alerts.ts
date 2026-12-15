@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
+import { useLive } from "@/live/use-live";
 
 // Alerts are raised by the hub's 60s sampler for every host
 // (server/services/sampler.ts). This poll only picks them up for the toast,
-// so it keeps a fixed 7s and deliberately ignores the refresh speed and
+// or the live channel delivers them at the same pace (S3). Either way it keeps a fixed 7s and deliberately ignores the refresh speed and
 // Pause (E1) — don't use useRefetch here.
 export const ALERTS_INTERVAL_MS = 7000;
 export const ALERTS_URL = "/api/alerts?host=all";
@@ -25,10 +26,11 @@ const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
 /** Open alerts on every host, plus those resolved in the last hour. */
 export function useAlerts() {
+  const live = useLive("local", ALERTS_URL, true);
   return useQuery<AlertView[]>({
     queryKey: [ALERTS_URL],
     queryFn: async (ctx) => z.array(alertSchema).parse(await fetchJson(ctx)).filter((a) => !a.suppressed),
-    refetchInterval: ALERTS_INTERVAL_MS,
+    refetchInterval: live ? false : ALERTS_INTERVAL_MS,
   });
 }
 

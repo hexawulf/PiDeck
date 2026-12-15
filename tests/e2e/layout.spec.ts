@@ -3,7 +3,7 @@
 // ./fixtures aborts any destructive request.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 
 const KEY = "pideck:prefs:v1";
 
@@ -58,6 +58,7 @@ const editToggle = (page: Page) => page.getByRole("button", { name: /^(Edit layo
  */
 const HARDWARE = /\/api\/metrics\/(power-status|nvme|thermal-zones)$/;
 test.beforeEach(async ({ page }) => {
+  await pollingOnly(page);
   await page.route((url) => HARDWARE.test(url.pathname), (route) =>
     route.fulfill({ json: { available: false, reason: "not-supported", message: "Not available on this host" } }),
   );

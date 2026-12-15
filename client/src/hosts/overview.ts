@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 import { useRefetch } from "@/hooks/useRefetch";
+import { useLive } from "@/live/use-live";
 import { alertSchema } from "@/hooks/use-alerts";
 import { hostSummarySchema } from "@/hosts/HostProvider";
 
@@ -41,11 +42,12 @@ export type HostTile = z.infer<typeof overviewSchema>["hosts"][number];
 export const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
 export function useOverview() {
-  const refetchInterval = useRefetch(15_000);
+  const interval = useRefetch(15_000);
+  const live = useLive("local", "/api/overview", interval !== false);
   return useQuery({
     queryKey: ["/api/overview"],
     queryFn: async (ctx) => overviewSchema.parse(await fetchJson(ctx)),
-    refetchInterval,
+    refetchInterval: live ? false : interval,
   });
 }
 

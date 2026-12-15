@@ -6,7 +6,7 @@
 // and the real agent → hub tick in tests/unit/agent.test.ts.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 
 const card = (page: Page, id: string) => page.locator(`[data-widget="${id}"]`);
 const tile = (page: Page, id: string) => page.getByTestId(`host-tile-${id}`);
@@ -80,6 +80,7 @@ test.describe("multi-host H2", () => {
   });
 
   test("an agent older than 2.5 is amber: 'update the agent for history', not offline", async ({ page }) => {
+    await pollingOnly(page);
     await page.route(isPath("/api/overview"), async (route) => {
       const body = await (await route.fetch()).json();
       for (const h of body.hosts) if (h.id === "e2e-agent") Object.assign(h, { version: "2.4.0", history: "unsupported" });
@@ -92,6 +93,7 @@ test.describe("multi-host H2", () => {
   });
 
   test("an alert toast names the host, and so does its resolve toast", async ({ page }) => {
+    await pollingOnly(page);
     const alert = {
       id: 4242, hostId: "e2e-agent", hostLabel: "E2E agent", type: "temperature", severity: "warning",
       message: "Temperature above 70 °C (75.0 °C)", startedAt: new Date().toISOString(), resolvedAt: null as string | null,

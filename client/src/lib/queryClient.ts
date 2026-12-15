@@ -55,12 +55,35 @@ export async function apiRequest(
   return res;
 }
 
+/** Set only while withPushedAnswer runs its callback. */
+let pushedAnswer: { url: string; status: number; body: unknown } | null = null;
+
+/**
+ * Answer the next getQueryFn call for `url` made inside `run` with a value the
+ * live channel delivered. queryFns call getQueryFn synchronously; one that
+ * didn't would simply make its normal request.
+ */
+export function withPushedAnswer(url: string, answer: { status: number; body: unknown }, run: () => void) {
+  pushedAnswer = { url, status: answer.status, body: answer.body };
+  try {
+    run();
+  } finally {
+    pushedAnswer = null;
+  }
+}
+
 type UnauthorizedBehavior = "returnNull" | "throw";
 export const getQueryFn: <T>(options: {
   on401: UnauthorizedBehavior;
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
+    if (pushedAnswer && pushedAnswer.url === queryKey[0]) {
+      const { status, body } = pushedAnswer;
+      pushedAnswer = null;
+      if (status >= 400) throw new Error(`${status}: ${JSON.stringify(body)}`); // as throwIfResNotOk
+      return body as never;
+    }
     const res = await clientFetch(queryKey[0] as string, {
       credentials: "include",
     });

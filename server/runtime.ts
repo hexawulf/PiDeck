@@ -5,6 +5,7 @@ import { createHostHub, type HostHub } from "./hosts";
 import { historyHours, offlineAlertMinutes, parseHosts, rollupDays, serviceAlertMinutes, warnCleartextHosts } from "./config";
 import type { CompactService } from "./services/systemd";
 import { createAlertManager, type AlertManager } from "./services/alerts";
+import type { LiveChannel } from "./services/live-channel";
 import { hubNotifications } from "./services/notifications";
 
 /** What the sampler last computed for a host (the overview's numbers). */
@@ -31,6 +32,8 @@ export type HubRuntime = {
   serviceMinutes: number;
   /** Each host's systemd units from its latest sample (overview chip). */
   lastServices: Map<string, CompactService[]>;
+  /** Open GET /api/stream connections (S3); set once the routes are registered. */
+  live?: LiveChannel;
 };
 
 let runtime: HubRuntime | null = null;

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "PiDeck API",
-    "version": "3.3.0",
+    "version": "3.4.0",
     "description": "Same-origin JSON API of the PiDeck hub (and its read-only agents). Generated from server/openapi-registry.ts by `npm run generate:openapi`; the E2E suite validates every real JSON response against these schemas (server/openapi-validate.ts)."
   },
   "paths": {
@@ -1030,6 +1030,54 @@
             }
           }
         }
+      }
+    },
+    "/api/stream": {
+      "get": {
+        "operationId": "get__api_stream",
+        "summary": "Live values as server-sent events: ready, update {t: topic, s: status, b: body}, same {t}, ping",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "description": "host id (default local)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topics",
+            "in": "query",
+            "required": false,
+            "description": "comma-separated topics: API paths without /api/ (shared/live-topics.ts)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "speed",
+            "in": "query",
+            "required": false,
+            "description": "live|relaxed|slow",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/inventory": {
