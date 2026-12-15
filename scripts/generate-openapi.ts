@@ -5,7 +5,7 @@
 // author: 0xWulf
 // description: generates/validates the OpenAPI 3.0 document at build time
 // created: 2026-12-15
-import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -89,6 +89,9 @@ export function renderOpenApiJson(): string {
 
 const check = process.argv.includes("--check");
 const outPath = join(root, "docs", "openapi.json");
+// docs/ is in .dockerignore, so it does not exist in the build image; the
+// build runs this script and must not fail on a missing output directory.
+mkdirSync(dirname(outPath), { recursive: true });
 const rendered = renderOpenApiJson();
 if (check) {
   const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
