@@ -1,8 +1,10 @@
 {
+  "_comment": "S1 (perf/harness): budgets are the v3.3.0 production-build measurements + 5% (evidence: run folder pideck-4.0-phase2/evidence/03-bundle-report.log). Regression guard only; the phase targets in the runbook are tighter and are reported separately. Never raise a budget to make a check pass.",
   "routes": {
-    "/": { "maxGzKb": 120 },
-    "/login": { "maxGzKb": 150 },
-    "/dashboard": { "maxGzKb": 230 }
+    "/": { "maxGzKb": 105.0 },
+    "/login": { "maxGzKb": 118.5 },
+    "/demo": { "maxGzKb": 204.3 },
+    "/dashboard": { "maxGzKb": 196.4 }
   },
-  "maxSingleChunkGzKb": 200
+  "maxSingleChunkGzKb": 122.3
 }
