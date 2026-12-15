@@ -13,7 +13,7 @@ import {
   agentLogTailResponseSchema,
   agentSampleResponseSchema,
   alertPolicySchema,
-  alertViewSchema,
+  legacyAlertsResponseSchema,
   alertsResponseSchema,
   channelsResponseSchema,
   channelCreateRequestSchema,
@@ -78,6 +78,10 @@ export type RouteSpec = {
   requestSchema?: z.ZodType;
   /** 2xx JSON response schema. */
   responseSchema: z.ZodType;
+  /** Success status when it is not 200. */
+  status?: 201 | 202 | 204;
+  /** Success body type when it is not JSON. */
+  contentType?: "text/plain";
   /** Query parameters (documented; not body-validated). */
   query?: Record<string, string>;
   /** True for the hub→agent proxy: the forwarded agent path owns the schema. */
@@ -93,7 +97,7 @@ const post = (path: string, responseSchema: z.ZodType, summary: string, requestS
 
 export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   // health & auth (public)
-  { method: "get", path: "/healthz", permission: "public", summary: "Process liveness probe (204, no body)", responseSchema: z.undefined() },
+  { method: "get", path: "/healthz", permission: "public", summary: "Process liveness probe (204, no body)", responseSchema: z.undefined(), status: 204 },
   get("/api/health", healthSchema, "Database reachability and schema-migration readiness", { permission: "public" }),
   post("/api/auth/login", loginResponseSchema, "Password sign-in; sets the HttpOnly SameSite=Strict session cookie", loginRequestSchema, { permission: "public" }),
   post("/api/auth/firebase-login", loginResponseSchema, "Exchange a verified Firebase ID token for a session (allowlisted emails)", firebaseLoginRequestSchema, { permission: "public" }),
@@ -107,7 +111,7 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   get("/api/history", historySchema, "Per-host history", { query: { host: "host id (default local)", range: "15m|1h|6h|24h|3d|7d|30d|90d" } }),
   get("/api/system/history", historySchema, "Local hub raw history alias (2.4 shape)"),
   get("/api/alerts", alertsResponseSchema, "Open and recently resolved alerts", { query: { host: "all|<id>" } }),
-  get("/api/system/alerts", z.array(alertViewSchema), "Local hub open alerts alias (2.4 shape)"),
+  get("/api/system/alerts", legacyAlertsResponseSchema, "Local hub open alerts alias (2.4 shape)"),
   get("/api/inventory", inventoryResponseSchema, "Latest and previous fleet inventory snapshots"),
   { method: "get", path: "/api/hosts/:id/{*rest}", permission: "session", summary: "Read-only hub proxy to an allowlisted remote agent GET path", responseSchema: hostProxyResponseSchema, proxy: true },
 
@@ -115,9 +119,9 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   get("/api/alert-policies", alertPolicySchema, "Temperature/disk alert thresholds and hysteresis"),
   { method: "put", path: "/api/alert-policies", permission: "session", summary: "Update alert policy thresholds", requestSchema: alertPolicySchema, responseSchema: alertPolicySchema },
   get("/api/quiet-windows", z.array(quietWindowSchema), "Active fleet-wide and per-host quiet windows"),
-  post("/api/quiet-windows", quietWindowSchema, "Create a bounded quiet window", quietWindowCreateRequestSchema),
+  post("/api/quiet-windows", quietWindowSchema, "Create a bounded quiet window", quietWindowCreateRequestSchema, { status: 201 }),
   get("/api/notifications/channels", channelsResponseSchema, "Notification channels (secrets masked as hasSecret)"),
-  post("/api/notifications/channels", channelResponseSchema, "Create a webhook/ntfy/Kuma channel (SSRF-validated)", channelCreateRequestSchema),
+  post("/api/notifications/channels", channelResponseSchema, "Create a webhook/ntfy/Kuma channel (SSRF-validated)", channelCreateRequestSchema, { status: 201 }),
   { method: "put", path: "/api/notifications/channels/:id", permission: "session", summary: "Update a notification channel", requestSchema: channelCreateRequestSchema.partial(), responseSchema: channelResponseSchema },
   { method: "delete", path: "/api/notifications/channels/:id", permission: "session", summary: "Delete a channel and cascade its delivery log", responseSchema: z.object({ ok: z.literal(true) }) },
   post("/api/notifications/channels/:id/test", testDeliveryResponseSchema, "Send an immediate test delivery through the SSRF guard"),
@@ -145,7 +149,7 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
 
   // logs
   get("/api/hostlogs", hostLogsResponseSchema, "Readable local log files"),
-  get("/api/hostlogs/:id", hostLogContentResponseSchema, "Redacted tail of one local log", { query: { tail: "10..5000", grep: "literal or /regex/" } }),
+  get("/api/hostlogs/:id", hostLogContentResponseSchema, "Redacted tail of one local log", { contentType: "text/plain", query: { tail: "10..5000", grep: "literal or /regex/" } }),
 
   // hub-only management actions
   get("/api/docker/containers", dockerContainersResponseSchema, "Docker containers via the read-only Engine API"),
@@ -158,7 +162,7 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   get("/api/cron/jobs", cronJobsResponseSchema, "Current user's crontab entries"),
   post("/api/cron/run", cronRunResponseSchema, "Run one exact command currently in the crontab", cronRunRequestSchema),
   get("/api/system/update", updateStatusSchema, "Status of an in-progress OS update job"),
-  post("/api/system/update", updateStartResponseSchema, "Start an apt update/upgrade job (409 when disabled)"),
+  post("/api/system/update", updateStartResponseSchema, "Start an apt update/upgrade job (409 when disabled)", undefined, { status: 202 }),
 
   // remote agent API (PIDECK_MODE=agent, read-only, bearer token)
   get("/api/agent/info", agentInfoResponseSchema, "Agent version, protocol, capabilities", { permission: "agent-bearer" }),

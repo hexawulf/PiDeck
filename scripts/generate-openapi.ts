@@ -41,9 +41,11 @@ function operationFor(spec: RouteSpec) {
     // Data only in this phase: documents who may call it; nothing enforces it yet.
     "x-permission": spec.permission,
     responses: {
-      200: {
-        description: "OK",
-        content: { "application/json": { schema: z.toJSONSchema(spec.responseSchema, { target: "openapi-3.0", unrepresentable: "any" }) } },
+      [spec.status ?? 200]: {
+        description: "Success",
+        ...(spec.status === 204
+          ? {}
+          : { content: { [spec.contentType ?? "application/json"]: { schema: z.toJSONSchema(spec.responseSchema, { target: "openapi-3.0", unrepresentable: "any" }) } } }),
       },
     },
   };

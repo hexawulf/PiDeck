@@ -12,13 +12,8 @@
         "summary": "Process liveness probe (204, no body)",
         "x-permission": "public",
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
+          "204": {
+            "description": "Success"
           }
         }
       }
@@ -30,7 +25,7 @@
         "x-permission": "public",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -42,8 +37,12 @@
                     "ts": {
                       "type": "number"
                     },
-                    "db": {},
-                    "schema": {}
+                    "db": {
+                      "type": "boolean"
+                    },
+                    "schema": {
+                      "type": "boolean"
+                    }
                   },
                   "required": [
                     "ok",
@@ -66,7 +65,7 @@
         "x-permission": "public",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -125,7 +124,7 @@
         "x-permission": "public",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -184,7 +183,7 @@
         "x-permission": "public",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -212,7 +211,7 @@
         "x-permission": "public",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -287,7 +286,7 @@
         "x-permission": "session+rate-limited",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -339,7 +338,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -381,10 +380,65 @@
                           "unsupported"
                         ]
                       },
-                      "capabilities": {},
-                      "platform": {},
+                      "logs": {
+                        "type": "boolean"
+                      },
+                      "services": {
+                        "type": "boolean"
+                      },
                       "fixture": {
                         "type": "boolean"
+                      },
+                      "protocolVersion": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "capabilities": {
+                        "type": "object",
+                        "properties": {
+                          "sample": {
+                            "type": "boolean"
+                          },
+                          "logs": {
+                            "type": "boolean"
+                          },
+                          "services": {
+                            "type": "boolean"
+                          },
+                          "paths": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "sample",
+                          "logs",
+                          "services",
+                          "paths"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "platform": {
+                        "type": "object",
+                        "properties": {
+                          "os": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "kernel": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "architecture": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "os",
+                          "kernel",
+                          "architecture"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -393,7 +447,13 @@
                       "local",
                       "status",
                       "version",
-                      "lastSeen"
+                      "lastSeen",
+                      "history",
+                      "logs",
+                      "services",
+                      "protocolVersion",
+                      "capabilities",
+                      "platform"
                     ],
                     "additionalProperties": false
                   }
@@ -411,7 +471,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -465,10 +525,65 @@
                               "unsupported"
                             ]
                           },
-                          "capabilities": {},
-                          "platform": {},
+                          "logs": {
+                            "type": "boolean"
+                          },
+                          "services": {
+                            "type": "boolean"
+                          },
                           "fixture": {
                             "type": "boolean"
+                          },
+                          "protocolVersion": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "capabilities": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "boolean"
+                              },
+                              "logs": {
+                                "type": "boolean"
+                              },
+                              "services": {
+                                "type": "boolean"
+                              },
+                              "paths": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "logs",
+                              "services",
+                              "paths"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "platform": {
+                            "type": "object",
+                            "properties": {
+                              "os": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "kernel": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "architecture": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "os",
+                              "kernel",
+                              "architecture"
+                            ],
+                            "additionalProperties": false
                           },
                           "sample": {
                             "nullable": true,
@@ -496,7 +611,10 @@
                                 "nullable": true,
                                 "type": "number"
                               },
-                              "diskUsage": {},
+                              "diskUsage": {
+                                "nullable": true,
+                                "type": "number"
+                              },
                               "rxKBs": {
                                 "nullable": true,
                                 "type": "number"
@@ -529,9 +647,83 @@
                           },
                           "alerts": {
                             "type": "array",
-                            "items": {}
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "number"
+                                },
+                                "hostId": {
+                                  "type": "string"
+                                },
+                                "hostLabel": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "severity": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "startedAt": {
+                                  "type": "string"
+                                },
+                                "resolvedAt": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "suppressed": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "hostId",
+                                "hostLabel",
+                                "type",
+                                "severity",
+                                "message",
+                                "startedAt",
+                                "resolvedAt",
+                                "suppressed"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
-                          "servicesSummary": {}
+                          "servicesSummary": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "listed": {
+                                "type": "number"
+                              },
+                              "ok": {
+                                "type": "number"
+                              },
+                              "failed": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "down": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "listed",
+                              "ok",
+                              "failed",
+                              "down"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "required": [
                           "id",
@@ -540,6 +732,12 @@
                           "status",
                           "version",
                           "lastSeen",
+                          "history",
+                          "logs",
+                          "services",
+                          "protocolVersion",
+                          "capabilities",
+                          "platform",
                           "sample",
                           "cpuSparkline",
                           "quietUntil",
@@ -571,7 +769,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -657,7 +855,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -723,7 +921,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -732,33 +930,44 @@
                     "type": "object",
                     "properties": {
                       "id": {
+                        "type": "number"
+                      },
+                      "hostId": {
                         "type": "string"
                       },
-                      "message": {
-                        "type": "string"
-                      },
-                      "timestamp": {
+                      "hostLabel": {
                         "type": "string"
                       },
                       "type": {
                         "type": "string"
                       },
-                      "hostId": {
+                      "severity": {
                         "type": "string"
                       },
-                      "suppressed": {
-                        "type": "boolean"
+                      "message": {
+                        "type": "string"
+                      },
+                      "startedAt": {
+                        "type": "string"
                       },
                       "resolvedAt": {
                         "nullable": true,
                         "type": "string"
+                      },
+                      "suppressed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "id",
+                      "hostId",
+                      "hostLabel",
+                      "type",
+                      "severity",
                       "message",
-                      "timestamp",
-                      "type"
+                      "startedAt",
+                      "resolvedAt",
+                      "suppressed"
                     ],
                     "additionalProperties": false
                   }
@@ -787,7 +996,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -805,16 +1014,6 @@
                         "type": "string"
                       },
                       "type": {
-                        "type": "string"
-                      },
-                      "hostId": {
-                        "type": "string"
-                      },
-                      "suppressed": {
-                        "type": "boolean"
-                      },
-                      "resolvedAt": {
-                        "nullable": true,
                         "type": "string"
                       }
                     },
@@ -840,7 +1039,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -851,7 +1050,140 @@
                     },
                     "hosts": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "hostId": {
+                            "type": "string"
+                          },
+                          "current": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "number"
+                              },
+                              "hostId": {
+                                "type": "string"
+                              },
+                              "capturedAt": {
+                                "type": "string"
+                              },
+                              "fingerprint": {
+                                "type": "string"
+                              },
+                              "os": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "kernel": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "architecture": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "version": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "protocolVersion": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "capabilities": {
+                                "type": "object",
+                                "properties": {
+                                  "sample": {
+                                    "type": "boolean"
+                                  },
+                                  "logs": {
+                                    "type": "boolean"
+                                  },
+                                  "services": {
+                                    "type": "boolean"
+                                  },
+                                  "paths": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "sample",
+                                  "logs",
+                                  "services",
+                                  "paths"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "services": {
+                                "nullable": true,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "user": {
+                                      "type": "boolean"
+                                    },
+                                    "listed": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "unit",
+                                    "user",
+                                    "listed"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "dockerCount": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "pm2Count": {
+                                "nullable": true,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "hostId",
+                              "capturedAt",
+                              "fingerprint",
+                              "os",
+                              "kernel",
+                              "architecture",
+                              "version",
+                              "protocolVersion",
+                              "capabilities",
+                              "services",
+                              "dockerCount",
+                              "pm2Count"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "previousAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "changedFields": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "hostId",
+                          "current",
+                          "previousAt",
+                          "changedFields"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -873,7 +1205,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {}
@@ -909,7 +1241,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -918,11 +1250,31 @@
                     "temperatureThreshold": {
                       "type": "number"
                     },
+                    "temperatureResolveAt": {
+                      "type": "number"
+                    },
+                    "temperatureOpenSamples": {
+                      "type": "number"
+                    },
                     "diskThreshold": {
+                      "type": "number"
+                    },
+                    "diskResolveAt": {
+                      "type": "number"
+                    },
+                    "diskOpenSamples": {
                       "type": "number"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "temperatureThreshold",
+                    "temperatureResolveAt",
+                    "temperatureOpenSamples",
+                    "diskThreshold",
+                    "diskResolveAt",
+                    "diskOpenSamples"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -935,7 +1287,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -944,11 +1296,31 @@
                     "temperatureThreshold": {
                       "type": "number"
                     },
+                    "temperatureResolveAt": {
+                      "type": "number"
+                    },
+                    "temperatureOpenSamples": {
+                      "type": "number"
+                    },
                     "diskThreshold": {
+                      "type": "number"
+                    },
+                    "diskResolveAt": {
+                      "type": "number"
+                    },
+                    "diskOpenSamples": {
                       "type": "number"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "temperatureThreshold",
+                    "temperatureResolveAt",
+                    "temperatureOpenSamples",
+                    "diskThreshold",
+                    "diskResolveAt",
+                    "diskOpenSamples"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -964,11 +1336,31 @@
                   "temperatureThreshold": {
                     "type": "number"
                   },
+                  "temperatureResolveAt": {
+                    "type": "number"
+                  },
+                  "temperatureOpenSamples": {
+                    "type": "number"
+                  },
                   "diskThreshold": {
+                    "type": "number"
+                  },
+                  "diskResolveAt": {
+                    "type": "number"
+                  },
+                  "diskOpenSamples": {
                     "type": "number"
                   }
                 },
-                "additionalProperties": {}
+                "required": [
+                  "temperatureThreshold",
+                  "temperatureResolveAt",
+                  "temperatureOpenSamples",
+                  "diskThreshold",
+                  "diskResolveAt",
+                  "diskOpenSamples"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -982,7 +1374,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -991,27 +1383,26 @@
                     "type": "object",
                     "properties": {
                       "id": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string"
-                          }
-                        ]
+                        "type": "number"
                       },
                       "hostId": {
                         "nullable": true,
                         "type": "string"
                       },
-                      "until": {
+                      "startsAt": {
+                        "type": "string"
+                      },
+                      "endsAt": {
                         "type": "string"
                       }
                     },
                     "required": [
-                      "id"
+                      "id",
+                      "hostId",
+                      "startsAt",
+                      "endsAt"
                     ],
-                    "additionalProperties": {}
+                    "additionalProperties": false
                   }
                 }
               }
@@ -1024,35 +1415,34 @@
         "summary": "Create a bounded quiet window",
         "x-permission": "session",
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "id": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string"
-                        }
-                      ]
+                      "type": "number"
                     },
                     "hostId": {
                       "nullable": true,
                       "type": "string"
                     },
-                    "until": {
+                    "startsAt": {
+                      "type": "string"
+                    },
+                    "endsAt": {
                       "type": "string"
                     }
                   },
                   "required": [
-                    "id"
+                    "id",
+                    "hostId",
+                    "startsAt",
+                    "endsAt"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }
@@ -1091,7 +1481,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1121,6 +1511,15 @@
                           },
                           "hasSecret": {
                             "type": "boolean"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -1128,9 +1527,12 @@
                           "type",
                           "name",
                           "url",
-                          "hasSecret"
+                          "hasSecret",
+                          "enabled",
+                          "createdAt",
+                          "updatedAt"
                         ],
-                        "additionalProperties": {}
+                        "additionalProperties": false
                       }
                     }
                   },
@@ -1149,8 +1551,8 @@
         "summary": "Create a webhook/ntfy/Kuma channel (SSRF-validated)",
         "x-permission": "session",
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1178,6 +1580,15 @@
                         },
                         "hasSecret": {
                           "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -1185,9 +1596,12 @@
                         "type",
                         "name",
                         "url",
-                        "hasSecret"
+                        "hasSecret",
+                        "enabled",
+                        "createdAt",
+                        "updatedAt"
                       ],
-                      "additionalProperties": {}
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1223,7 +1637,11 @@
                     "format": "uri"
                   },
                   "secret": {
+                    "nullable": true,
                     "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -1231,7 +1649,7 @@
                   "name",
                   "url"
                 ],
-                "additionalProperties": {}
+                "additionalProperties": false
               }
             }
           }
@@ -1245,7 +1663,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1273,6 +1691,15 @@
                         },
                         "hasSecret": {
                           "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -1280,9 +1707,12 @@
                         "type",
                         "name",
                         "url",
-                        "hasSecret"
+                        "hasSecret",
+                        "enabled",
+                        "createdAt",
+                        "updatedAt"
                       ],
-                      "additionalProperties": {}
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1328,10 +1758,14 @@
                     "format": "uri"
                   },
                   "secret": {
+                    "nullable": true,
                     "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
                   }
                 },
-                "additionalProperties": {}
+                "additionalProperties": false
               }
             }
           }
@@ -1343,7 +1777,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1384,18 +1818,91 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "delivery": {},
                     "ok": {
                       "type": "boolean"
+                    },
+                    "delivery": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "number"
+                        },
+                        "channelId": {
+                          "type": "number"
+                        },
+                        "channelName": {
+                          "type": "string"
+                        },
+                        "alertId": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "event": {
+                          "type": "string",
+                          "enum": [
+                            "opened",
+                            "resolved",
+                            "test",
+                            "state"
+                          ]
+                        },
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "alertType": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "sent",
+                            "failed",
+                            "suppressed",
+                            "rate_limited"
+                          ]
+                        },
+                        "httpStatus": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "attempts": {
+                          "type": "number"
+                        },
+                        "error": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "channelId",
+                        "alertId",
+                        "event",
+                        "hostId",
+                        "alertType",
+                        "status",
+                        "httpStatus",
+                        "attempts",
+                        "error",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "ok",
+                    "delivery"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -1420,7 +1927,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1437,11 +1944,66 @@
                           "channelId": {
                             "type": "number"
                           },
+                          "channelName": {
+                            "type": "string"
+                          },
+                          "alertId": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "event": {
+                            "type": "string",
+                            "enum": [
+                              "opened",
+                              "resolved",
+                              "test",
+                              "state"
+                            ]
+                          },
+                          "hostId": {
+                            "type": "string"
+                          },
+                          "alertType": {
+                            "type": "string"
+                          },
                           "status": {
+                            "type": "string",
+                            "enum": [
+                              "sent",
+                              "failed",
+                              "suppressed",
+                              "rate_limited"
+                            ]
+                          },
+                          "httpStatus": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "error": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
                             "type": "string"
                           }
                         },
-                        "additionalProperties": {}
+                        "required": [
+                          "id",
+                          "channelId",
+                          "alertId",
+                          "event",
+                          "hostId",
+                          "alertType",
+                          "status",
+                          "httpStatus",
+                          "attempts",
+                          "error",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
                       }
                     }
                   },
@@ -1474,7 +2036,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {}
@@ -1520,7 +2082,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1676,7 +2238,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1717,7 +2279,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1732,11 +2294,189 @@
                     },
                     "services": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "unit": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "load": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "active": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sub": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitFileState": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "type": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "result": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mainPid": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "restarts": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "memory": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "since": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warn",
+                              "fail",
+                              "unknown"
+                            ]
+                          },
+                          "listed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "user",
+                          "label",
+                          "description",
+                          "load",
+                          "active",
+                          "sub",
+                          "unitFileState",
+                          "type",
+                          "result",
+                          "mainPid",
+                          "restarts",
+                          "memory",
+                          "since",
+                          "health",
+                          "listed"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "failedOnly": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "unit": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "load": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "active": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sub": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitFileState": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "type": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "result": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mainPid": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "restarts": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "memory": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "since": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warn",
+                              "fail",
+                              "unknown"
+                            ]
+                          },
+                          "listed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "user",
+                          "label",
+                          "description",
+                          "load",
+                          "active",
+                          "sub",
+                          "unitFileState",
+                          "type",
+                          "result",
+                          "mainPid",
+                          "restarts",
+                          "memory",
+                          "since",
+                          "health",
+                          "listed"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "warnings": {
                       "type": "array",
@@ -1747,7 +2487,10 @@
                   },
                   "required": [
                     "available",
-                    "services"
+                    "systemd",
+                    "services",
+                    "failedOnly",
+                    "warnings"
                   ],
                   "additionalProperties": false
                 }
@@ -1764,7 +2507,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1817,7 +2560,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +2603,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1900,7 +2643,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1936,7 +2679,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -1979,7 +2722,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2014,7 +2757,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2086,7 +2829,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2157,7 +2900,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2234,7 +2977,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2291,7 +3034,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2342,7 +3085,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2441,7 +3184,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2470,14 +3213,14 @@
                           "project"
                         ]
                       },
-                      "readable": {
-                        "type": "boolean"
-                      },
                       "size": {
                         "type": "number"
                       },
                       "mtime": {
                         "type": "string"
+                      },
+                      "large": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -2485,9 +3228,11 @@
                       "label",
                       "path",
                       "name",
-                      "source"
+                      "source",
+                      "size",
+                      "mtime"
                     ],
-                    "additionalProperties": {}
+                    "additionalProperties": false
                   }
                 }
               }
@@ -2503,30 +3248,11 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
-              "application/json": {
+              "text/plain": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "lines": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "truncated": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "lines"
-                  ],
-                  "additionalProperties": {}
+                  "type": "string"
                 }
               }
             }
@@ -2569,7 +3295,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2667,7 +3393,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2675,12 +3401,12 @@
                   "properties": {
                     "message": {
                       "type": "string"
-                    },
-                    "ok": {
-                      "type": "boolean"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -2705,7 +3431,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2713,12 +3439,12 @@
                   "properties": {
                     "message": {
                       "type": "string"
-                    },
-                    "ok": {
-                      "type": "boolean"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -2743,7 +3469,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2751,12 +3477,12 @@
                   "properties": {
                     "message": {
                       "type": "string"
-                    },
-                    "ok": {
-                      "type": "boolean"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -2781,7 +3507,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2791,36 +3517,34 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "type": "number"
+                          },
                           "name": {
                             "type": "string"
-                          },
-                          "pid": {
-                            "nullable": true,
-                            "type": "number"
                           },
                           "status": {
                             "type": "string"
                           },
                           "cpu": {
-                            "type": "number"
+                            "type": "string"
                           },
                           "memory": {
-                            "type": "number"
+                            "type": "string"
                           },
                           "uptime": {
-                            "nullable": true,
-                            "type": "number"
+                            "type": "string"
                           }
                         },
                         "required": [
+                          "id",
                           "name",
-                          "pid",
                           "status",
                           "cpu",
                           "memory",
                           "uptime"
                         ],
-                        "additionalProperties": {}
+                        "additionalProperties": false
                       }
                     },
                     {
@@ -2867,7 +3591,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2875,12 +3599,12 @@
                   "properties": {
                     "message": {
                       "type": "string"
-                    },
-                    "ok": {
-                      "type": "boolean"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -2905,7 +3629,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2913,12 +3637,12 @@
                   "properties": {
                     "message": {
                       "type": "string"
-                    },
-                    "ok": {
-                      "type": "boolean"
                     }
                   },
-                  "additionalProperties": {}
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -2943,7 +3667,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2956,13 +3680,24 @@
                       },
                       "command": {
                         "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "lastRun": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "schedule",
-                      "command"
+                      "command",
+                      "description",
+                      "status"
                     ],
-                    "additionalProperties": {}
+                    "additionalProperties": false
                   }
                 }
               }
@@ -2978,7 +3713,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -2987,15 +3722,28 @@
                     "message": {
                       "type": "string"
                     },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "finished",
+                        "running"
+                      ]
+                    },
                     "exitCode": {
                       "nullable": true,
                       "type": "number"
+                    },
+                    "log": {
+                      "nullable": true,
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "message"
+                    "message",
+                    "state",
+                    "log"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }
@@ -3030,7 +3778,7 @@
         "x-permission": "session",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -3045,14 +3793,31 @@
                         "failed"
                       ]
                     },
+                    "startedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "finishedAt": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "nullable": true,
+                      "type": "number"
+                    },
                     "log": {
                       "type": "string"
+                    },
+                    "tail": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
                     "state"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }
@@ -3064,24 +3829,51 @@
         "summary": "Start an apt update/upgrade job (409 when disabled)",
         "x-permission": "session",
         "responses": {
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "startedAt": {
+                      "nullable": true,
                       "type": "string"
                     },
-                    "state": {
+                    "finishedAt": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "log": {
+                      "type": "string"
+                    },
+                    "tail": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "message": {
                       "type": "string"
                     }
                   },
                   "required": [
+                    "state",
                     "message"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }
@@ -3096,7 +3888,7 @@
         "x-permission": "agent-bearer",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -3161,16 +3953,114 @@
         "x-permission": "agent-bearer",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "bootId": {
+                    "sampledAt": {
                       "type": "string"
+                    },
+                    "bootId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hostname": {
+                      "type": "string"
+                    },
+                    "cpu": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number"
+                        },
+                        "idle": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "idle"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "disk": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "readSectors": {
+                          "type": "number"
+                        },
+                        "writeSectors": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "readSectors",
+                        "writeSectors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "net": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "rxBytes": {
+                          "type": "number"
+                        },
+                        "txBytes": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "rxBytes",
+                        "txBytes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "memory": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "totalMb": {
+                          "type": "number"
+                        },
+                        "usedMb": {
+                          "type": "number"
+                        },
+                        "percentage": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "totalMb",
+                        "usedMb",
+                        "percentage"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "temperature": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "diskUsage": {
+                      "nullable": true,
+                      "type": "number"
                     }
                   },
+                  "required": [
+                    "sampledAt",
+                    "bootId",
+                    "hostname",
+                    "cpu",
+                    "disk",
+                    "net",
+                    "memory",
+                    "temperature",
+                    "diskUsage"
+                  ],
                   "additionalProperties": {}
                 }
               }
@@ -3186,7 +4076,7 @@
         "x-permission": "agent-bearer",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
@@ -3194,13 +4084,76 @@
                   "properties": {
                     "sources": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "journal",
+                              "docker"
+                            ]
+                          },
+                          "readable": {
+                            "type": "boolean"
+                          },
+                          "hint": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "number"
+                          },
+                          "mtime": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "kind",
+                          "readable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "docker": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "reachable": {
+                          "type": "boolean"
+                        },
+                        "hint": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "reachable"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
-                    "sources"
+                    "sources",
+                    "docker"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }
@@ -3215,12 +4168,26 @@
         "x-permission": "agent-bearer",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "file",
+                        "journal",
+                        "docker"
+                      ]
+                    },
                     "lines": {
                       "type": "array",
                       "items": {
@@ -3229,12 +4196,27 @@
                     },
                     "truncated": {
                       "type": "boolean"
+                    },
+                    "redacted": {
+                      "type": "number"
+                    },
+                    "redactedLines": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
                     }
                   },
                   "required": [
-                    "lines"
+                    "id",
+                    "label",
+                    "kind",
+                    "lines",
+                    "truncated",
+                    "redacted",
+                    "redactedLines"
                   ],
-                  "additionalProperties": {}
+                  "additionalProperties": false
                 }
               }
             }

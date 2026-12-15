@@ -174,7 +174,7 @@ export const HARDWARE_OPTIONAL = new Set<string>([
 
 export const errorSchema = z.object({ message: z.string() });
 
-export const healthSchema = z.object({ ok: z.boolean(), ts: z.number(), db: z.unknown(), schema: z.unknown() });
+export const healthSchema = z.object({ ok: z.boolean(), ts: z.number(), db: z.boolean(), schema: z.boolean() });
 
 export const loginRequestSchema = z.object({ password: z.string().min(1) });
 export const loginResponseSchema = z.object({ message: z.string(), authenticated: z.literal(true), userId: z.number() });
@@ -195,29 +195,31 @@ export const meResponseSchema = z.object({
 });
 
 const hostSummarySchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  local: z.boolean(),
+  id: z.string(), label: z.string(), local: z.boolean(),
   status: z.enum(["online", "offline", "auth-error", "version-mismatch"]),
-  version: strOrNull,
-  lastSeen: strOrNull,
-  history: z.enum(["unknown", "ok", "unsupported"]).optional(),
-  capabilities: z.unknown().optional(),
-  platform: z.unknown().optional(),
-  fixture: z.boolean().optional(),
+  version: strOrNull, lastSeen: strOrNull,
+  history: z.enum(["unknown", "ok", "unsupported"]), logs: z.boolean(), services: z.boolean(),
+  fixture: z.boolean().optional(), protocolVersion: numOrNull,
+  capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }),
+  platform: z.object({ os: strOrNull, kernel: strOrNull, architecture: strOrNull }),
 });
 export const hostsResponseSchema = z.array(hostSummarySchema);
 
+const alertViewSchema = z.object({
+  id: num, hostId: z.string(), hostLabel: z.string(), type: z.string(), severity: z.string(), message: z.string(),
+  startedAt: z.string(), resolvedAt: strOrNull, suppressed: z.boolean(),
+});
+
 const overviewSampleSchema = z.object({
   at: z.union([z.number(), z.string()]), cpu: numOrNull, memory: numOrNull, temperature: numOrNull,
-  diskUsage: z.unknown(), rxKBs: numOrNull, txKBs: numOrNull,
+  diskUsage: numOrNull, rxKBs: numOrNull, txKBs: numOrNull,
 });
 const overviewHostSchema = hostSummarySchema.extend({
   sample: overviewSampleSchema.nullable(),
   cpuSparkline: z.array(z.number()),
   quietUntil: strOrNull,
-  alerts: z.array(z.unknown()),
-  servicesSummary: z.unknown(),
+  alerts: z.array(alertViewSchema),
+  servicesSummary: z.object({ listed: num, ok: num, failed: z.array(z.string()), down: z.array(z.string()) }).nullable(),
 });
 export const overviewResponseSchema = z.object({
   generatedAt: z.string(),
@@ -226,48 +228,62 @@ export const overviewResponseSchema = z.object({
   hosts: z.array(overviewHostSchema),
 });
 
-export const alertViewSchema = z.object({
-  id: z.string(), message: z.string(), timestamp: z.string(), type: z.string(),
-  hostId: z.string().optional(), suppressed: z.boolean().optional(), resolvedAt: strOrNull.optional(),
-});
 export const alertsResponseSchema = z.array(alertViewSchema);
+/** GET /api/system/alerts keeps the 2.4 shape. */
+export const legacyAlertsResponseSchema = z.array(
+  z.object({ id: z.string(), message: z.string(), timestamp: z.string(), type: z.string() }),
+);
 
-export const inventoryResponseSchema = z.object({ retentionDays: z.number(), hosts: z.array(z.unknown()) });
+const inventorySnapshotSchema = z.object({
+  id: num.optional(), hostId: z.string(), capturedAt: z.string(), fingerprint: z.string(),
+  os: strOrNull, kernel: strOrNull, architecture: strOrNull, version: strOrNull, protocolVersion: numOrNull,
+  capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }),
+  services: z.array(z.object({ unit: z.string(), user: z.boolean(), listed: z.boolean() })).nullable(),
+  dockerCount: numOrNull, pm2Count: numOrNull,
+});
+export const inventoryResponseSchema = z.object({
+  retentionDays: num,
+  hosts: z.array(z.object({ hostId: z.string(), current: inventorySnapshotSchema.nullable(), previousAt: strOrNull, changedFields: z.array(z.string()) })),
+});
 
-export const alertPolicySchema = z.looseObject({
-  temperatureThreshold: z.number().optional(),
-  diskThreshold: z.number().optional(),
+export const alertPolicySchema = z.object({
+  temperatureThreshold: num, temperatureResolveAt: num, temperatureOpenSamples: num,
+  diskThreshold: num, diskResolveAt: num, diskOpenSamples: num,
 });
-export const quietWindowSchema = z.looseObject({
-  id: z.union([z.number(), z.string()]),
-  hostId: z.string().nullable().optional(),
-  until: z.string().optional(),
-});
+/** hostId null = fleet-wide. */
+export const quietWindowSchema = z.object({ id: num, hostId: strOrNull, startsAt: z.string(), endsAt: z.string() });
 export const quietWindowCreateRequestSchema = z.object({
   hostId: z.string().optional(),
   durationMinutes: z.number().int().min(5).max(10080),
 });
 
-const notificationChannelSchema = z.looseObject({
-  id: z.number(), type: z.enum(["webhook", "ntfy", "kuma"]), name: z.string(),
-  url: z.string(), hasSecret: z.boolean(),
+const notificationChannelSchema = z.object({
+  id: num, type: z.enum(["webhook", "ntfy", "kuma"]), name: z.string(), url: z.string(), hasSecret: z.boolean(),
+  enabled: z.boolean(), createdAt: z.string(), updatedAt: z.string(),
 });
 export const channelsResponseSchema = z.object({ channels: z.array(notificationChannelSchema) });
 export const channelResponseSchema = z.object({ channel: notificationChannelSchema });
-export const channelCreateRequestSchema = z.looseObject({
+export const channelCreateRequestSchema = z.object({
   type: z.enum(["webhook", "ntfy", "kuma"]), name: z.string().min(1),
-  url: z.string().url(), secret: z.string().optional(),
+  url: z.string().url(), secret: strOrNull.optional(), enabled: z.boolean().optional(),
 });
-const deliverySchema = z.looseObject({ id: z.number().optional(), channelId: z.number().optional(), status: z.string().optional() });
+const deliverySchema = z.object({
+  id: num, channelId: num, channelName: z.string().optional(), alertId: numOrNull,
+  event: z.enum(["opened", "resolved", "test", "state"]), hostId: z.string(), alertType: z.string(),
+  status: z.enum(["sent", "failed", "suppressed", "rate_limited"]), httpStatus: numOrNull, attempts: num,
+  error: strOrNull, createdAt: z.string(),
+});
 export const deliveriesResponseSchema = z.object({ deliveries: z.array(deliverySchema) });
-export const testDeliveryResponseSchema = z.looseObject({ delivery: z.unknown().optional(), ok: z.boolean().optional() });
+export const testDeliveryResponseSchema = z.object({ ok: z.boolean(), delivery: deliverySchema });
 
-const cronJobSchema = z.looseObject({
-  schedule: z.string(), command: z.string(),
+const cronJobSchema = z.object({
+  schedule: z.string(), command: z.string(), description: z.string(), lastRun: z.string().optional(), status: z.string(),
 });
 export const cronJobsResponseSchema = z.array(cronJobSchema);
 export const cronRunRequestSchema = z.object({ command: z.string().min(1) });
-export const cronRunResponseSchema = z.looseObject({ message: z.string(), exitCode: z.number().nullable().optional() });
+export const cronRunResponseSchema = z.object({
+  message: z.string(), state: z.enum(["finished", "running"]), exitCode: numOrNull.optional(), log: strOrNull,
+});
 
 /** An exposed but unpublished port has no public port and no ip: both keys are absent. */
 const dockerPortSchema = z.object({ private: z.number(), public: z.number().nullish(), ip: strOrNull.optional(), type: z.string() });
@@ -276,23 +292,22 @@ const dockerContainerSchema = z.looseObject({
   ports: z.array(dockerPortSchema), createdAt: z.number(), labels: z.record(z.string(), z.string()),
 });
 export const dockerContainersResponseSchema = z.object({ containers: z.array(dockerContainerSchema), warning: z.string().optional() });
-export const dockerActionResponseSchema = z.looseObject({ message: z.string().optional(), ok: z.boolean().optional() });
+export const dockerActionResponseSchema = z.object({ message: z.string() });
 
-const pm2ProcessSchema = z.looseObject({
-  name: z.string(), pid: z.number().nullable(), status: z.string(),
-  cpu: z.number(), memory: z.number(), uptime: z.number().nullable(),
+/** id is the process id; cpu ("3%"), memory ("81.5MB") and uptime ("2h 5m") are display strings. */
+const pm2ProcessSchema = z.object({
+  id: num, name: z.string(), status: z.string(), cpu: z.string(), memory: z.string(), uptime: z.string(),
 });
 export const pm2ProcessesResponseSchema = orUnavailable(z.array(pm2ProcessSchema));
-export const pm2ActionResponseSchema = z.looseObject({ message: z.string().optional(), ok: z.boolean().optional() });
+export const pm2ActionResponseSchema = z.object({ message: z.string() });
 
-const hostLogEntrySchema = z.looseObject({
+const hostLogEntrySchema = z.object({
   id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project"]),
-  readable: z.boolean().optional(), size: z.number().optional(), mtime: z.string().optional(),
+  size: num, mtime: z.string(), large: z.boolean().optional(),
 });
 export const hostLogsResponseSchema = z.array(hostLogEntrySchema);
-export const hostLogContentResponseSchema = z.looseObject({
-  id: z.string(), lines: z.array(z.string()), truncated: z.boolean().optional(),
-});
+/** text/plain: the redacted lines joined with newlines. */
+export const hostLogContentResponseSchema = z.string();
 
 export const agentInfoResponseSchema = z.looseObject({
   version: z.string(), protocolVersion: z.number(),
@@ -300,25 +315,47 @@ export const agentInfoResponseSchema = z.looseObject({
   capabilities: z.looseObject({ read: z.boolean(), sample: z.boolean(), actions: z.boolean(), logs: z.boolean(), services: z.boolean() }),
   fixture: z.boolean().optional(),
 });
-export const agentSampleResponseSchema = z.looseObject({ bootId: z.string().optional() });
-export const agentLogSourcesResponseSchema = z.looseObject({ sources: z.array(z.unknown()) });
-export const agentLogTailResponseSchema = z.looseObject({ lines: z.array(z.string()), truncated: z.boolean().optional() });
+export const agentSampleResponseSchema = z.looseObject({
+  sampledAt: z.string(), bootId: strOrNull, hostname: z.string(),
+  cpu: z.object({ total: num, idle: num }).nullable(),
+  disk: z.object({ readSectors: num, writeSectors: num }).nullable(),
+  net: z.object({ rxBytes: num, txBytes: num }).nullable(),
+  memory: z.object({ totalMb: num, usedMb: num, percentage: num }).nullable(),
+  temperature: numOrNull, diskUsage: numOrNull,
+});
+const logSourceSchema = z.object({
+  id: z.string(), label: z.string(), kind: z.enum(["file", "journal", "docker"]), readable: z.boolean(),
+  hint: z.string().optional(), size: num.optional(), mtime: z.string().optional(), state: z.string().optional(), image: z.string().optional(),
+});
+export const agentLogSourcesResponseSchema = z.object({
+  sources: z.array(logSourceSchema),
+  docker: z.object({ enabled: z.boolean(), reachable: z.boolean(), hint: z.string().optional() }),
+});
+export const agentLogTailResponseSchema = z.object({
+  id: z.string(), label: z.string(), kind: z.enum(["file", "journal", "docker"]), lines: z.array(z.string()),
+  truncated: z.boolean(), redacted: num, redactedLines: z.array(num),
+});
 
 export const rebootCheckResponseSchema = z.object({
   ok: z.boolean(), rebootRequired: z.boolean(),
   available: z.boolean().optional(), message: z.string().optional(), error: z.string().optional(),
 });
 
+const serviceSchema = z.object({
+  unit: z.string(), user: z.boolean(), label: strOrNull, description: strOrNull, load: strOrNull, active: strOrNull, sub: strOrNull,
+  unitFileState: strOrNull, type: strOrNull, result: strOrNull, mainPid: numOrNull, restarts: numOrNull, memory: numOrNull, since: strOrNull,
+  health: z.enum(["ok", "warn", "fail", "unknown"]), listed: z.boolean(),
+});
 export const servicesResponseSchema = z.object({
-  available: z.boolean(),
-  systemd: strOrNull.optional(),
-  services: z.array(z.unknown()),
-  failedOnly: z.array(z.unknown()).optional(),
-  warnings: z.array(z.string()).optional(),
+  available: z.boolean(), systemd: strOrNull, services: z.array(serviceSchema), failedOnly: z.array(serviceSchema), warnings: z.array(z.string()),
 });
 
-export const updateStatusSchema = z.looseObject({ state: z.enum(["idle", "running", "succeeded", "failed"]), log: z.string().optional() });
-export const updateStartResponseSchema = z.looseObject({ message: z.string(), state: z.string().optional() });
+export const updateStatusSchema = z.object({
+  state: z.enum(["idle", "running", "succeeded", "failed"]),
+  startedAt: strOrNull.optional(), finishedAt: z.string().optional(), exitCode: numOrNull.optional(),
+  log: z.string().optional(), tail: z.array(z.string()).optional(),
+});
+export const updateStartResponseSchema = updateStatusSchema.extend({ message: z.string() });
 
 export const diagnosticBundleRequestSchema = z.object({
   hostId: z.string().optional(),

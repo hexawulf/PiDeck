@@ -10,6 +10,7 @@ const config: KnipConfig = {
     "ecosystem.config.cjs",
     "scripts/docker-bootstrap-admin.mjs",
     "tests/e2e/auth.setup.ts",
+    "server/openapi-contract.ts", // types only: checked by tsc, imported by nothing
     "tests/install/run.sh",
     "tests/install/fake-helper.mjs",
     "tests/install/fake-migrate.mjs",

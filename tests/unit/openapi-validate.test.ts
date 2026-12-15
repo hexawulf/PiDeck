@@ -67,6 +67,14 @@ describe("generated OpenAPI paths", () => {
     }
   });
 
+  it("document the real success status and body type", () => {
+    const responses = (path: string, method: string) => (buildOpenApiDocument().paths[path][method] as { responses: Record<string, { content?: object }> }).responses;
+    expect(responses("/healthz", "get")).toEqual({ 204: { description: "Success" } });
+    expect(Object.keys(responses("/api/quiet-windows", "post"))).toEqual(["201"]);
+    expect(Object.keys(responses("/api/system/update", "post"))).toEqual(["202"]);
+    expect(Object.keys(responses("/api/hostlogs/{id}", "get")[200].content!)).toEqual(["text/plain"]);
+  });
+
   it("declare exactly the parameters in the path", () => {
     for (const [path, ops] of Object.entries(paths)) {
       const inPath = [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);

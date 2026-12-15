@@ -29,10 +29,11 @@ import type { SystemInfo } from '@shared/schema'
 ### File Organization
 ```
 shared/
-└── schema.ts         # Single file with all types, schemas, and tables
+├── schema.ts         # Tables, input validation and domain types
+└── api-schemas.ts    # Response schemas: dashboard widgets and the OpenAPI registry (no Drizzle: the browser imports it)
 ```
 
-**Why single file?**  
+**Why so few files?**  
 - Small codebase with tightly coupled types
 - Easier to maintain consistency
 - No circular dependency issues
