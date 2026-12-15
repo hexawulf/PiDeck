@@ -9,6 +9,16 @@ export {
   type DemoHistoryRange,
 } from "./types";
 export {
+  DEMO_HOSTS_DEFAULT,
+  DEMO_HOSTS_MIN,
+  DEMO_HOSTS_MAX,
+  parseDemoHostsParam,
+  scaleHostId,
+  isScaleHostId,
+  scaleHostModel,
+  demoHostModel,
+} from "./scale";
+export {
   hostAvailabilityAt,
   getDemoHistory,
 } from "./history";

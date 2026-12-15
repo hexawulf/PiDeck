@@ -34,6 +34,9 @@ import {
   getDemoTopProcesses,
   hostAvailabilityAt,
   normalizeDemoHostId,
+  demoHostModel,
+  isScaleHostId,
+  DEMO_HOSTS_DEFAULT,
   type DemoHistoryRange,
   type DemoHostId,
 } from "@shared/demo-fleet";
@@ -111,9 +114,13 @@ function handleHostEndpoint(hostId: DemoHostId, subPath: string, search: URLSear
   }
 }
 
-export function createDemoAdapter(opts: { clock?: () => number; seed?: number; notifyReadOnly?: () => void } = {}): ApiInterceptor {
+export function createDemoAdapter(
+  opts: { clock?: () => number; seed?: number; notifyReadOnly?: () => void; hosts?: number } = {},
+): ApiInterceptor {
   const clock = opts.clock ?? (() => Date.now());
   const seed = opts.seed ?? DEFAULT_DEMO_SEED;
+  // ?hosts=N scale mode (S6): clamped by the caller; default is the 4-host fleet.
+  const hostCount = opts.hosts ?? DEMO_HOSTS_DEFAULT;
   const notifyReadOnly =
     opts.notifyReadOnly ??
     (() => {
@@ -159,10 +166,10 @@ export function createDemoAdapter(opts: { clock?: () => number; seed?: number; n
       return jsonResponse({ status: "ok", database: "synthetic", schemaReady: true });
     }
     if (pathname === "/api/hosts") {
-      return jsonResponse(getDemoHosts(nowMs));
+      return jsonResponse(getDemoHosts(nowMs, hostCount));
     }
     if (pathname === "/api/overview") {
-      return jsonResponse(getDemoOverview(nowMs, seed));
+      return jsonResponse(getDemoOverview(nowMs, seed, hostCount));
     }
     if (pathname === "/api/alerts") {
       const host = search.get("host") || "all";
@@ -282,7 +289,9 @@ export function createDemoAdapter(opts: { clock?: () => number; seed?: number; n
     // Remote host proxy: /api/hosts/:hostId/...
     const remoteMatch = /^\/api\/hosts\/([a-z0-9-]{1,32})(\/.*)$/.exec(pathname);
     if (remoteMatch) {
-      const hostId = normalizeDemoHostId(remoteMatch[1]);
+      const raw = remoteMatch[1];
+      // Scale hosts (?hosts=N) serve their fixture model's data under their own id.
+      const hostId = normalizeDemoHostId(raw) ?? (isScaleHostId(raw) ? demoHostModel(raw) : null);
       if (!hostId || hostId === "local") return jsonResponse({ message: "No such host" }, 404);
       return handleHostEndpoint(hostId, remoteMatch[2], search, nowMs, seed);
     }

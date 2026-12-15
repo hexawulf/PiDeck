@@ -2,6 +2,10 @@
 
 export type DemoHostId = "local" | "pi-media" | "vps-edge" | "nas";
 export type DemoFixtureHostId = "pi-media" | "vps-edge" | "nas";
+/** Synthetic scale host (?hosts=N, S6): "demo-05", "demo-06", … */
+type DemoScaleHostId = `demo-${number}`;
+/** Any id the demo fleet can list: a standard host or a scale host. */
+export type AnyDemoHostId = DemoHostId | DemoScaleHostId;
 
 export const DEMO_HOST_IDS: readonly DemoHostId[] = ["local", "pi-media", "vps-edge", "nas"] as const;
 export const DEMO_FIXTURE_HOST_IDS: readonly DemoFixtureHostId[] = ["pi-media", "vps-edge", "nas"] as const;
@@ -37,7 +41,7 @@ export type DemoHistoryRow = {
 };
 
 export type DemoHostSummary = {
-  id: DemoHostId;
+  id: AnyDemoHostId;
   label: string;
   local: boolean;
   status: "online" | "offline" | "auth-error" | "version-mismatch";
@@ -54,7 +58,7 @@ export type DemoHostSummary = {
 
 export type DemoAlert = {
   id: number;
-  hostId: DemoHostId;
+  hostId: AnyDemoHostId;
   hostLabel: string;
   type: string;
   severity: "warning" | "critical";

@@ -36,7 +36,8 @@
     "test:db": "vitest run --project db",
     "test:e2e:shard": "PW_BLOB=1 playwright test",
     "test:e2e:merge": "playwright merge-reports --reporter=html ./all-blob-reports",
-    "mutation": "stryker run"
+    "mutation": "stryker run",
+    "perf:render": "node scripts/perf/render-count.mjs"
   },
   "dependencies": {
     "@firebase/app": "0.16.8",
