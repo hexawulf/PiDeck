@@ -6,7 +6,7 @@ const files = (m: Record<string, string>) => (p: string) => {
   throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
 };
 
-describe("pm2DaemonRunning (never let pm2.connect start a daemon)", () => {
+describe("pm2DaemonRunning (never let a list command start a daemon)", () => {
   it("false without a pid file", () => {
     expect(pm2DaemonRunning({ HOME: "/home/op" }, files({}), () => true)).toBe(false);
   });

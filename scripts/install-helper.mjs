@@ -55,7 +55,7 @@ async function withDb(fn) {
   }
 }
 
-export function strengthProblem(pw) {
+function strengthProblem(pw) {
   // Mirrors AuthService.validatePasswordStrength so the UI accepts it later.
   if (pw.length < 8) return "at least 8 characters";
   if (!/[a-z]/.test(pw)) return "a lowercase letter";

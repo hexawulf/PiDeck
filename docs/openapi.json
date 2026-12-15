@@ -1,0 +1,4269 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PiDeck API",
+    "version": "3.2.1",
+    "description": "Same-origin JSON API of the PiDeck hub (and its read-only agents). Generated from server/openapi-registry.ts by `npm run generate:openapi`; the E2E suite validates every real JSON response against these schemas (server/openapi-validate.ts)."
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "get__healthz",
+        "summary": "Process liveness probe (204, no body)",
+        "x-permission": "public",
+        "responses": {
+          "204": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "get__api_health",
+        "summary": "Database reachability and schema-migration readiness",
+        "x-permission": "public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "ts": {
+                      "type": "number"
+                    },
+                    "db": {
+                      "type": "boolean"
+                    },
+                    "schema": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "ts",
+                    "db",
+                    "schema"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "post__api_auth_login",
+        "summary": "Password sign-in; sets the HttpOnly SameSite=Strict session cookie",
+        "x-permission": "public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "authenticated": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "userId": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "authenticated",
+                    "userId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/firebase-login": {
+      "post": {
+        "operationId": "post__api_auth_firebase_login",
+        "summary": "Exchange a verified Firebase ID token for a session (allowlisted emails)",
+        "x-permission": "public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "authenticated": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "userId": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "authenticated",
+                    "userId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idToken": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "idToken"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "post__api_auth_logout",
+        "summary": "Destroy the current session",
+        "x-permission": "public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "get__api_auth_me",
+        "summary": "Auth status, transport flags, maintenance state, retention and public Firebase config",
+        "x-permission": "public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    },
+                    "userId": {
+                      "type": "number"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "authMethod": {
+                      "type": "string"
+                    },
+                    "transport": {
+                      "type": "object",
+                      "properties": {
+                        "secureCookie": {
+                          "type": "boolean"
+                        },
+                        "insecureHttp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "secureCookie",
+                        "insecureHttp"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maintenance": {
+                      "type": "object",
+                      "properties": {
+                        "dbMigrationsPending": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dbMigrationsPending"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "defaultPassword": {
+                      "type": "boolean"
+                    },
+                    "historyHours": {
+                      "type": "number"
+                    },
+                    "rollupDays": {
+                      "type": "number"
+                    },
+                    "firebase": {}
+                  },
+                  "required": [
+                    "authenticated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/change-password": {
+      "post": {
+        "operationId": "post__api_auth_change_password",
+        "summary": "Change admin password, regenerate caller session, revoke others",
+        "x-permission": "session+rate-limited",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string"
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hosts": {
+      "get": {
+        "operationId": "get__api_hosts",
+        "summary": "Configured hosts with status, version, platform, capabilities",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "local": {
+                        "type": "boolean"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "online",
+                          "offline",
+                          "auth-error",
+                          "version-mismatch"
+                        ]
+                      },
+                      "version": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "lastSeen": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "history": {
+                        "type": "string",
+                        "enum": [
+                          "unknown",
+                          "ok",
+                          "unsupported"
+                        ]
+                      },
+                      "logs": {
+                        "type": "boolean"
+                      },
+                      "services": {
+                        "type": "boolean"
+                      },
+                      "fixture": {
+                        "type": "boolean"
+                      },
+                      "protocolVersion": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "capabilities": {
+                        "type": "object",
+                        "properties": {
+                          "sample": {
+                            "type": "boolean"
+                          },
+                          "logs": {
+                            "type": "boolean"
+                          },
+                          "services": {
+                            "type": "boolean"
+                          },
+                          "paths": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "sample",
+                          "logs",
+                          "services",
+                          "paths"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "platform": {
+                        "type": "object",
+                        "properties": {
+                          "os": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "kernel": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "architecture": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "os",
+                          "kernel",
+                          "architecture"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "local",
+                      "status",
+                      "version",
+                      "lastSeen",
+                      "history",
+                      "logs",
+                      "services",
+                      "protocolVersion",
+                      "capabilities",
+                      "platform"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/overview": {
+      "get": {
+        "operationId": "get__api_overview",
+        "summary": "Fleet samples, sparklines, open alerts, service summaries",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "historyHours": {
+                      "type": "number"
+                    },
+                    "rollupDays": {
+                      "type": "number"
+                    },
+                    "hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "local": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "online",
+                              "offline",
+                              "auth-error",
+                              "version-mismatch"
+                            ]
+                          },
+                          "version": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "lastSeen": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "history": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "ok",
+                              "unsupported"
+                            ]
+                          },
+                          "logs": {
+                            "type": "boolean"
+                          },
+                          "services": {
+                            "type": "boolean"
+                          },
+                          "fixture": {
+                            "type": "boolean"
+                          },
+                          "protocolVersion": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "capabilities": {
+                            "type": "object",
+                            "properties": {
+                              "sample": {
+                                "type": "boolean"
+                              },
+                              "logs": {
+                                "type": "boolean"
+                              },
+                              "services": {
+                                "type": "boolean"
+                              },
+                              "paths": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "sample",
+                              "logs",
+                              "services",
+                              "paths"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "platform": {
+                            "type": "object",
+                            "properties": {
+                              "os": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "kernel": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "architecture": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "os",
+                              "kernel",
+                              "architecture"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "sample": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "cpu": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "memory": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "temperature": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "diskUsage": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "rxKBs": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "txKBs": {
+                                "nullable": true,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "cpu",
+                              "memory",
+                              "temperature",
+                              "diskUsage",
+                              "rxKBs",
+                              "txKBs"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "cpuSparkline": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "quietUntil": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "alerts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "number"
+                                },
+                                "hostId": {
+                                  "type": "string"
+                                },
+                                "hostLabel": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "severity": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "startedAt": {
+                                  "type": "string"
+                                },
+                                "resolvedAt": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "suppressed": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "hostId",
+                                "hostLabel",
+                                "type",
+                                "severity",
+                                "message",
+                                "startedAt",
+                                "resolvedAt",
+                                "suppressed"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "servicesSummary": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "listed": {
+                                "type": "number"
+                              },
+                              "ok": {
+                                "type": "number"
+                              },
+                              "failed": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "down": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "listed",
+                              "ok",
+                              "failed",
+                              "down"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "local",
+                          "status",
+                          "version",
+                          "lastSeen",
+                          "history",
+                          "logs",
+                          "services",
+                          "protocolVersion",
+                          "capabilities",
+                          "platform",
+                          "sample",
+                          "cpuSparkline",
+                          "quietUntil",
+                          "alerts",
+                          "servicesSummary"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "historyHours",
+                    "rollupDays",
+                    "hosts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "operationId": "get__api_history",
+        "summary": "Per-host history",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "timestamp": {
+                        "type": "string"
+                      },
+                      "cpuUsage": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "memoryUsage": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "temperature": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "diskReadSpeed": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "diskWriteSpeed": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "networkRx": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "networkTx": {
+                        "nullable": true,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "timestamp",
+                      "cpuUsage",
+                      "memoryUsage",
+                      "temperature",
+                      "diskReadSpeed",
+                      "diskWriteSpeed",
+                      "networkRx",
+                      "networkTx"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "description": "host id (default local)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "description": "15m|1h|6h|24h|3d|7d|30d|90d",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/system/history": {
+      "get": {
+        "operationId": "get__api_system_history",
+        "summary": "Local hub raw history alias (2.4 shape)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "timestamp": {
+                        "type": "string"
+                      },
+                      "cpuUsage": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "memoryUsage": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "temperature": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "diskReadSpeed": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "diskWriteSpeed": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "networkRx": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "networkTx": {
+                        "nullable": true,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "timestamp",
+                      "cpuUsage",
+                      "memoryUsage",
+                      "temperature",
+                      "diskReadSpeed",
+                      "diskWriteSpeed",
+                      "networkRx",
+                      "networkTx"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts": {
+      "get": {
+        "operationId": "get__api_alerts",
+        "summary": "Open and recently resolved alerts",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "number"
+                      },
+                      "hostId": {
+                        "type": "string"
+                      },
+                      "hostLabel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "severity": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "startedAt": {
+                        "type": "string"
+                      },
+                      "resolvedAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "suppressed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "hostId",
+                      "hostLabel",
+                      "type",
+                      "severity",
+                      "message",
+                      "startedAt",
+                      "resolvedAt",
+                      "suppressed"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "description": "all|<id>",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/system/alerts": {
+      "get": {
+        "operationId": "get__api_system_alerts",
+        "summary": "Local hub open alerts alias (2.4 shape)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "timestamp": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "message",
+                      "timestamp",
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inventory": {
+      "get": {
+        "operationId": "get__api_inventory",
+        "summary": "Latest and previous fleet inventory snapshots",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "retentionDays": {
+                      "type": "number"
+                    },
+                    "hosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "hostId": {
+                            "type": "string"
+                          },
+                          "current": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "number"
+                              },
+                              "hostId": {
+                                "type": "string"
+                              },
+                              "capturedAt": {
+                                "type": "string"
+                              },
+                              "fingerprint": {
+                                "type": "string"
+                              },
+                              "os": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "kernel": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "architecture": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "version": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "protocolVersion": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "capabilities": {
+                                "type": "object",
+                                "properties": {
+                                  "sample": {
+                                    "type": "boolean"
+                                  },
+                                  "logs": {
+                                    "type": "boolean"
+                                  },
+                                  "services": {
+                                    "type": "boolean"
+                                  },
+                                  "paths": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "sample",
+                                  "logs",
+                                  "services",
+                                  "paths"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "services": {
+                                "nullable": true,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "user": {
+                                      "type": "boolean"
+                                    },
+                                    "listed": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "unit",
+                                    "user",
+                                    "listed"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "dockerCount": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "pm2Count": {
+                                "nullable": true,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "hostId",
+                              "capturedAt",
+                              "fingerprint",
+                              "os",
+                              "kernel",
+                              "architecture",
+                              "version",
+                              "protocolVersion",
+                              "capabilities",
+                              "services",
+                              "dockerCount",
+                              "pm2Count"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "previousAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "changedFields": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "hostId",
+                          "current",
+                          "previousAt",
+                          "changedFields"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "retentionDays",
+                    "hosts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hosts/{id}/{rest}": {
+      "get": {
+        "operationId": "get__api_hosts_id_rest_",
+        "summary": "Read-only hub proxy to an allowlisted remote agent GET path",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rest",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-proxy": "forwards to the agent route with the same path suffix"
+      }
+    },
+    "/api/alert-policies": {
+      "get": {
+        "operationId": "get__api_alert_policies",
+        "summary": "Temperature/disk alert thresholds and hysteresis",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "temperatureThreshold": {
+                      "type": "number"
+                    },
+                    "temperatureResolveAt": {
+                      "type": "number"
+                    },
+                    "temperatureOpenSamples": {
+                      "type": "number"
+                    },
+                    "diskThreshold": {
+                      "type": "number"
+                    },
+                    "diskResolveAt": {
+                      "type": "number"
+                    },
+                    "diskOpenSamples": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "temperatureThreshold",
+                    "temperatureResolveAt",
+                    "temperatureOpenSamples",
+                    "diskThreshold",
+                    "diskResolveAt",
+                    "diskOpenSamples"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__api_alert_policies",
+        "summary": "Update alert policy thresholds",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "temperatureThreshold": {
+                      "type": "number"
+                    },
+                    "temperatureResolveAt": {
+                      "type": "number"
+                    },
+                    "temperatureOpenSamples": {
+                      "type": "number"
+                    },
+                    "diskThreshold": {
+                      "type": "number"
+                    },
+                    "diskResolveAt": {
+                      "type": "number"
+                    },
+                    "diskOpenSamples": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "temperatureThreshold",
+                    "temperatureResolveAt",
+                    "temperatureOpenSamples",
+                    "diskThreshold",
+                    "diskResolveAt",
+                    "diskOpenSamples"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "temperatureThreshold": {
+                    "type": "number"
+                  },
+                  "temperatureResolveAt": {
+                    "type": "number"
+                  },
+                  "temperatureOpenSamples": {
+                    "type": "number"
+                  },
+                  "diskThreshold": {
+                    "type": "number"
+                  },
+                  "diskResolveAt": {
+                    "type": "number"
+                  },
+                  "diskOpenSamples": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "temperatureThreshold",
+                  "temperatureResolveAt",
+                  "temperatureOpenSamples",
+                  "diskThreshold",
+                  "diskResolveAt",
+                  "diskOpenSamples"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quiet-windows": {
+      "get": {
+        "operationId": "get__api_quiet_windows",
+        "summary": "Active fleet-wide and per-host quiet windows",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "number"
+                      },
+                      "hostId": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "startsAt": {
+                        "type": "string"
+                      },
+                      "endsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "hostId",
+                      "startsAt",
+                      "endsAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__api_quiet_windows",
+        "summary": "Create a bounded quiet window",
+        "x-permission": "session",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "hostId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string"
+                    },
+                    "endsAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "hostId",
+                    "startsAt",
+                    "endsAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hostId": {
+                    "type": "string"
+                  },
+                  "durationMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 10080
+                  }
+                },
+                "required": [
+                  "durationMinutes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/channels": {
+      "get": {
+        "operationId": "get__api_notifications_channels",
+        "summary": "Notification channels (secrets masked as hasSecret)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "webhook",
+                              "ntfy",
+                              "kuma"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "hasSecret": {
+                            "type": "boolean"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "name",
+                          "url",
+                          "hasSecret",
+                          "enabled",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "channels"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__api_notifications_channels",
+        "summary": "Create a webhook/ntfy/Kuma channel (SSRF-validated)",
+        "x-permission": "session",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "number"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "webhook",
+                            "ntfy",
+                            "kuma"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "hasSecret": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "name",
+                        "url",
+                        "hasSecret",
+                        "enabled",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "channel"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "webhook",
+                      "ntfy",
+                      "kuma"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "secret": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "type",
+                  "name",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/channels/{id}": {
+      "put": {
+        "operationId": "put__api_notifications_channels_id",
+        "summary": "Update a notification channel",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "number"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "webhook",
+                            "ntfy",
+                            "kuma"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "hasSecret": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "name",
+                        "url",
+                        "hasSecret",
+                        "enabled",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "channel"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "webhook",
+                      "ntfy",
+                      "kuma"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "secret": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete__api_notifications_channels_id",
+        "summary": "Delete a channel and cascade its delivery log",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/notifications/channels/{id}/test": {
+      "post": {
+        "operationId": "post__api_notifications_channels_id_test",
+        "summary": "Send an immediate test delivery through the SSRF guard",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "delivery": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "number"
+                        },
+                        "channelId": {
+                          "type": "number"
+                        },
+                        "channelName": {
+                          "type": "string"
+                        },
+                        "alertId": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "event": {
+                          "type": "string",
+                          "enum": [
+                            "opened",
+                            "resolved",
+                            "test",
+                            "state"
+                          ]
+                        },
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "alertType": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "sent",
+                            "failed",
+                            "suppressed",
+                            "rate_limited"
+                          ]
+                        },
+                        "httpStatus": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "attempts": {
+                          "type": "number"
+                        },
+                        "error": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "channelId",
+                        "alertId",
+                        "event",
+                        "hostId",
+                        "alertType",
+                        "status",
+                        "httpStatus",
+                        "attempts",
+                        "error",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "delivery"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/notifications/deliveries": {
+      "get": {
+        "operationId": "get__api_notifications_deliveries",
+        "summary": "Recent notification deliveries",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "channelId": {
+                            "type": "number"
+                          },
+                          "channelName": {
+                            "type": "string"
+                          },
+                          "alertId": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "event": {
+                            "type": "string",
+                            "enum": [
+                              "opened",
+                              "resolved",
+                              "test",
+                              "state"
+                            ]
+                          },
+                          "hostId": {
+                            "type": "string"
+                          },
+                          "alertType": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "sent",
+                              "failed",
+                              "suppressed",
+                              "rate_limited"
+                            ]
+                          },
+                          "httpStatus": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "error": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "channelId",
+                          "alertId",
+                          "event",
+                          "hostId",
+                          "alertType",
+                          "status",
+                          "httpStatus",
+                          "attempts",
+                          "error",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": false,
+            "description": "optional channel filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/diagnostics/bundle": {
+      "post": {
+        "operationId": "post__api_diagnostics_bundle",
+        "summary": "Redacted diagnostic JSON attachment (Content-Disposition download)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hostId": {
+                    "type": "string"
+                  },
+                  "hours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 720
+                  },
+                  "includeLogs": {
+                    "type": "boolean"
+                  },
+                  "lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/info": {
+      "get": {
+        "operationId": "get__api_system_info",
+        "summary": "Current CPU, memory, temperature, network, disk I/O, OS metadata, top processes",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hostname": {
+                      "type": "string"
+                    },
+                    "os": {
+                      "type": "string"
+                    },
+                    "kernel": {
+                      "type": "string"
+                    },
+                    "architecture": {
+                      "type": "string"
+                    },
+                    "uptime": {
+                      "type": "string"
+                    },
+                    "cpu": {
+                      "type": "number"
+                    },
+                    "memory": {
+                      "type": "object",
+                      "properties": {
+                        "used": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "percentage": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "used",
+                        "total",
+                        "percentage"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "temperature": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "network": {
+                      "type": "object",
+                      "properties": {
+                        "ip": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ip",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "diskIO": {
+                      "type": "object",
+                      "properties": {
+                        "readSpeed": {
+                          "type": "number"
+                        },
+                        "writeSpeed": {
+                          "type": "number"
+                        },
+                        "utilization": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "readSpeed",
+                        "writeSpeed",
+                        "utilization"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "networkBandwidth": {
+                      "type": "object",
+                      "properties": {
+                        "rx": {
+                          "type": "number"
+                        },
+                        "tx": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "rx",
+                        "tx"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "processes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pid": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "cpuUsage": {
+                            "type": "number"
+                          },
+                          "memUsage": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "pid",
+                          "name",
+                          "cpuUsage",
+                          "memUsage"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "hostname",
+                    "os",
+                    "kernel",
+                    "architecture",
+                    "uptime",
+                    "cpu",
+                    "memory",
+                    "temperature",
+                    "network",
+                    "diskIO",
+                    "networkBandwidth"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reboot-check": {
+      "get": {
+        "operationId": "get__api_reboot_check",
+        "summary": "Whether /var/run/reboot-required is present",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "rebootRequired": {
+                      "type": "boolean"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "rebootRequired"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/services": {
+      "get": {
+        "operationId": "get__api_services",
+        "summary": "Read-only systemd unit status for PIDECK_SERVICES and failed units",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "systemd": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "unit": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "load": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "active": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sub": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitFileState": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "type": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "result": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mainPid": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "restarts": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "memory": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "since": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warn",
+                              "fail",
+                              "unknown"
+                            ]
+                          },
+                          "listed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "user",
+                          "label",
+                          "description",
+                          "load",
+                          "active",
+                          "sub",
+                          "unitFileState",
+                          "type",
+                          "result",
+                          "mainPid",
+                          "restarts",
+                          "memory",
+                          "since",
+                          "health",
+                          "listed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "failedOnly": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "unit": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "boolean"
+                          },
+                          "label": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "load": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "active": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sub": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitFileState": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "type": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "result": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mainPid": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "restarts": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "memory": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "since": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "health": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warn",
+                              "fail",
+                              "unknown"
+                            ]
+                          },
+                          "listed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "user",
+                          "label",
+                          "description",
+                          "load",
+                          "active",
+                          "sub",
+                          "unitFileState",
+                          "type",
+                          "result",
+                          "mainPid",
+                          "restarts",
+                          "memory",
+                          "since",
+                          "health",
+                          "listed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "systemd",
+                    "services",
+                    "failedOnly",
+                    "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/filesystems": {
+      "get": {
+        "operationId": "get__api_metrics_filesystems",
+        "summary": "Physical filesystem usage (excludes pseudo-filesystems)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device": {
+                        "type": "string"
+                      },
+                      "mount": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "number"
+                      },
+                      "used": {
+                        "type": "number"
+                      },
+                      "avail": {
+                        "type": "number"
+                      },
+                      "pcent": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "mount",
+                      "size",
+                      "used",
+                      "avail",
+                      "pcent"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/mounts": {
+      "get": {
+        "operationId": "get__api_metrics_mounts",
+        "summary": "Active mount points",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "device": {
+                        "type": "string"
+                      },
+                      "mountpoint": {
+                        "type": "string"
+                      },
+                      "fstype": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "device",
+                      "mountpoint",
+                      "fstype",
+                      "options"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/ram": {
+      "get": {
+        "operationId": "get__api_metrics_ram",
+        "summary": "Memory totals and utilization from /proc/meminfo",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "number"
+                    },
+                    "used": {
+                      "type": "number"
+                    },
+                    "free": {
+                      "type": "number"
+                    },
+                    "usage": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "used",
+                    "free",
+                    "usage"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/swap": {
+      "get": {
+        "operationId": "get__api_metrics_swap",
+        "summary": "Swap totals and usage",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "number"
+                    },
+                    "used": {
+                      "type": "number"
+                    },
+                    "free": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "used",
+                    "free"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/top-processes": {
+      "get": {
+        "operationId": "get__api_metrics_top_processes",
+        "summary": "Top processes by live /proc/<pid>/stat CPU delta",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pid": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "cpuUsage": {
+                        "type": "number"
+                      },
+                      "memUsage": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "pid",
+                      "name",
+                      "cpuUsage",
+                      "memUsage"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/cpu-freq": {
+      "get": {
+        "operationId": "get__api_metrics_cpu_freq",
+        "summary": "Per-core CPU frequency",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "core": {
+                        "type": "string"
+                      },
+                      "freq": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "core",
+                      "freq"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/thermal-zones": {
+      "get": {
+        "operationId": "get__api_metrics_thermal_zones",
+        "summary": "Thermal zone sensors (or unavailable)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "zone": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "temp": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "zone",
+                          "label",
+                          "temp"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "not-installed",
+                            "no-device",
+                            "needs-sudoers",
+                            "not-supported"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "reason",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/power-status": {
+      "get": {
+        "operationId": "get__api_metrics_power_status",
+        "summary": "vcgencmd throttling/voltage status (or unavailable)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "voltage": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "current": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "voltage",
+                        "current",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "not-installed",
+                            "no-device",
+                            "needs-sudoers",
+                            "not-supported"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "reason",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/nvme": {
+      "get": {
+        "operationId": "get__api_metrics_nvme",
+        "summary": "NVMe SMART health via smartctl (or unavailable)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "temperature": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "power_on_hours": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "wear_leveling_count": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "media_errors": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "temperature",
+                        "power_on_hours",
+                        "wear_leveling_count",
+                        "media_errors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "not-installed",
+                            "no-device",
+                            "needs-sudoers",
+                            "not-supported"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "reason",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/ip-config": {
+      "get": {
+        "operationId": "get__api_metrics_ip_config",
+        "summary": "Network interface IPv4/IPv6 configuration",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "interfaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ifname": {
+                            "type": "string"
+                          },
+                          "addr": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "ipv6": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "mac": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ifname",
+                          "addr",
+                          "ipv6"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "interfaces"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/listening-ports": {
+      "get": {
+        "operationId": "get__api_metrics_listening_ports",
+        "summary": "Listening TCP/UDP sockets",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "listening": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "proto": {
+                            "type": "string"
+                          },
+                          "port": {
+                            "type": "number"
+                          },
+                          "ip": {
+                            "type": "string"
+                          },
+                          "desc": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "proto",
+                          "port",
+                          "ip"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "listening"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/metrics/firewall-status": {
+      "get": {
+        "operationId": "get__api_metrics_firewall_status",
+        "summary": "UFW firewall status (or unavailable)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "engine": {
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "rules": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "to": {
+                                "type": "string"
+                              },
+                              "port": {
+                                "type": "string"
+                              },
+                              "proto": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "comment": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "engine",
+                        "enabled",
+                        "rules"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "not-installed",
+                            "no-device",
+                            "needs-sudoers",
+                            "not-supported"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "reason",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hostlogs": {
+      "get": {
+        "operationId": "get__api_hostlogs",
+        "summary": "Readable local log files",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "home",
+                          "nginx",
+                          "pm2",
+                          "project"
+                        ]
+                      },
+                      "size": {
+                        "type": "number"
+                      },
+                      "mtime": {
+                        "type": "string"
+                      },
+                      "large": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "path",
+                      "name",
+                      "source",
+                      "size",
+                      "mtime"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hostlogs/{id}": {
+      "get": {
+        "operationId": "get__api_hostlogs_id",
+        "summary": "Redacted tail of one local log",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "description": "10..5000",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grep",
+            "in": "query",
+            "required": false,
+            "description": "literal or /regex/",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/docker/containers": {
+      "get": {
+        "operationId": "get__api_docker_containers",
+        "summary": "Docker containers via the read-only Engine API",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "containers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "ports": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "private": {
+                                  "type": "number"
+                                },
+                                "public": {
+                                  "nullable": true,
+                                  "type": "number"
+                                },
+                                "ip": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "private",
+                                "type"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "createdAt": {
+                            "type": "number"
+                          },
+                          "labels": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "image",
+                          "status",
+                          "state",
+                          "ports",
+                          "createdAt",
+                          "labels"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
+                    "warning": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "containers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/docker/containers/{id}/start": {
+      "post": {
+        "operationId": "post__api_docker_containers_id_start",
+        "summary": "Start a container",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/docker/containers/{id}/stop": {
+      "post": {
+        "operationId": "post__api_docker_containers_id_stop",
+        "summary": "Stop a container",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/docker/containers/{id}/restart": {
+      "post": {
+        "operationId": "post__api_docker_containers_id_restart",
+        "summary": "Restart a container",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/pm2/processes": {
+      "get": {
+        "operationId": "get__api_pm2_processes",
+        "summary": "PM2 processes (or unavailable)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "cpu": {
+                            "type": "string"
+                          },
+                          "memory": {
+                            "type": "string"
+                          },
+                          "uptime": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "status",
+                          "cpu",
+                          "memory",
+                          "uptime"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "not-installed",
+                            "no-device",
+                            "needs-sudoers",
+                            "not-supported"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "reason",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pm2/processes/{name}/restart": {
+      "post": {
+        "operationId": "post__api_pm2_processes_name_restart",
+        "summary": "Restart a named PM2 process",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/pm2/processes/{name}/stop": {
+      "post": {
+        "operationId": "post__api_pm2_processes_name_stop",
+        "summary": "Stop a named PM2 process",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/cron/jobs": {
+      "get": {
+        "operationId": "get__api_cron_jobs",
+        "summary": "Current user's crontab entries",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "schedule": {
+                        "type": "string"
+                      },
+                      "command": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "lastRun": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "schedule",
+                      "command",
+                      "description",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cron/run": {
+      "post": {
+        "operationId": "post__api_cron_run",
+        "summary": "Run one exact command currently in the crontab",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "finished",
+                        "running"
+                      ]
+                    },
+                    "exitCode": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "log": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "state",
+                    "log"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update": {
+      "get": {
+        "operationId": "get__api_system_update",
+        "summary": "Status of an in-progress OS update job",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "startedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "finishedAt": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "log": {
+                      "type": "string"
+                    },
+                    "tail": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__api_system_update",
+        "summary": "Start an apt update/upgrade job (409 when disabled)",
+        "x-permission": "session",
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "startedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "finishedAt": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "log": {
+                      "type": "string"
+                    },
+                    "tail": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/info": {
+      "get": {
+        "operationId": "get__api_agent_info",
+        "summary": "Agent version, protocol, capabilities",
+        "x-permission": "agent-bearer",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "protocolVersion": {
+                      "type": "number"
+                    },
+                    "platform": {},
+                    "capabilities": {
+                      "type": "object",
+                      "properties": {
+                        "read": {
+                          "type": "boolean"
+                        },
+                        "sample": {
+                          "type": "boolean"
+                        },
+                        "actions": {
+                          "type": "boolean"
+                        },
+                        "logs": {
+                          "type": "boolean"
+                        },
+                        "services": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "read",
+                        "sample",
+                        "actions",
+                        "logs",
+                        "services"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    "fixture": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "protocolVersion",
+                    "capabilities"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/sample": {
+      "get": {
+        "operationId": "get__api_agent_sample",
+        "summary": "Raw kernel counters for the hub sampler",
+        "x-permission": "agent-bearer",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sampledAt": {
+                      "type": "string"
+                    },
+                    "bootId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hostname": {
+                      "type": "string"
+                    },
+                    "cpu": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number"
+                        },
+                        "idle": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "idle"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "disk": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "readSectors": {
+                          "type": "number"
+                        },
+                        "writeSectors": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "readSectors",
+                        "writeSectors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "net": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "rxBytes": {
+                          "type": "number"
+                        },
+                        "txBytes": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "rxBytes",
+                        "txBytes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "memory": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "totalMb": {
+                          "type": "number"
+                        },
+                        "usedMb": {
+                          "type": "number"
+                        },
+                        "percentage": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "totalMb",
+                        "usedMb",
+                        "percentage"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "temperature": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "diskUsage": {
+                      "nullable": true,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "sampledAt",
+                    "bootId",
+                    "hostname",
+                    "cpu",
+                    "disk",
+                    "net",
+                    "memory",
+                    "temperature",
+                    "diskUsage"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/logs": {
+      "get": {
+        "operationId": "get__api_agent_logs",
+        "summary": "Remote log sources (PIDECK_AGENT_LOGS=on)",
+        "x-permission": "agent-bearer",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "journal",
+                              "docker"
+                            ]
+                          },
+                          "readable": {
+                            "type": "boolean"
+                          },
+                          "hint": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "number"
+                          },
+                          "mtime": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "image": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "kind",
+                          "readable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "docker": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "reachable": {
+                          "type": "boolean"
+                        },
+                        "hint": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "reachable"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "sources",
+                    "docker"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/logs/{id}": {
+      "get": {
+        "operationId": "get__api_agent_logs_id",
+        "summary": "Redacted tail of one remote log source",
+        "x-permission": "agent-bearer",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "file",
+                        "journal",
+                        "docker"
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "redacted": {
+                      "type": "number"
+                    },
+                    "redactedLines": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "kind",
+                    "lines",
+                    "truncated",
+                    "redacted",
+                    "redactedLines"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "required": false,
+            "description": "1..2000",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "literal or /regex/",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pideck.sid"
+      },
+      "agentBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -26,7 +26,7 @@ export const AGENT_PATHS: readonly string[] = [
 ];
 const ALLOWED = new Set(AGENT_PATHS);
 
-export const HOST_ID_RE = /^[a-z0-9-]{1,32}$/;
+const HOST_ID_RE = /^[a-z0-9-]{1,32}$/;
 
 /**
  * The hub side of `/api/hosts/:id/<rest>`: take the *raw* request URL (as
@@ -48,8 +48,8 @@ export function agentPathFromHubUrl(rawUrl: string, hostId: string): string | nu
 /** A log source id: what /api/agent/logs lists (file_…, journal_…, docker_…). */
 export const LOG_SOURCE_ID_RE = /^[a-z0-9_-]{1,64}$/;
 const LOG_SOURCE_PATH_RE = /^\/api\/agent\/logs\/([a-z0-9_-]{1,64})$/;
-export const MAX_LOG_LINES = 2000;
-export const MAX_LOG_FILTER = 200;
+const MAX_LOG_LINES = 2000;
+const MAX_LOG_FILTER = 200;
 
 /** The agent side: is this request one we answer? (method + exact path, or one log source) */
 export function agentAllows(method: string, path: string): boolean {
@@ -107,7 +107,7 @@ export function agentLogsPathFromHubUrl(rawUrl: string, hostId: string): LogsReq
   return { path: `/api/agent/logs/${sourceId}${qs ? `?${qs}` : ""}`, sourceId };
 }
 
-type AuditRead = { host: string; source: string; user: unknown; ip?: string; status: number };
+type AuditRead = { host: string; source: string; user: unknown; ip?: string | undefined; status: number };
 const auditUser = (u: unknown) => (typeof u === "number" || (typeof u === "string" && /^[\w.-]{1,64}$/.test(u)) ? String(u) : "?");
 const auditIp = (ip?: string) => (ip && /^[0-9a-fA-F:.]{1,64}$/.test(ip) ? ip : "?");
 

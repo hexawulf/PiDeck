@@ -7,7 +7,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-export const DEMO_RANGE_MS: Record<DemoHistoryRange, number> = {
+const DEMO_RANGE_MS: Record<DemoHistoryRange, number> = {
   "15m": 15 * MINUTE_MS,
   "1h": HOUR_MS,
   "6h": 6 * HOUR_MS,

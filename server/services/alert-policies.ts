@@ -12,7 +12,7 @@ export const DEFAULT_ALERT_POLICY: AlertPolicy = {
 };
 
 export type QuietWindowView = Pick<QuietWindow, "id" | "hostId" | "startsAt" | "endsAt">;
-export const MAX_ACTIVE_QUIET_WINDOWS = 100;
+const MAX_ACTIVE_QUIET_WINDOWS = 100;
 
 async function tables() {
   const [{ getDb }, schema, { and, eq, gt, lte, asc }] = await Promise.all([
@@ -50,7 +50,7 @@ export async function activeQuietWindows(at: Date): Promise<QuietWindowView[]> {
     .from(windows).where(and(lte(windows.startsAt, at), gt(windows.endsAt, at))).orderBy(asc(windows.endsAt));
 }
 
-export async function createQuietWindow(input: { hostId?: string; durationMinutes: number }, at: Date): Promise<QuietWindowView> {
+export async function createQuietWindow(input: { hostId?: string | undefined; durationMinutes: number }, at: Date): Promise<QuietWindowView> {
   const { db, windows, lte } = await tables();
   await db.delete(windows).where(lte(windows.endsAt, at));
   const count = await db.select({ id: windows.id }).from(windows).where(lte(windows.startsAt, at));

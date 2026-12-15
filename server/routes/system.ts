@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from "express";
 import type { SystemInfo } from "@shared/schema";
 import { SystemService } from "../services/system";
 
-export const systemRouter = Router();
+const systemRouter = Router();
 
 
 

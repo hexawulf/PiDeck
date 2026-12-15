@@ -47,7 +47,7 @@ function onHost(state: UiPrefsState, host: string | undefined, change: (l: HostL
   return { ...state, ...withHostLayout(state, h, change(current), WIDGETS) };
 }
 
-export function uiPrefsReducer(state: UiPrefsState, action: UiPrefsAction): UiPrefsState {
+function uiPrefsReducer(state: UiPrefsState, action: UiPrefsAction): UiPrefsState {
   switch (action.type) {
     case "setLayout":
       return onHost(state, action.host, () => ({ layout: action.layout }));

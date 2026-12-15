@@ -34,14 +34,14 @@ import { parseCompactServices, type CompactService } from "./systemd";
 
 export const SAMPLE_INTERVAL_MS = 60_000;
 /** Arbitrary fixed key for pg_try_advisory_xact_lock ("PiDeck" in ASCII). */
-export const SAMPLER_LOCK_KEY = 0x506944656b;
-export const HOST_TIMEOUT_MS = 5_000;
-export const TICK_BUDGET_MS = 10_000;
+const SAMPLER_LOCK_KEY = 0x506944656b;
+const HOST_TIMEOUT_MS = 5_000;
+const TICK_BUDGET_MS = 10_000;
 /** setInterval drifts: a tick "one minute" later can be a few ms short of it. */
-export const OFFLINE_SLACK_MS = 5_000;
+const OFFLINE_SLACK_MS = 5_000;
 
 type Logger = Pick<Console, "info" | "warn" | "error">;
-export type TickResult = "ran" | "busy" | "locked" | "failed";
+type TickResult = "ran" | "busy" | "locked" | "failed";
 
 export interface SamplerOptions {
   /** The work for one tick. Resolve false when it skipped its writes (lock held elsewhere). */
@@ -112,11 +112,11 @@ export function samplerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
  * Transaction-scoped advisory lock: released automatically at commit or
  * rollback, so a crashed tick can't leave it held. Only one instance writes.
  */
-export async function withAdvisoryLock(fn: () => Promise<void>): Promise<boolean> {
+async function withAdvisoryLock(fn: () => Promise<void>): Promise<boolean> {
   return getDb().transaction(async (tx) => {
     const rows = (await tx.execute(
       sql`select pg_try_advisory_xact_lock(${SAMPLER_LOCK_KEY}) as locked`,
-    )) as unknown as { locked: boolean }[];
+    )).rows as { locked: boolean }[];
     if (!rows[0]?.locked) return false;
     await fn();
     return true;

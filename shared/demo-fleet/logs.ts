@@ -12,7 +12,7 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 /** Pure redactor matching server/services/agent-logs/redact.ts behavior for demo lines. */
-export function redactDemoLine(raw: string): { line: string; count: number } {
+function redactDemoLine(raw: string): { line: string; count: number } {
   let count = 0;
   let line = raw;
   line = line.replace(SECRET_PATTERNS[0], (_m, scheme: string) => {

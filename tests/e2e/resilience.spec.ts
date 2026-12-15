@@ -35,6 +35,10 @@ test("phone width stacks cards in one column", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dashboard");
   const cards = page.locator("[data-widget]");
+  // Hardware widgets whose data is unavailable auto-hide once their query
+  // resolves; wait until every widget request has settled before measuring
+  // geometry, or a card that is about to disappear is still measured.
+  await page.waitForLoadState("networkidle");
   await expect(cards.first()).toBeVisible();
   const xs = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
   expect(new Set(xs).size).toBe(1);

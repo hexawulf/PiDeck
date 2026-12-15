@@ -36,7 +36,7 @@ export function resolveDockerOptions(env: NodeJS.ProcessEnv = process.env): Dock
 
 const docker = new Dockerode(resolveDockerOptions());
 
-export const dockerRouter = Router();
+const dockerRouter = Router();
 
 dockerRouter.get("/docker/containers", async (_req, res) => {
   try {

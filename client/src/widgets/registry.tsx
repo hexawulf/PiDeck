@@ -31,7 +31,7 @@ import { FirewallStatus } from "@/components/widgets/network/FirewallStatus";
  * 8 rows ≈ a chart). defaultSize × registry order = the default layout
  * (prefs.ts packs it left to right, like the P1 CSS grid did).
  */
-export type WidgetSize = { w: number; h: number };
+type WidgetSize = { w: number; h: number };
 
 export type WidgetDef = {
   id: string;

@@ -14,7 +14,7 @@
 import type { Speed } from "@/prefs/prefs";
 import { useRefreshPrefs } from "@/prefs/refresh-context";
 
-export const SPEED_FACTOR: Record<Speed, number> = { live: 1, relaxed: 2, slow: 5 };
+const SPEED_FACTOR: Record<Speed, number> = { live: 1, relaxed: 2, slow: 5 };
 
 export function refetchInterval(baseMs: number | false, speed: Speed, paused: boolean): number | false {
   if (baseMs === false || paused) return false;

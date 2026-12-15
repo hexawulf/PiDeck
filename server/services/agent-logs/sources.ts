@@ -21,11 +21,11 @@ import { parseUnitRef } from "../unit-name";
 import { redactLine } from "./redact";
 import { ContainerGone, DEFAULT_DOCKER_SOCKET, DockerUnavailable, containerLogs, listContainers, type Container } from "./docker";
 
-export const DEFAULT_LINES = 200;
-export const MAX_LINES = 2000;
-export const MAX_LINE_BYTES = 8 * 1024;
+const DEFAULT_LINES = 200;
+const MAX_LINES = 2000;
+const MAX_LINE_BYTES = 8 * 1024;
 export const MAX_ANSWER_BYTES = 1024 * 1024;
-export const MAX_FILTER_CHARS = 200;
+const MAX_FILTER_CHARS = 200;
 const JOURNAL_TIMEOUT_MS = 4000;
 /** Room for the rest of the JSON answer (id, label, flags). */
 const ANSWER_OVERHEAD = 4 * 1024;
@@ -33,8 +33,8 @@ const ANSWER_OVERHEAD = 4 * 1024;
 // eslint-disable-next-line no-control-regex -- intentionally strip ANSI escape sequences
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
-export type FileSource = { id: string; label: string; kind: "file"; pattern: string };
-export type JournalSource = { id: string; label: string; kind: "journal"; unit: string; user: boolean };
+type FileSource = { id: string; label: string; kind: "file"; pattern: string };
+type JournalSource = { id: string; label: string; kind: "journal"; unit: string; user: boolean };
 export type AgentLogConfig = {
   enabled: boolean;
   files: FileSource[];
@@ -112,14 +112,14 @@ export async function resolveFile(pattern: string, now = new Date()): Promise<st
 }
 
 // ── listing ──────────────────────────────────────────────────────────────
-export type SourceInfo = {
+type SourceInfo = {
   id: string;
   label: string;
   kind: "file" | "journal" | "docker";
   readable: boolean;
   hint?: string;
   size?: number;
-  mtime?: string;
+  mtime?: string | undefined;
   /** docker: running, exited, … */
   state?: string;
   image?: string;
@@ -173,7 +173,7 @@ async function journalInfo(s: JournalSource, exec: Exec): Promise<SourceInfo> {
   }
 }
 
-export const dockerId = (c: Container) => `docker_${slug(c.name) || c.id.slice(0, 12)}`.slice(0, 64);
+const dockerId = (c: Container) => `docker_${slug(c.name) || c.id.slice(0, 12)}`.slice(0, 64);
 
 export type Deps = { exec?: Exec; now?: () => Date };
 

@@ -50,7 +50,7 @@ export function UpdateSystemConfirm({
       destructive
       pending={update.isPending}
       onConfirm={() => void onConfirm()}
-      returnFocusRef={returnFocusRef}
+      {...(returnFocusRef ? { returnFocusRef } : {})}
     />
   );
 }

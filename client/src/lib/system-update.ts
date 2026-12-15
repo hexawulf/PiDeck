@@ -16,7 +16,7 @@ export type UpdateStatus = {
   message?: string;
 };
 
-export const WATCH_INTERVAL_MS = 5000;
+const WATCH_INTERVAL_MS = 5000;
 const MAX_WATCH_MS = 3 * 60 * 60 * 1000;
 const MAX_FAILED_READS = 6;
 

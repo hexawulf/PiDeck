@@ -38,7 +38,7 @@ export function LogSidebar({
 }: {
   logs: LogEntry[];
   dataUpdatedAt: number;
-  selectedLogId?: string;
+  selectedLogId?: string | undefined;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   onSelectLog: (log: LogEntry) => void;
@@ -209,7 +209,7 @@ export function LogSidebar({
                       <button
                         type="button"
                         onClick={() => toggleCategory(catKey)}
-                        className="flex items-center justify-between w-full px-2.5 py-2 group rounded-r-md hover:bg-pi-card-hover/50 transition-colors"
+                        className="flex items-center justify-between w-full px-2.5 py-2 group rounded-r-md transition-colors"
                       >
                         <div className="flex items-center gap-2">
                           <Icon className="h-3.5 w-3.5 text-pi-text-muted group-hover:text-pi-text transition-colors" />

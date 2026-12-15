@@ -19,7 +19,6 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-export { FOLLOW_MS };
 
 export default function LogViewer() {
   const { isPinned, pin, unpin } = useLogPins();

@@ -10,6 +10,7 @@ import { fileURLToPath } from "url";
 
 // Your existing helpers (unchanged)
 import { registerRoutes } from "./routes";
+import { openApiValidateMiddleware, openApiValidationEnabled } from "./openapi-validate";
 import { serveStatic, log } from "./static";
 import { startSampler } from "./services/sampler";
 import { initializeStorage, pool } from "./storage";
@@ -45,6 +46,9 @@ app.disable("x-powered-by");
 // session cookie is Secure too, i.e. production over HTTPS.
 installSecurityHeaders(app, { https: cookieSecure() });
 app.use(express.json()); // JSON only: no form posts (a cross-site form can't send JSON)
+
+// E2E-only: validate every JSON response against the OpenAPI registry.
+if (openApiValidationEnabled()) app.use(openApiValidateMiddleware());
 
 // ---------- sessions ----------
 // Only /api uses req.session: mounted there, the page, its assets and

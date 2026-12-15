@@ -10,6 +10,7 @@ import os from "node:os";
 import { hostName } from "./services/host-view";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { agentAllows, AGENT_PATHS } from "./agent-api";
+import { openApiValidateMiddleware, openApiValidationEnabled } from "./openapi-validate";
 import { agentAuth, createFailureLimiter } from "./middleware/agentAuth";
 import { PIDECK_VERSION } from "./version";
 import { readCounters } from "./services/counters";
@@ -64,7 +65,7 @@ export type AgentInfo = {
   capabilities: { read: true; sample: true; actions: false; logs: boolean; services: true; paths: readonly string[] };
 };
 
-export function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled): AgentInfo {
+function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled): AgentInfo {
   return {
     version: PIDECK_VERSION,
     protocolVersion: 1,
@@ -80,7 +81,7 @@ export function createAgentApp(opts: {
   /** Remote logs (default: from the environment). */
   logs?: AgentLogConfig;
   /** Synthetic fixture host (only set when BOTH PIDECK_MODE=agent and PIDECK_AGENT_FIXTURE are configured). */
-  fixtureHost?: DemoFixtureHostId | null;
+  fixtureHost?: DemoFixtureHostId | null | undefined;
   /** Clock override for fixture agent tests. */
   now?: () => number;
 }) {
@@ -98,6 +99,7 @@ export function createAgentApp(opts: {
   });
 
   // Auth first, so an unauthenticated caller can't even learn which paths exist.
+  if (openApiValidationEnabled()) app.use(openApiValidateMiddleware());
   app.use(agentAuth(opts.tokenSha256, opts.limiter));
   app.use((req, res, next) => (agentAllows(req.method, req.path) ? next() : res.status(404).json({ message: "Not found" })));
 
@@ -188,7 +190,7 @@ export function createAgentApp(opts: {
   return app;
 }
 
-export function startAgent(cfg: { port: number; bind: string; tokenSha256: string; fixtureHost?: DemoFixtureHostId | null }) {
+export function startAgent(cfg: { port: number; bind: string; tokenSha256: string; fixtureHost?: DemoFixtureHostId | null | undefined }) {
   const app = createAgentApp({ tokenSha256: cfg.tokenSha256, fixtureHost: cfg.fixtureHost });
   const server = app.listen(cfg.port, cfg.bind, () => {
     if (cfg.fixtureHost) {

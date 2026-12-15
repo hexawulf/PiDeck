@@ -3,7 +3,7 @@
 # Description: Hub installation steps (preflight, packages, .env, Postgres,
 #              migrations, admin password, build, service, sudoers, health,
 #              summary) sourced by scripts/install.sh.
-# Modified:    2026-11-26
+# Modified:    2026-12-14
 
 # ── 1. preflight (read-only) ───────────────────────────────────────────
 MISSING_REQ=(); APT_PKGS=()
@@ -30,9 +30,9 @@ preflight() {
   printf '\n  %-14s %-18s %s\n' "TOOL" "STATUS" "NEEDED FOR"
   row() { printf '  %-14s %-18s %s\n' "$1" "$2" "$3"; }
   local nm; nm="$(node_major || true)"
-  if [ -z "$nm" ]; then row node "missing" "required (22.x)"; MISSING_REQ+=(node)
-  elif [ "$nm" -lt 22 ]; then row node "v$nm (too old)" "required (22.x)"; MISSING_REQ+=(node)
-  else row node "v$nm$([ "$nm" -gt 22 ] && echo ' (untested)')" "required"; fi
+  if [ -z "$nm" ]; then row node "missing" "required (22–24; 24 LTS recommended)"; MISSING_REQ+=(node)
+  elif [ "$nm" -lt 22 ] || [ "$nm" -gt 24 ]; then row node "v$nm (unsupported)" "required (22–24)"; MISSING_REQ+=(node)
+  else row node "v$nm" "supported (24 LTS recommended)"; fi
   if have npm; then row npm found required; else row npm missing required; MISSING_REQ+=(npm); fi
   if have git; then row git found required; else row git missing required; MISSING_REQ+=(git); fi
   if have curl; then row curl found "required (health check)"; else row curl missing required; APT_PKGS+=(curl); fi
@@ -47,7 +47,7 @@ preflight() {
   fi
   if [ "$MODE" = agent ]; then row systemd "$(have systemctl && echo found || echo missing)" "service pideck-agent"
   elif have pm2; then row pm2 found "service (default when installed)"
-  elif [ "$SERVICE" = pm2 ]; then row pm2 "from npm ci" "service: the repo's own pm2 (node_modules/.bin)"
+  elif [ "$SERVICE" = pm2 ]; then row pm2 missing "required on PATH (--service pm2)"; MISSING_REQ+=(pm2)
   else row pm2 "optional-missing" "service: systemd unless --service pm2"; fi
   if have docker; then row docker found "Apps › Docker"; else row docker "optional-missing" "Apps › Docker shows 'not available'"; fi
   if have sensors; then row lm-sensors found "CPU temperature fallback"; else row lm-sensors "optional-missing" "CPU temperature on non-Pi hosts"; APT_PKGS+=(lm-sensors); fi
@@ -60,15 +60,16 @@ preflight() {
   if [[ " ${MISSING_REQ[*]} " == *" node "* ]]; then
     cat <<'EOF'
 
-  Node.js 22.x is required. Install it from NodeSource with a signed apt
-  repository (review each step; nothing is piped into a shell):
+  Node.js 24 LTS is recommended (Node.js 22–24 are supported). Install it
+  from NodeSource with a signed apt repository (review each step; nothing is
+  piped into a shell):
 
     (
       tmpdir="$(mktemp -d)" && trap 'rm -rf "$tmpdir"' EXIT &&
       sudo install -d -m 0755 /etc/apt/keyrings &&
       curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$tmpdir/nodesource.gpg.key" &&
       sudo gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg "$tmpdir/nodesource.gpg.key" &&
-      printf '%s\n' "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > "$tmpdir/nodesource.list" &&
+      printf '%s\n' "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > "$tmpdir/nodesource.list" &&
       sudo install -m 0644 "$tmpdir/nodesource.list" /etc/apt/sources.list.d/nodesource.list &&
       sudo apt-get update && sudo apt-get install -y nodejs
     )
@@ -187,9 +188,7 @@ service() {
     none) info "not managing a service; start it with: cd $APP_DIR && node dist/index.js" ;;
     pm2)
       local pm2; pm2="$(pm2_bin)"
-      # pm2 is a dependency, so after npm ci the repo's copy is there.
-      [ -n "$pm2" ] || [ "$DRY_RUN" != 1 ] || pm2="$APP_DIR/node_modules/.bin/pm2"
-      [ -n "$pm2" ] || die "pm2 not found (npm i -g pm2, or --service systemd)"
+      [ -n "$pm2" ] || die "pm2 not found on PATH (npm i -g pm2, or --service systemd)"
       if pm2_has_pideck "$pm2"; then
         run "restart the existing pm2 app 'pideck'" "$pm2" restart pideck --update-env
       else

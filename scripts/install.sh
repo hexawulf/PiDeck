@@ -244,7 +244,12 @@ else
 fi
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pideck-install.XXXXXX")"
-trap 'rm -rf "$TMP_DIR"' EXIT
+# Wait for the tee behind stdout before exiting: without this the caller can
+# observe incompletely flushed terminal output right after this process exits
+# (load-dependent; the installer test harness reads stdout immediately). Close
+# our end of the tee pipe first (fd 3 = the original stdout), else tee never
+# sees EOF and the wait would hang — same pattern as install/update.sh.
+trap 'exec >&3 2>&3; wait "$TEE_PID" 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
 
 # ── identity ───────────────────────────────────────────────────────────
 RUN_USER="$(id -un)"

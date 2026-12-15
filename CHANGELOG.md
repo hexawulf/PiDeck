@@ -2,6 +2,25 @@
 
 All notable changes to PiDeck will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- OpenAPI 3.0 document (`docs/openapi.json`), generated from a Zod route registry; E2E validates every JSON response against it.
+- `docs/CONFIG.md` and `.env.example` are generated from one environment schema. Startup lists every invalid variable at once.
+- `PIDECK_DB_POOL_MAX` (default 10) for the hub's one shared PostgreSQL pool.
+- Weekly StrykerJS mutation tests for the security-critical server modules.
+
+### Changed
+- Node 24 LTS is the toolchain baseline; Node 22 to 24 are supported.
+- Tailwind 4, with no visual change.
+- One PostgreSQL driver (`pg`); `postgres` removed. pm2 is called through its CLI, so a pm2 install needs `pm2` on `PATH`.
+- Stricter TypeScript and ESLint rules, a dead-code gate, and sharded E2E in CI.
+
+### Fixed
+- Notification requests have one total deadline that includes DNS.
+- Power status answers `available: false` when `vcgencmd` fails.
+- The installer and uninstaller flush their log output before they exit.
+
 ## [3.2.1] - 2026-12-06
 
 ### Fixed

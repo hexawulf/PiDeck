@@ -23,7 +23,7 @@ flowchart LR
 | Browser | Same-origin `HttpOnly` `SameSite=Strict` cookie; never receives agent tokens or notification secrets | Call hub APIs; run authenticated hub actions |
 | Hub | Session auth, optional Firebase email allowlist, same-origin CSRF guard on mutations, strict CSP | Persist history/rollups/alerts/notifications/inventory; proxy allowlisted agent GETs; execute bounded hub actions |
 | Agent | Bearer token verified against SHA-256 digest (`timingSafeEqual`); ESLint-enforced no-DB boundary | Serve allowlisted GETs; redact secrets before returning log tails |
-| Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
+| Notification Egress | DNS resolved once, IP validated & pinned on socket, redirects blocked, 5s total deadline plus socket idle timeout, 4 KiB cap | Deliver alert open/resolve/test payloads to HTTPS public targets (RFC1918/ULA opt-in via `PIDECK_NOTIFY_ALLOW_PRIVATE=1`) |
 | PostgreSQL 18 | Hub process only; forward-only Drizzle migrations (`0000`–`0006`) | Store users, sessions, `historical_metrics`, `historical_rollups`, `alerts`, `alert_policies`, `quiet_windows`, `fleet_inventory_snapshots`, `notification_channels`, `notification_deliveries` |
 
 ## Sampling and 90-Day Hourly Rollups
@@ -75,7 +75,7 @@ stuck sampler or a dead hub alerts too. Delivery rows are written only on a chan
 
 ## Container Deployment & Fixture Agents
 
-- `Dockerfile` builds a multi-arch (`linux/amd64`, `linux/arm64`) non-root (`UID 10001`) image under `tini`, digest-pinned to `node:22-bookworm-slim`, stripping `npm`/`corepack`/`yarn` from the runtime layer.
+- `Dockerfile` builds a multi-arch (`linux/amd64`, `linux/arm64`) non-root (`UID 10001`) image under `tini`, digest-pinned to `node:24-bookworm-slim`, stripping `npm`/`corepack`/`yarn` from the runtime layer.
 - `compose.yaml` runs hub + PostgreSQL 18 bound to `127.0.0.1` (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges: true`).
 - `compose.host.yaml` mounts host `/proc` and `/sys` read-only via `PIDECK_PROC_ROOT` / `PIDECK_SYS_ROOT`, plus `/etc/hostname` and `/etc/os-release` via `PIDECK_HOST_ETC` (3.2.1). `server/services/host-view.ts` then reads the host's network namespace and mount table from `<proc>/1/{net,mounts}` and measures the host filesystem holding `/etc` with `statfs`, because the image has no `ip`/`ss` and `df`/`mount` would describe the container.
 - `compose.demo.yaml` boots a zero-config 4-host stack (`hub` + `pi-media`, `vps-edge`, `nas` running with `PIDECK_MODE=agent` and `PIDECK_AGENT_FIXTURE=<id>`). Fixture agents print a loud startup banner and return `fixture: true` in `/api/agent/info` so the UI badges them `synthetic`.
@@ -89,5 +89,6 @@ stuck sampler or a dead hub alerts too. Delivery rows are written only on a chan
 
 - `client/src/**` may never import from `server/**`.
 - `shared/**` may never import from `client/**` or `server/**`.
-- `server/agent.ts` and `server/services/agent-logs/**` may never import `db`, `storage`, `runtime`, `drizzle-orm`, `pg`, or `postgres`.
+- `server/agent.ts` and `server/services/agent-logs/**` may never import `db`, `storage`, `runtime`, `drizzle-orm`, or `pg`.
+- Hub database access uses one lazy `pg.Pool` (`server/pg-pool.ts`) shared by Drizzle (`node-postgres`), storage and `connect-pg-simple`; `PIDECK_DB_POOL_MAX` is its single size setting.
 - `server/routes.ts` is pure wiring; domain handlers live in `server/routes/*` and domain services in `server/services/*`.

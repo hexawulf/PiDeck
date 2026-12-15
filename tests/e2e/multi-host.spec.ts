@@ -18,7 +18,13 @@ const card = (page: Page, id: string) => page.locator(`[data-widget="${id}"]`);
 
 test.describe("multi-host", () => {
   test("switch host from the header: remote cards render the agent's data", async ({ page }) => {
+    // The switcher list renders from the GET /api/hosts response; wait for that
+    // response (not a fixed timeout) so the count below is measured on data.
+    const hostsLoaded = page.waitForResponse(
+      (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/hosts" && r.ok(),
+    );
     await page.goto("/dashboard");
+    await hostsLoaded;
     await openSwitcher(page);
     const links = switcher(page).locator("a[data-host]");
     await expect(links).toHaveCount(4); // local + 3 configured hosts

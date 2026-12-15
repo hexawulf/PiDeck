@@ -4,12 +4,11 @@ import type { Server } from "node:http";
 
 // Agent mode must never touch the database: importing ./storage fails this
 // file outright, and any Pool / postgres client / getDb() call is recorded.
-const touched = vi.hoisted(() => ({ pgPool: 0, postgres: 0, getDb: 0 }));
+const touched = vi.hoisted(() => ({ pgPool: 0, getDb: 0 }));
 vi.mock("../../server/storage", () => {
   throw new Error("agent mode imported server/storage");
 });
 vi.mock("pg", () => ({ default: { Pool: vi.fn(() => { touched.pgPool++; }) }, Pool: vi.fn(() => { touched.pgPool++; }) }));
-vi.mock("postgres", () => ({ default: vi.fn(() => { touched.postgres++; }) }));
 vi.mock("../../server/db", () => ({ getDb: () => { touched.getDb++; throw new Error("agent touched the DB"); } }));
 
 import { createAgentApp } from "../../server/agent";
@@ -137,7 +136,7 @@ describe("agent HTTP", () => {
     expect(res.headers.get("x-powered-by")).toBeNull();
   });
   it("never touched the database or imported storage", () => {
-    expect(touched).toEqual({ pgPool: 0, postgres: 0, getDb: 0 });
+    expect(touched).toEqual({ pgPool: 0, getDb: 0 });
   });
   it("rate-limits failed attempts per address; a correct token still gets through and clears it", async () => {
     for (let i = 0; i < 6; i++) await get("/api/agent/info", "wrong-token-but-long-enough");

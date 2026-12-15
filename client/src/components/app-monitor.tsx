@@ -176,7 +176,7 @@ export default function AppMonitor() {
              <Button
                variant="outline"
                size="sm"
-               onClick={() => dockerContainers.refetch()}
+               onClick={() => void dockerContainers.refetch()}
                className="bg-pi-darker hover:bg-pi-card-hover border-pi-border"
                disabled={dockerContainers.isLoading}
              >
@@ -228,7 +228,7 @@ export default function AppMonitor() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => copyToClipboard(container.name)}
+                            onClick={() => void copyToClipboard(container.name)}
                             aria-label={`Copy ${container.name}`}
                             className="p-1 h-auto opacity-50 hover:opacity-100"
                           >
@@ -260,7 +260,7 @@ export default function AppMonitor() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleContainerAction('restart', container.id, container.name)}
+                            onClick={() => void handleContainerAction('restart', container.id, container.name)}
                             disabled={isContainerActionPending}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
@@ -272,7 +272,7 @@ export default function AppMonitor() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleContainerAction('start', container.id, container.name)}
+                            onClick={() => void handleContainerAction('start', container.id, container.name)}
                             disabled={isContainerActionPending}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
@@ -281,7 +281,7 @@ export default function AppMonitor() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleContainerAction('restart', container.id, container.name)}
+                            onClick={() => void handleContainerAction('restart', container.id, container.name)}
                             disabled={isContainerActionPending}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
@@ -311,7 +311,7 @@ export default function AppMonitor() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => pm2Processes.refetch()}
+              onClick={() => void pm2Processes.refetch()}
               className="bg-pi-darker hover:bg-pi-card-hover border-pi-border"
               disabled={pm2Processes.isLoading}
             >
@@ -365,7 +365,7 @@ export default function AppMonitor() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleProcessAction('restart', process.name)}
+                      onClick={() => void handleProcessAction('restart', process.name)}
                       disabled={isProcessActionPending}
                       className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                     >

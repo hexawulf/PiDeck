@@ -20,12 +20,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** migrations/ next to this checkout: scripts/, server/ and dist/ are all one level below the root. */
-export const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
+const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 export const MIGRATIONS_TABLE = "__drizzle_migrations";
 /** Tables every pre-migrations PiDeck database has (what migrations/0000 creates). */
-export const BASELINE_TABLES = ["users", "sessions", "historical_metrics"];
+const BASELINE_TABLES = ["users", "sessions", "historical_metrics"];
 /** pg_advisory_lock key ("PiDeck migrate"); distinct from the sampler's key. */
-export const MIGRATE_LOCK_KEY = 0x506944656b6d;
+const MIGRATE_LOCK_KEY = 0x506944656b6d;
 
 /** Every migration in the journal, in order: { idx, tag, when, hash, statements }. */
 export function readMigrations(dir = MIGRATIONS_DIR) {

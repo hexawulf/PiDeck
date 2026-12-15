@@ -157,7 +157,7 @@ export default function Login() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={handleGoogleLogin}
+                  onClick={() => void handleGoogleLogin()}
                   disabled={isBusy}
                   className="w-full flex items-center justify-center gap-3 py-3 px-4 border-pi-border bg-pi-darker hover:bg-pi-card text-pi-text transition-colors duration-200"
                 >
@@ -178,7 +178,7 @@ export default function Login() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
               <div>
                 <Label className="block text-sm font-medium pi-text-muted mb-2">
                   {firebaseEnabled ? "Local Admin Password (Break-Glass)" : "Password"}

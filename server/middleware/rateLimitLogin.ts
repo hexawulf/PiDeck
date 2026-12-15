@@ -5,7 +5,7 @@ import { sanitizeLogValue } from '../services/log-sanitize';
 
 const WINDOW_MS = 10 * 60 * 1000; // 10 min
 const MAX_ATTEMPTS = 10;
-export const MAX_RATE_LIMIT_ENTRIES = 10_000;
+const MAX_RATE_LIMIT_ENTRIES = 10_000;
 
 /**
  * The address the limit is counted against. CF-Connecting-IP only counts

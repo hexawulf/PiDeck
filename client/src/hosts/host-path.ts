@@ -7,7 +7,7 @@ export const LOCAL_HOST = "local";
 export const HOST_ID_RE = /^[a-z0-9-]{1,32}$/;
 
 /** Tabs every remote host has (Cron and Settings are the hub's own). */
-export const REMOTE_TABS = ["dashboard", "apps"] as const;
+const REMOTE_TABS = ["dashboard", "apps"] as const;
 /** A remote host's tabs: + Logs when its agent serves remote logs (2.6, capabilities.logs). */
 export const remoteTabs = (logs: boolean | undefined): readonly string[] => (logs ? [...REMOTE_TABS, "logs"] : REMOTE_TABS);
 

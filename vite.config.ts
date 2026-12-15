@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { fileURLToPath } from "url";
 // Imported (not read from disk): server/vite.ts bundles this file into dist/index.js,
@@ -15,7 +16,7 @@ export default defineConfig({
   // …and for its release date (package.json "releaseDate"; tests/unit/release.test.ts ties both to the changelog).
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __RELEASE_DATE__: JSON.stringify(pkg.releaseDate) },
   root: path.resolve(__dirname, "client"),
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "client", "src"),

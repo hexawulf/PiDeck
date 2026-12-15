@@ -4,8 +4,8 @@ import type { User } from "@shared/schema"; // Import User type
 
 interface ValidationResult {
   isValid: boolean;
-  user?: User | null; // Use specific User type, allow null
-  error?: string;     // Implicitly string | undefined
+  user?: User | null | undefined; // Use specific User type, allow null
+  error?: string | undefined;     // Implicitly string | undefined
 }
 
 export class AuthService {

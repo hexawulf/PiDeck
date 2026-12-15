@@ -106,6 +106,26 @@ describe("host-command caching & concurrency guards (API-005)", () => {
     expect(calls).toBe(2);
   });
 
+  it("returns the standard unavailable shape when vcgencmd cannot read power status", async () => {
+    const handler = createPowerStatusHandler({
+      isDsm: () => false,
+      hasTool: () => true,
+      runVcgencmd: (cmd, cb) => {
+        if (cmd.includes("get_throttled")) cb(new Error("command failed"), "");
+        else cb(null, "volt=1.20V");
+      },
+    });
+
+    const res = makeRes();
+    handler({} as Request, res as unknown as Response);
+    await res.done;
+    expect(res.body).toEqual({
+      available: false,
+      reason: "not-supported",
+      message: "Raspberry Pi power status could not be read (vcgencmd get_throttled failed).",
+    });
+  });
+
   it("rejects malformed hostlog IDs before scanning", () => {
     expect(LOG_ID_RE.test("nginx_access")).toBe(true);
     expect(LOG_ID_RE.test("app-1_out")).toBe(true);

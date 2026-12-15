@@ -25,13 +25,12 @@ import {
   getProcessList,
   getTopProcesses,
   parsePsLine,
-  type PsRow,
   type RateBaseline,
 } from "./system/metrics";
 import { getPM2Processes, pm2Action, Pm2ActionError, pm2SelfName } from "./system/pm2";
 import { restartDockerContainer, startDockerContainer, stopDockerContainer } from "./system/docker-actions";
 
-export { Pm2ActionError, pm2SelfName, createRateBaseline, parsePsLine, type PsRow, type RateBaseline };
+export { Pm2ActionError, pm2SelfName, createRateBaseline, parsePsLine, type RateBaseline };
 
 const clientBaseline = createRateBaseline();
 

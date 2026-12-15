@@ -47,6 +47,27 @@ describe("scripts/check-public-leaks.sh", () => {
     );
   });
 
+  it("stores only well-formed SHA-256 fingerprints (a malformed one never matches)", () => {
+    const block = /const forbidden = new Set\(\[([\s\S]*?)\]\)/.exec(fs.readFileSync(SCRIPT, "utf8"))![1];
+    const fingerprints = [...block.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(fingerprints.length).toBeGreaterThan(0);
+    for (const f of fingerprints) expect(f).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("blocks a fingerprinted hostname without revealing it and accepts synthetic fleet names", () => {
+    const forbidden = ["pi", "apps", "2"].join("");
+    withTempFile(`host=${forbidden}\n`, (file) => {
+      const res = runGuard([file]);
+      expect(res.ok, res.output).toBe(false);
+      expect(res.output).toContain("salted SHA-256");
+      expect(res.output).not.toContain(forbidden);
+    });
+    withTempFile("host=pi-media\n", (file) => {
+      const res = runGuard([file]);
+      expect(res.ok, res.output).toBe(true);
+    });
+  });
+
   it("fails on private 192.168.x.x IPv4 addresses", () => {
     const privateIp = ["192", "168", "99", "10"].join(".");
     withTempFile(`PIDECK_AGENT_BIND=${privateIp}\n`, (file) => {

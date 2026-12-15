@@ -52,7 +52,55 @@ if [ -n "$home_hits" ]; then
   status=1
 fi
 
-# 3) Non-allowlisted e-mail addresses (ignore systemd unit@instance.service & package/digest refs)
+# 3) Forbidden deployment hostnames, stored only as salted SHA-256 fingerprints.
+#    The guard reports the fingerprint and location, never the matched token.
+hostname_hits="$(node - "$ROOT" "${FILES[@]}" <<'NODE'
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = process.argv[2];
+const salt = "pideck-public-hostname-guard-v1";
+const forbidden = new Set([
+  "1ef5c9bab90d888aec00b8385212e5655a00512188f27a861602c89746a8d737",
+  "0e039269d05412f7b04de7702c1162f7121fef601cc8f937f712a1e82030a382",
+  "c988018716ad57d9628b373b5e9cdab2308d74124afe3e058b4cbaffa1631032",
+  "f49d14e9b35b860b34c69f987286ce82f51e43ecf613eb73ac70c56e6aacc71f",
+  "622b21e0d87956bda0a472534764fa788231b16d69c1e0c2974127bd700bd635",
+  "f5005dc1e5905f7e3733fa430b076e5eaacdaccc0e5d2a02a9c5f2f1adb2465f",
+  "78490b0ff5b2db4872b7463c8b9edad9d4bdab9200be7afbf690d3e0a3cbe3a2",
+  "3585f75f8d1e044295161e9aac06a1d3e4171cb04fad48104657c0459ef4c517",
+  "3848c4e23313e931d762dbf57afba175b950e9cb6cd6857c4970075f746a9ecd",
+  "c9e9b6ce128233d7258d63f0423805cbd683eb7294e539b78ca9163abce86489",
+  "eb7baf0e77ad12f55be872daa5f2f671bb5950e20bf4adba48f1d3b00324ac9c",
+  "244df23b2c9300e371de714f89df87240a4921c9db869e58991f8bddce76c7d4",
+  "358365a99e1171a8f5be6e0bd51ba63965312a9b252b08fcd1f49d8f095f7ac9",
+  "a84cd6cdd088d653b4d80cc8520220b393ff592d853c08be9b801003297a0ca3",
+  "e33121a2f9bb263a0f78338c62b72742f813d98b5cf39f0b33cbef764b790de7",
+  "9cae26370936ee231ae42a85a206668d24bb47ca9baf304ea696579b9574cabb",
+  "c89b351c94e9d396c5ac04c05d85f1b8152911ec470ddd472237fdb32473b363",
+]);
+for (const file of process.argv.slice(3)) {
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  lines.forEach((line, index) => {
+    if (line.includes("leak-ok")) return;
+    for (const match of line.matchAll(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/g)) {
+      const token = match[0].toLowerCase();
+      const fingerprint = crypto.createHash("sha256").update(`${salt}:${token}`).digest("hex");
+      if (forbidden.has(fingerprint)) {
+        console.log(`${path.relative(root, file)}:${index + 1}: salted SHA-256 ${fingerprint}`);
+      }
+    }
+  });
+}
+NODE
+)"
+if [ -n "$hostname_hits" ]; then
+  printf '%s\n' "${RED}Forbidden hostname found (salted SHA-256 fingerprint shown; token suppressed):${RST}"
+  printf '%s\n' "$hostname_hits"
+  status=1
+fi
+
+# 4) Non-allowlisted e-mail addresses (ignore systemd unit@instance.service & package/digest refs)
 email_hits="$(grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "${FILES[@]}" 2>/dev/null \
   | grep -vE '@[A-Za-z0-9.-]+\.(service|socket|timer|target|mount|slice)\b' \
   | grep -vE 'dev@0xwulf\.dev' \
