@@ -17,6 +17,9 @@ All notable changes to PiDeck will be documented in this file.
 - The All hosts page renders tiles in batches of 30 above 30 hosts (sentinel scrolls the next batch in) and no longer does an O(n²) lookup per tile.
 - `/demo?hosts=N` renders a synthetic fleet of N hosts (4 standard + `demo-NN` scale hosts reusing the fixture models); the value is clamped (text -> 4, 0/-1 -> 4, 1e9 -> 100) and deterministic.
 
+### Changed
+- S4 static serving: the build writes `.br` and `.gz` copies next to every compressible file under `public/assets` (`scripts/precompress-assets.mjs`, wired into `build:client` and the e2e server; idempotent, skips files under 1 KB), and `/assets` requests are served from the best copy the client accepts — `Content-Encoding`, `Vary: Accept-Encoding`, original-file `Content-Type`, representation-correct `Content-Length` and single/suffix Range (206/416), HEAD, no ETag, `immutable` cache. `/api` keeps `Cache-Control: no-store` and now sends no ETag either (`app.disable("etag")`). The installer, the Docker image and `scripts/prune-dist.mjs` all carry the extra files through (tested).
+
 ### Added
 - Perf harness (`scripts/perf/`, `npm run perf:lab`): Playwright + CDP on `/demo` with a fixed clock and seed at 4× CPU and Fast 3G (median of N runs: LCP, FCP, TBT, scripted INP, JS heap, CSP reports), plus a request/byte counter on a signed-in `/dashboard` against a scratch hub. Writes one JSON report (`perf/baseline-3.3.0.json` on v3.3.0). CI job `perf-lab` runs it as a report artifact, not a gate; the bundle regression gate stays in `check-and-test` (`check:bundle`, budgets = measured + 5%).
 

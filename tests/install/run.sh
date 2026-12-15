@@ -113,7 +113,7 @@ EOF
 echo "npm \$*" >> "$S/calls"
 case "\$1" in
   ci) mkdir -p node_modules ;;
-  run) [ "\$2" = build ] && mkdir -p dist && echo "build \$(date +%s%N)" > dist/index.js ;;
+  run) [ "\$2" = build ] && mkdir -p dist/public/assets && echo "build \$(date +%s%N)" > dist/index.js && echo fake > dist/public/assets/fake-1.js && echo gz > dist/public/assets/fake-1.js.gz && echo br > dist/public/assets/fake-1.js.br ;;
 esac
 EOF
   stub npx <<EOF
@@ -369,6 +369,7 @@ inst "${STD[@]}" || bad "install exit $?"
 inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
 check "pulled the new commit" grep -q '// v2' "$APP/ecosystem.config.cjs"
 check "dist backed up to ~/backups/pideck-dist-<ts>" bash -c "ls '$W'/home/backups/pideck-dist-*/dist/index.js >/dev/null"
+check "S4: precompressed asset copies (.gz/.br) are backed up with dist/" bash -c "ls '$W'/home/backups/pideck-dist-*/dist/public/assets/fake-1.js.br >/dev/null && ls '$W'/home/backups/pideck-dist-*/dist/public/assets/fake-1.js.gz >/dev/null"
 check "npm ci + build + pm2 restart" bash -c "grep -q '^npm ci' '$W/state/calls' && grep -q '^npm run build' '$W/state/calls' && grep -q '^pm2 restart pideck' '$W/state/calls'"
 check "prints the rollback command" grep -q 'git reset --keep' "$W/out"
 line() { grep -nx "$1" "$W/state/calls" | head -n 1 | cut -d: -f1; }
