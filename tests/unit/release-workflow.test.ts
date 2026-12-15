@@ -58,10 +58,24 @@ describe("release and CI container supply-chain contract", () => {
     expect(NVMRC.trim()).toBe("24");
     expect(PACKAGE.engines?.node).toBe(">=22 <25");
     expect(PACKAGE.devDependencies["@types/node"]).toMatch(/^\^24\./);
-    // check-and-test, the two e2e shards (one job, matrix) and e2e-merge-reports
+    // check-and-test, e2e-shard (one job, matrix) and e2e (report merge + gate)
     expect(CI.match(/node-version:\s*24/g)).toHaveLength(3);
     expect(RELEASE).toMatch(/node-version:\s*24/);
     expect(MUTATION).toMatch(/node-version:\s*24/);
+  });
+
+  it("keeps the required check names check-and-test, e2e and docker, with e2e gating every shard", () => {
+    // The main ruleset requires these exact contexts; a matrix job reports as "name (value)".
+    const job = (name: string) => new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z][\\w-]*:\\n|(?![\\s\\S]))`, "m").exec(CI)?.[1];
+    for (const name of ["check-and-test", "e2e", "docker"]) {
+      expect(job(name), `ci.yml needs a ${name} job`).toBeDefined();
+      expect(job(name), `${name} must not be a matrix`).not.toMatch(/^\s+matrix:/m);
+    }
+    const gate = job("e2e")!;
+    expect(gate).toMatch(/needs: \[e2e-shard\]/);
+    expect(gate).toMatch(/if: \$\{\{ always\(\) \}\}/);
+    expect(gate).toContain("needs.e2e-shard.result");
+    expect(gate).toContain('test "$SHARD_RESULT" = success');
   });
 
   it("runs StrykerJS mutation testing weekly with a score floor and a report artifact", () => {
