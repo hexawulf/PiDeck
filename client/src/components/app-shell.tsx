@@ -76,6 +76,52 @@ export function AlertToasts() {
   return null;
 }
 
+/**
+ * Header status (online dot + uptime) owns the 5 s /api/system/info poll itself,
+ * so AppShell does not re-render the whole tab tree on every poll (S6).
+ */
+function HeaderStatus() {
+  const systemInfo = useSystemInfo();
+  return (
+    <div className="hidden items-center space-x-4 md:flex">
+      <div className="flex items-center space-x-2">
+        <div className="h-2 w-2 animate-pulse rounded-full bg-pi-success" />
+        <span className="whitespace-nowrap text-sm pi-text-muted">System Online</span>
+      </div>
+      {systemInfo.data?.uptime && (
+        <div className="hidden whitespace-nowrap text-sm pi-text-muted xl:block" title={`Uptime: ${systemInfo.data.uptime}`} data-testid="header-uptime">
+          Up {compactUptime(systemInfo.data.uptime)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Refresh button owns its own /api/system/info subscription for the spin state (S6). */
+function RefreshButton({ onRefresh }: { onRefresh: () => void }) {
+  const systemInfo = useSystemInfo();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRefresh}
+          className={iconButton}
+          aria-label="Refresh"
+          title="Refresh all metrics"
+          disabled={systemInfo.isFetching}
+        >
+          <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <p>Refresh metrics</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 const iconButton = "p-2 bg-transparent hover:bg-pi-card-hover border-pi-border";
 
 /**
@@ -85,7 +131,6 @@ const iconButton = "p-2 bg-transparent hover:bg-pi-card-hover border-pi-border";
 /** "hosts" = the All hosts overview (/hosts): the hub's page, no tab selected. */
 export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
   const { logout, isLogoutPending, user } = useAuth();
-  const systemInfo = useSystemInfo();
   const refreshAll = useRefreshAll();
   const host = useHost();
   const hostSummary = useHostSummary(host.id);
@@ -159,17 +204,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
               </span>
             </div>
 
-            <div className="hidden items-center space-x-4 md:flex">
-              <div className="flex items-center space-x-2">
-                <div className="h-2 w-2 animate-pulse rounded-full bg-pi-success" />
-                <span className="whitespace-nowrap text-sm pi-text-muted">System Online</span>
-              </div>
-              {systemInfo.data?.uptime && (
-                <div className="hidden whitespace-nowrap text-sm pi-text-muted xl:block" title={`Uptime: ${systemInfo.data.uptime}`} data-testid="header-uptime">
-                  Up {compactUptime(systemInfo.data.uptime)}
-                </div>
-              )}
-            </div>
+            <HeaderStatus />
 
             <div className="flex items-center space-x-2 sm:space-x-3">
               <PaletteButton onOpen={commands.openPalette} />
@@ -195,24 +230,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
                   </TooltipContent>
                 </Tooltip>
               </span>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void refreshAll()}
-                    className={iconButton}
-                    aria-label="Refresh"
-                    title="Refresh all metrics"
-                    disabled={systemInfo.isFetching}
-                  >
-                    <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Refresh metrics</p>
-                </TooltipContent>
-              </Tooltip>
+              <RefreshButton onRefresh={() => void refreshAll()} />
               <div className="relative xl:hidden" ref={moreRef}>
                 <Button
                   type="button"

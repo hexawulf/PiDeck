@@ -341,7 +341,7 @@ export function parseImport(
     // "Invalid input"; keep the classic wording the UI/tests show.
     const message =
       issue.code === "unrecognized_keys" && "keys" in issue
-        ? `Unrecognized key: ${(issue.keys as string[]).map((k) => `\"${k}\"`).join(", ")}`
+        ? `Unrecognized key: ${(issue.keys as string[]).map((k) => `"${k}"`).join(", ")}`
         : issue.message;
     return { ok: false, error: `${issue.path.join(".") || "(root)"}: ${message}` };
   }

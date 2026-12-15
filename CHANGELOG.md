@@ -12,6 +12,11 @@ All notable changes to PiDeck will be documented in this file.
 ### Fixed
 - `check:knip` again: three perf-harness exports (`PERF_DB_NAME`, `runLabOnce`, `medianOf`) that were only used inside their own modules are no longer exported.
 
+### Changed
+- Fewer wasted renders per poll (S6): the app shell no longer subscribes to the 5 s `/api/system/info` poll itself — the header status and refresh button own that subscription — so a poll no longer re-renders the whole tab tree. Measured with a React Profiler in a profiling build (never shipped; `PIDeck_PROFILE=1`, commit log on `window.__pideckCommits`, counted by `scripts/perf/render-count.mjs`): `/dashboard` 2.86 -> 2.00 commits per 5 s window, largest commit 181.5 -> 66.8 ms; `/demo` 5.14 -> 3.57; `/demo/hosts?hosts=50` 5.43 -> 3.57.
+- The All hosts page renders tiles in batches of 30 above 30 hosts (sentinel scrolls the next batch in) and no longer does an O(n²) lookup per tile.
+- `/demo?hosts=N` renders a synthetic fleet of N hosts (4 standard + `demo-NN` scale hosts reusing the fixture models); the value is clamped (text -> 4, 0/-1 -> 4, 1e9 -> 100) and deterministic.
+
 ### Added
 - Perf harness (`scripts/perf/`, `npm run perf:lab`): Playwright + CDP on `/demo` with a fixed clock and seed at 4× CPU and Fast 3G (median of N runs: LCP, FCP, TBT, scripted INP, JS heap, CSP reports), plus a request/byte counter on a signed-in `/dashboard` against a scratch hub. Writes one JSON report (`perf/baseline-3.3.0.json` on v3.3.0). CI job `perf-lab` runs it as a report artifact, not a gate; the bundle regression gate stays in `check-and-test` (`check:bundle`, budgets = measured + 5%).
 
