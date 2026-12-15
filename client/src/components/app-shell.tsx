@@ -3,10 +3,8 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Clock, FileText, Grid, KeySquare, LogOut, MoreVertical, RefreshCw, Server, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
-import AboutModal from "@/components/modals/about-modal";
 import { RefreshControl } from "@/components/refresh-control";
 import { PaletteButton, useCommandCenter } from "@/components/command-center";
 import { useAuth } from "@/hooks/use-auth";
@@ -15,7 +13,6 @@ import { useRefreshAll } from "@/hooks/use-refresh-all";
 import { useSystemInfo } from "@/hooks/use-system-info";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { DbMigrationBanner } from "@/components/db-migration-banner";
 import { HostSwitcher } from "@/components/host-switcher";
 import { useHost, useHostSummary, useHosts } from "@/hosts/HostProvider";
 import { compactUptime } from "@/lib/format";
@@ -29,6 +26,15 @@ const CronManager = lazy(() => import("@/components/cron-manager"));
 const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
+// Rarely used, heavier parts (S8): the About dialog pulls in radix-dialog, the
+// migration banner its own chunk — both load only when actually rendered.
+const AboutModal = lazy(() => import("@/components/modals/about-modal"));
+const DbMigrationBanner = lazy(() =>
+  import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
+);
+// Toast outlet loads on demand (S8): the toast store in use-toast is module-level,
+// so a toast fired before the chunk arrives is rendered when the Toaster mounts.
+const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
 
 const TABS = [
   { id: "dashboard", label: "Dashboard", icon: Activity, component: Dashboard },
@@ -126,7 +132,9 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
 
   return (
     <TooltipProvider>
-      <Toaster />
+      <Suspense fallback={null}>
+        <Toaster />
+      </Suspense>
       <div className="min-h-screen bg-pi-dark">
       <AlertToasts />
       <header className="z-10 w-full bg-pi-dark px-4 py-3 text-pi-text shadow-md">
@@ -167,7 +175,9 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
               <PaletteButton onOpen={commands.openPalette} />
               <RefreshControl />
               <span className="hidden xl:inline-flex">
-                <AboutModal />
+                <Suspense fallback={null}>
+                  <AboutModal />
+                </Suspense>
               </span>
               <ThemeToggle />
               {/* Full icon bar at xl (>=1280px); below xl secondary actions collapse into More menu. */}
@@ -227,7 +237,9 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
                   >
                     <div className="flex items-center justify-between px-2 py-1 text-sm text-pi-text">
                       <span>About</span>
-                      <AboutModal />
+                      <Suspense fallback={null}>
+                        <AboutModal />
+                      </Suspense>
                     </div>
                     <Link
                       href="/settings"
@@ -264,7 +276,11 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
         </div>
       </header>
 
-      {user?.maintenance?.dbMigrationsPending && <DbMigrationBanner />}
+      {user?.maintenance?.dbMigrationsPending && (
+        <Suspense fallback={null}>
+          <DbMigrationBanner />
+        </Suspense>
+      )}
       {user?.defaultPassword && (
         <div role="status" className="mx-4 mt-4 max-w-[78rem] rounded-xl xl:mx-auto border border-pi-warning px-4 py-2 text-center text-sm text-pi-text" data-testid="default-password-banner">
           The admin password is still the default (<code>admin</code>).{" "}

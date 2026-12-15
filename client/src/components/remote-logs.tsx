@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 import { AlertCircle, Box, FileText, Pin, PinOff, RefreshCw, ScrollText, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadLogButton } from "@/components/logview/download-log-button";
@@ -27,15 +27,15 @@ const sourceSchema = z.object({
   label: z.string(),
   kind: z.enum(["file", "journal", "docker"]),
   readable: z.boolean(),
-  hint: z.string().optional(),
-  size: z.number().optional(),
-  mtime: z.string().optional(),
-  state: z.string().optional(),
-  image: z.string().optional(),
+  hint: z.optional(z.string()),
+  size: z.optional(z.number()),
+  mtime: z.optional(z.string()),
+  state: z.optional(z.string()),
+  image: z.optional(z.string()),
 });
 const listSchema = z.object({
   sources: z.array(sourceSchema),
-  docker: z.object({ enabled: z.boolean(), reachable: z.boolean(), hint: z.string().optional() }),
+  docker: z.object({ enabled: z.boolean(), reachable: z.boolean(), hint: z.optional(z.string()) }),
 });
 const tailSchema = z.object({
   id: z.string(),
@@ -43,7 +43,7 @@ const tailSchema = z.object({
   lines: z.array(z.string()),
   truncated: z.boolean(),
   redacted: z.number(),
-  redactedLines: z.array(z.number()).optional(),
+  redactedLines: z.optional(z.array(z.number())),
 });
 type Source = z.infer<typeof sourceSchema>;
 

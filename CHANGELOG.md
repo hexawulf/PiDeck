@@ -6,6 +6,11 @@ All notable changes to PiDeck will be documented in this file.
 
 ### Changed
 - History charts render with uPlot (canvas) instead of recharts behind one `TimeSeriesChart`: same data, ranges, gaps, units, colours and legend, plus a synced crosshair across the charts of a host, drag-to-zoom with a reset button, a data-table view and an aria summary. The lazy chart chunk drops from 116.4 KB to 23.6 KB gz; recharts is gone from the lockfile.
+- The client shell builds every schema with `zod/mini` (jitless by design, ~38 KB raw instead of ~500 KB of classic zod) and exports them cast to the classic `ZodType`, so `server/openapi-contract.ts` and `docs/openapi.json` are byte-identical and every widget answer is still validated at runtime. No CSP report (mini never probes `new Function`). Initial JS drops to 89.3 KB gz on `/`, 160.3 on `/demo`, 152.4 on `/dashboard` (budgets tightened to the 95/170/160 targets).
+- The theme toggle renders a plain button with pre-resolved classes, keeping tailwind-merge off the public landing path; the toast outlet, the DB-migration banner, the About dialog, the update-system confirm dialog and the edit-mode widget list load on demand via `React.lazy`. Keys typed while the palette chunk is still loading are buffered and seeded into its input, so the first keystroke is never lost.
+
+### Fixed
+- `check:knip` again: three perf-harness exports (`PERF_DB_NAME`, `runLabOnce`, `medianOf`) that were only used inside their own modules are no longer exported.
 
 ### Added
 - Perf harness (`scripts/perf/`, `npm run perf:lab`): Playwright + CDP on `/demo` with a fixed clock and seed at 4× CPU and Fast 3G (median of N runs: LCP, FCP, TBT, scripted INP, JS heap, CSP reports), plus a request/byte counter on a signed-in `/dashboard` against a scratch hub. Writes one JSON report (`perf/baseline-3.3.0.json` on v3.3.0). CI job `perf-lab` runs it as a report artifact, not a gate; the bundle regression gate stays in `check-and-test` (`check:bundle`, budgets = measured + 5%).

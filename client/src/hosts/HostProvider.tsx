@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 import { useRefetch } from "@/hooks/useRefetch";
 import { isLocalHost, LOCAL_HOST } from "./host-path";
@@ -10,28 +10,26 @@ import { isLocalHost, LOCAL_HOST } from "./host-path";
 // per-host query builds its path with apiPath(host.id, …) and puts the host
 // id in its query key, so caches never mix hosts.
 
-export const hostSummarySchema = z
-  .object({
+export const hostSummarySchema = z.strictObject({
     id: z.string(),
     label: z.string(),
     local: z.boolean(),
     status: z.enum(["online", "offline", "auth-error", "version-mismatch"]),
-    version: z.string().nullable(),
-    lastSeen: z.string().nullable(),
+    version: z.nullable(z.string()),
+    lastSeen: z.nullable(z.string()),
     /** "unsupported" = agent < 2.5: no history until it's updated (amber). Optional: a 2.4 hub doesn't send it. */
-    history: z.enum(["ok", "unsupported", "unknown"]).optional(),
+    history: z.optional(z.enum(["ok", "unsupported", "unknown"])),
     /** The agent serves remote logs (2.6+, PIDECK_AGENT_LOGS=on): the Logs tab shows for it. Optional: older hubs don't send it. */
-    logs: z.boolean().optional(),
+    logs: z.optional(z.boolean()),
     /** The agent serves /api/services (2.8+): the Services card; older agents show "update the agent". */
-    services: z.boolean().optional(),
+    services: z.optional(z.boolean()),
     /** Synthetic fixture agent (PIDECK_AGENT_FIXTURE). */
-    fixture: z.boolean().optional(),
+    fixture: z.optional(z.boolean()),
     /** Protocol and individual read-only capabilities (absent on older hubs). */
-    protocolVersion: z.number().int().positive().nullable().optional(),
-    capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }).optional(),
-    platform: z.object({ os: z.string().nullable(), kernel: z.string().nullable(), architecture: z.string().nullable() }).optional(),
-  })
-  .strict();
+    protocolVersion: z.optional(z.nullable(z.number().check(z.int(), z.positive()))),
+    capabilities: z.optional(z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() })),
+    platform: z.optional(z.object({ os: z.nullable(z.string()), kernel: z.nullable(z.string()), architecture: z.nullable(z.string()) })),
+  });
 export const hostsSchema = z.array(hostSummarySchema);
 export type HostSummary = z.infer<typeof hostSummarySchema>;
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 
 // Alerts are raised by the hub's 60s sampler for every host
@@ -17,8 +17,8 @@ export const alertSchema = z.object({
   severity: z.string(),
   message: z.string(),
   startedAt: z.string(),
-  resolvedAt: z.string().nullable(),
-  suppressed: z.boolean().optional(),
+  resolvedAt: z.nullable(z.string()),
+  suppressed: z.optional(z.boolean()),
 });
 export type AlertView = z.infer<typeof alertSchema>;
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });

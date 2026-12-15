@@ -1,17 +1,16 @@
-// The one place the browser code gets `z` from.
+// Classic zod for SERVER-ONLY shared modules (shared/schema.ts via drizzle-zod,
+// shared/request-schemas.ts). Browser code must not import this: it would pull
+// the classic runtime (500 KB) into the client bundle and its parser compiles
+// with `new Function`, which the CSP without `unsafe-eval` blocks (every page
+// load would report a violation to /csp-report).
 //
-// zod 4 compiles object parsers with `new Function` when it can, and finds
-// out by trying, once, when the first object schema is *constructed*.
-// PiDeck enforces a CSP without `unsafe-eval`: the attempt is blocked
-// (harmless), but every page load would report a violation to /csp-report.
-// `jitless` skips the probe and the compiled path.
+// Browser code builds schemas with `import { z } from "zod/mini"` instead
+// (shared/api-schemas.ts, client prefs/hosts/widgets). Mini is jitless by
+// design, so no CSP issue and no probe. Type-only imports
+// (`import type { z } from "zod"`) are fine anywhere — they are erased.
 //
-// It has to be set before any schema exists. Module order across bundler
-// chunks does not guarantee that for a side-effect import in main.tsx (the
-// first attempt failed that way), but a module always runs after the modules
-// it imports: so every file that builds schemas imports `z` from here.
-// Type-only imports (`import type { z } from "zod"`) are fine anywhere.
-// The server keeps the default: Node has no CSP.
+// The guard below stays for safety: if a classic schema is ever constructed in
+// a browser bundle again, `jitless` keeps it working and CSP-clean.
 import { z } from "zod";
 
 if (typeof window !== "undefined") z.config({ jitless: true });

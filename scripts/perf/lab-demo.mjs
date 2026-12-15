@@ -59,7 +59,7 @@ window.__perf.snapshot = () => {
  * The scripted interactions are exactly: switch host, open palette, change
  * chart range, open logs.
  */
-export async function runLabOnce({ baseURL }) {
+async function runLabOnce({ baseURL }) {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -119,7 +119,7 @@ export async function runLabOnce({ baseURL }) {
   }
 }
 
-export function medianOf(runs, key) {
+function medianOf(runs, key) {
   const xs = runs.map((r) => r[key]).filter((v) => typeof v === "number").sort((a, b) => a - b);
   if (!xs.length) return null;
   return xs[Math.floor(xs.length / 2)];

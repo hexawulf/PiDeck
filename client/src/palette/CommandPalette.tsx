@@ -45,10 +45,13 @@ export function CommandPalette({
   open,
   onOpenChange,
   onShowHelp,
+  getInitialQuery,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onShowHelp: () => void;
+  /** Keys buffered while the chunk was still loading (S8): read once at mount. */
+  getInitialQuery?: () => string;
 }) {
   const [path, navigate] = useLocation();
   const { resolvedTheme, toggleTheme } = useTheme();
@@ -58,7 +61,7 @@ export function CommandPalette({
   const isWide = useMediaQuery(MD_QUERY);
   const logs = useHostLogs(open);
   const { pins, isStale } = useLogPins();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => getInitialQuery?.() ?? "");
   const [active, setActive] = useState(0);
   const [confirmUpdate, setConfirmUpdate] = useState(false);
   const opener = useOpener(open);
