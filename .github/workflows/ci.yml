@@ -81,6 +81,9 @@ jobs:
       - name: Installer tests
         run: npm run test:install
 
+      - name: OpenAPI drift check
+        run: npm run check:openapi
+
       - name: Production build
         run: npm run build
 
