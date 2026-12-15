@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, defaultExclude } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
@@ -9,10 +9,27 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/unit/**/*.test.{ts,tsx}"],
     environment: "node",
     restoreMocks: true,
     hookTimeout: 30_000,
+    // Two projects so the pure-unit and the real-Postgres suites can run
+    // separately (`vitest run --project unit` / `--project db`); a plain
+    // `vitest run` executes both, exactly the same set of files as before.
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.{ts,tsx}"],
+          exclude: [...defaultExclude, "tests/unit/**/*.db.test.ts"],
+        },
+      },
+      {
+        test: {
+          name: "db",
+          include: ["tests/unit/**/*.db.test.ts"],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary"],

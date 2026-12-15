@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(__dirname, "../..");
 const RELEASE = fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
 const CI = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
+const MUTATION = fs.readFileSync(path.join(ROOT, ".github/workflows/mutation.yml"), "utf8");
 const DOCKERFILE = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
 const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   engines?: { node?: string };
@@ -41,7 +42,7 @@ describe("release and CI container supply-chain contract", () => {
   });
 
   it("pins every GitHub Action to a 40-char commit SHA with persist-credentials: false on checkout", () => {
-    for (const [name, content] of [["ci.yml", CI], ["release.yml", RELEASE]] as const) {
+    for (const [name, content] of [["ci.yml", CI], ["release.yml", RELEASE], ["mutation.yml", MUTATION]] as const) {
       const uses = [...content.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
       expect(uses.length, `${name} should declare actions`).toBeGreaterThan(0);
       for (const ref of uses) {
@@ -57,8 +58,22 @@ describe("release and CI container supply-chain contract", () => {
     expect(NVMRC.trim()).toBe("24");
     expect(PACKAGE.engines?.node).toBe(">=22 <25");
     expect(PACKAGE.devDependencies["@types/node"]).toMatch(/^\^24\./);
-    expect(CI.match(/node-version:\s*24/g)).toHaveLength(2);
+    // check-and-test, the two e2e shards (one job, matrix) and e2e-merge-reports
+    expect(CI.match(/node-version:\s*24/g)).toHaveLength(3);
     expect(RELEASE).toMatch(/node-version:\s*24/);
+    expect(MUTATION).toMatch(/node-version:\s*24/);
+  });
+
+  it("runs StrykerJS mutation testing weekly with a score floor and a report artifact", () => {
+    expect(MUTATION).toMatch(/schedule:\s*\n\s*- cron:/);
+    expect(MUTATION).toMatch(/workflow_dispatch:/);
+    expect(MUTATION).toMatch(/npx stryker run/);
+    const cfg = fs.readFileSync(path.join(ROOT, "stryker.config.mjs"), "utf8");
+    expect(cfg).toMatch(/server\/middleware\/sameOrigin\.ts/);
+    expect(cfg).toMatch(/server\/agent-api\.ts/);
+    expect(cfg).toMatch(/server\/services\/notifications\/egress\.ts/);
+    expect(cfg).toMatch(/server\/services\/agent-logs\/redact\.ts/);
+    expect(cfg).toMatch(/break:\s*[0-9]+/);
   });
 
   it("hardens Dockerfile with digest-pinned Node 24, UID 10001, tini, APT_REFRESH, and HEALTHCHECK", () => {

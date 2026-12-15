@@ -107,9 +107,22 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Two parallel shards, each with its own Postgres service, server ports and
+  # blob report, roughly halving E2E wall time. A shard job fails on any test
+  # failure (playwright exits non-zero); e2e-merge-reports only builds the
+  # combined HTML report.
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
+    # Job-level group: the workflow-level ci-<ref> group with
+    # cancel-in-progress would make the two shards cancel each other.
+    concurrency:
+      group: ci-e2e-${{ github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
 
     services:
       postgres:
@@ -126,6 +139,9 @@ jobs:
 
     env:
       PIDECK_TEST_PG_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+      PW_BLOB: "1"
+      E2E_PORT: ${{ matrix.shard == '1/2' && '5127' || '5227' }}
+      E2E_AGENT_PORT: ${{ matrix.shard == '1/2' && '5128' || '5228' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,14 +162,54 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright E2E suite
-        run: npm run test:e2e
+      - name: Playwright E2E shard ${{ matrix.shard }}
+        run: npx playwright test --shard=${{ matrix.shard }}
 
-      - name: Upload Playwright report on failure
-        if: failure()
+      - name: Upload shard blob report
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: blob-report-${{ matrix.shard == '1/2' && '1' || '2' }}
+          path: blob-report/
+          retention-days: 7
+
+  e2e-merge-reports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: ${{ !cancelled() }}
+    needs: [e2e]
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Download shard blob reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+
+      - name: Merge into one HTML report
+        run: npm run test:e2e:merge
+
+      - name: Upload merged Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-merged
           path: playwright-report/
           retention-days: 7
 

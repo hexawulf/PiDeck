@@ -63,7 +63,13 @@ fi
 
 if [ "$DRY_RUN" = 1 ]; then LOG="${TMPDIR:-/tmp}/pideck-uninstall-dryrun-$TS.log"
 else mkdir -p "$HOME/logs"; LOG="$HOME/logs/pideck-uninstall-$TS.log"; fi
+exec 4>&1                       # original stdout, kept to close the tee pipe on exit
 exec > >(tee -a "$LOG") 2>&1
+TEE_PID=$!
+# Wait for the tee behind stdout before exiting, so the caller never observes
+# incompletely flushed terminal output right after this process exits. Close
+# our end of the pipe first (fd 4), else tee never sees EOF and the wait hangs.
+trap 'exec >&4 2>&4; wait "$TEE_PID" 2>/dev/null || true' EXIT
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
   B=$'\033[1m'; RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; CYN=$'\033[36m'; RST=$'\033[0m'

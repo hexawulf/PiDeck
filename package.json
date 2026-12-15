@@ -30,7 +30,12 @@
     "check:leaks": "bash scripts/check-public-leaks.sh",
     "check:bundle": "node scripts/bundle-report.mjs --check",
     "check:shell": "shellcheck -x -a -P SCRIPTDIR scripts/*.sh docker/*.sh tests/install/*.sh",
-    "test:install": "bash tests/install/run.sh"
+    "test:install": "bash tests/install/run.sh",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:e2e:shard": "PW_BLOB=1 playwright test",
+    "test:e2e:merge": "playwright merge-reports --reporter=html ./all-blob-reports",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "@firebase/app": "0.16.8",
@@ -72,6 +77,8 @@
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",

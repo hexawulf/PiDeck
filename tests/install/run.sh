@@ -180,13 +180,15 @@ EOF
 }
 
 # Run the installer/uninstaller in the sandbox (stdin closed = non-interactive).
-inst() { (cd "$APP" && env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="$W/tmp" TERM=dumb \
+# setsid: no controlling terminal, exactly like CI — the installer must take
+# its non-interactive paths (an interactive /dev/tty prompt would hang here).
+inst() { (cd "$APP" && setsid env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="$W/tmp" TERM=dumb \
   PIDECK_ETC_DIR="$W/etc" PIDECK_TEST_STATE="$W/state" FAKE_UID="${FAKE_UID:-1000}" \
   FAKE_LAN_IP="${FAKE_LAN_IP:-}" \
   PIDECK_ADD_HOST_TOKEN="${PIDECK_ADD_HOST_TOKEN:-}" PIDECK_CHECK_LOGIN_FILE="${PIDECK_CHECK_LOGIN_FILE:-}" \
   PIDECK_DB_NAME="${PIDECK_DB_NAME:-}" PIDECK_DB_USER="${PIDECK_DB_USER:-}" \
   "$APP/scripts/install.sh" "$@" </dev/null > "$W/out" 2>&1); }
-uninst() { (cd "$APP" && env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="$W/tmp" TERM=dumb \
+uninst() { (cd "$APP" && setsid env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="$W/tmp" TERM=dumb \
   PIDECK_ETC_DIR="$W/etc" PIDECK_TEST_STATE="$W/state" FAKE_UID="${FAKE_UID:-1000}" \
   PIDECK_PURGE_CONFIRM="${PIDECK_PURGE_CONFIRM:-}" \
   "$APP/scripts/uninstall.sh" "$@" </dev/null > "$W/out" 2>&1); }
