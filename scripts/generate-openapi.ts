@@ -16,11 +16,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Express ":param" → OpenAPI "{param}"; "{*rest}" → "{rest}". */
 function openApiPath(path: string): string {
-  return path.replace(/\/:([A-Za-z_][A-Za-z0-9_]*)\/?/g, (_m, name) => `/{${name}}`).replace(/\{\/?\*([A-Za-z_][A-Za-z0-9_]*)\}/g, (_m, name) => `{${name}}`);
+  return path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, "{$1}").replace(/\{\*([A-Za-z_][A-Za-z0-9_]*)\}/g, "{$1}");
 }
 
 function pathParams(path: string): string[] {
-  return [...path.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);
+  return [...path.matchAll(/[:*]([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);
 }
 
 function operationFor(spec: RouteSpec) {

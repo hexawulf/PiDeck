@@ -866,7 +866,7 @@
         }
       }
     },
-    "/api/hosts/{id}{rest}": {
+    "/api/hosts/{id}/{rest}": {
       "get": {
         "operationId": "get__api_hosts_id_rest_",
         "summary": "Read-only hub proxy to an allowlisted remote agent GET path",
@@ -884,6 +884,14 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rest",
             "in": "path",
             "required": true,
             "schema": {
@@ -1369,7 +1377,7 @@
         ]
       }
     },
-    "/api/notifications/channels/{id}test": {
+    "/api/notifications/channels/{id}/test": {
       "post": {
         "operationId": "post__api_notifications_channels_id_test",
         "summary": "Send an immediate test delivery through the SSRF guard",
@@ -2609,8 +2617,6 @@
                               },
                               "required": [
                                 "private",
-                                "public",
-                                "ip",
                                 "type"
                               ],
                               "additionalProperties": false
@@ -2654,7 +2660,7 @@
         }
       }
     },
-    "/api/docker/containers/{id}start": {
+    "/api/docker/containers/{id}/start": {
       "post": {
         "operationId": "post__api_docker_containers_id_start",
         "summary": "Start a container",
@@ -2692,7 +2698,7 @@
         ]
       }
     },
-    "/api/docker/containers/{id}stop": {
+    "/api/docker/containers/{id}/stop": {
       "post": {
         "operationId": "post__api_docker_containers_id_stop",
         "summary": "Stop a container",
@@ -2730,7 +2736,7 @@
         ]
       }
     },
-    "/api/docker/containers/{id}restart": {
+    "/api/docker/containers/{id}/restart": {
       "post": {
         "operationId": "post__api_docker_containers_id_restart",
         "summary": "Restart a container",
@@ -2854,7 +2860,7 @@
         }
       }
     },
-    "/api/pm2/processes/{name}restart": {
+    "/api/pm2/processes/{name}/restart": {
       "post": {
         "operationId": "post__api_pm2_processes_name_restart",
         "summary": "Restart a named PM2 process",
@@ -2892,7 +2898,7 @@
         ]
       }
     },
-    "/api/pm2/processes/{name}stop": {
+    "/api/pm2/processes/{name}/stop": {
       "post": {
         "operationId": "post__api_pm2_processes_name_stop",
         "summary": "Stop a named PM2 process",

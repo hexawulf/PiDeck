@@ -12,16 +12,17 @@ export function openApiValidationEnabled(): boolean {
   return process.env.PIDECK_OPENAPI_VALIDATE === "1";
 }
 
-/** Full concrete path of the request (trailing slash normalized). */
+/**
+ * Full concrete path of the request (trailing slash normalized). From
+ * originalUrl: inside a mounted router req.path has lost its "/api" prefix.
+ */
 function routePath(req: Request): string {
-  const raw = req.path;
+  const raw = req.originalUrl.split("?", 1)[0];
   return raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
 }
 
 function forwardedAgentPath(req: Request): string | null {
-  const rest = (req.params as Record<string, unknown>)["rest"];
-  if (typeof rest !== "string" || !rest.startsWith("api/")) return null;
-  return `/${rest}`.replace(/\/+$/, "");
+  return /^\/api\/hosts\/[^/]+(\/api\/.+)$/.exec(routePath(req))?.[1] ?? null;
 }
 
 export function openApiValidateMiddleware() {
@@ -37,11 +38,12 @@ export function openApiValidateMiddleware() {
         // The forwarded agent path owns the 2xx schema; proxy error shapes
         // ({offline|auth|badResponse}) are the hub's own, not {message}.
         proxied = true;
+        if (res.statusCode >= 400) return originalJson(body);
         const forwarded = forwardedAgentPath(req);
         spec = forwarded ? findRoute(req.method, forwarded) : undefined;
       }
       if (!spec) return originalJson(body);
-      const schema = !proxied && res.statusCode >= 400 ? ERROR_RESPONSE_SCHEMA : spec.responseSchema;
+      const schema = res.statusCode >= 400 ? ERROR_RESPONSE_SCHEMA : spec.responseSchema;
       const result = schema.safeParse(body);
       if (result.success) return originalJson(body);
       const issues = result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");

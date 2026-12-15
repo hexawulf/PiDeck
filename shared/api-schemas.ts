@@ -269,7 +269,8 @@ export const cronJobsResponseSchema = z.array(cronJobSchema);
 export const cronRunRequestSchema = z.object({ command: z.string().min(1) });
 export const cronRunResponseSchema = z.looseObject({ message: z.string(), exitCode: z.number().nullable().optional() });
 
-const dockerPortSchema = z.object({ private: z.number(), public: z.number().nullable(), ip: strOrNull, type: z.string() });
+/** An exposed but unpublished port has no public port and no ip: both keys are absent. */
+const dockerPortSchema = z.object({ private: z.number(), public: z.number().nullish(), ip: strOrNull.optional(), type: z.string() });
 const dockerContainerSchema = z.looseObject({
   id: z.string(), name: z.string(), image: z.string(), status: z.string(), state: z.string(),
   ports: z.array(dockerPortSchema), createdAt: z.number(), labels: z.record(z.string(), z.string()),
