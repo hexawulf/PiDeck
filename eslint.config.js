@@ -39,6 +39,21 @@ export default defineConfig([
     },
   },
   {
+    // Type-aware rules for the code the tsconfig project covers (client/src,
+    // server, shared — tests/ and scripts/ are not in tsconfig.json).
+    files: ["client/src/**/*.{ts,tsx}", "server/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+    },
+  },
+  {
     files: ["client/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     rules: {

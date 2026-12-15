@@ -221,7 +221,7 @@ export function parseProcStat(text: string): ProcStatEntry | null {
   };
 }
 
-export const DEFAULT_MAX_PIDS = 1024;
+const DEFAULT_MAX_PIDS = 1024;
 const DEFAULT_PAGE_SIZE_BYTES = 4096;
 
 /** Read a bounded snapshot of `/proc` processes plus aggregate CPU jiffies and MemTotal. */

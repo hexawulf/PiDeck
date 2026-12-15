@@ -11,7 +11,7 @@ export interface IStorage {
 
 export const pool = getPgPool();
 
-export class PgStorage implements IStorage {
+class PgStorage implements IStorage {
   async getUser(id: number): Promise<User | undefined> {
     const res = await pool.query<User>(
       'SELECT id, username, password_hash, last_password_change, failed_login_attempts, account_locked_until FROM users WHERE id = $1',

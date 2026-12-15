@@ -12,10 +12,10 @@ import { sanitizeLogValue } from "./log-sanitize";
 
 export interface FirebasePublicConfig {
   enabled: boolean;
-  apiKey?: string;
-  authDomain?: string;
-  projectId?: string;
-  appId?: string;
+  apiKey?: string | undefined;
+  authDomain?: string | undefined;
+  projectId?: string | undefined;
+  appId?: string | undefined;
 }
 
 export interface VerifiedFirebaseUser {
@@ -53,7 +53,7 @@ export function getFirebasePublicConfig(env: NodeJS.ProcessEnv = process.env): F
   };
 }
 
-export function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
+function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
   if (firebaseAdminApp) {
     return firebaseAdminApp;
   }
@@ -100,7 +100,7 @@ export function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
 
   firebaseAdminApp = initializeApp({
     credential,
-    projectId,
+    ...(projectId ? { projectId } : {}),
   });
 
   return firebaseAdminApp;

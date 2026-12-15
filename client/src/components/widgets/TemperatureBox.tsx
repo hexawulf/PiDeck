@@ -3,7 +3,7 @@ import { QueryState, UnavailableNotice } from "@/widgets/WidgetFrame";
 import { Meter } from "./Meter";
 
 // 70 °C matches the server's alert threshold (server/services/system.ts).
-export function temperatureLevel(c: number) {
+function temperatureLevel(c: number) {
   if (c >= 70) return { label: "Hot", text: "text-pi-error", dot: "bg-pi-error" };
   if (c >= 60) return { label: "Warm", text: "text-pi-warning", dot: "bg-pi-warning" };
   return { label: "Normal", text: "text-pi-success", dot: "bg-pi-success" };

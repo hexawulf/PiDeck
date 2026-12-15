@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 
-export const ADMIN_URL = process.env.PIDECK_TEST_PG_URL ?? "";
+const ADMIN_URL = process.env.PIDECK_TEST_PG_URL ?? "";
 export const hasPg = ADMIN_URL !== "";
 export const PROD_TZ = "Asia/Taipei";
 const FIXTURE = path.resolve(__dirname, "fixtures", "prod-shape.sql");

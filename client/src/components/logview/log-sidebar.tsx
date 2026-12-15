@@ -38,7 +38,7 @@ export function LogSidebar({
 }: {
   logs: LogEntry[];
   dataUpdatedAt: number;
-  selectedLogId?: string;
+  selectedLogId?: string | undefined;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   onSelectLog: (log: LogEntry) => void;

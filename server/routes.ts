@@ -20,7 +20,7 @@ import { registerNotificationRoutes } from "./routes/notifications";
 import { registerInventoryRoutes } from "./routes/inventory";
 import { registerDiagnosticRoutes } from "./routes/diagnostics";
 import { createHealthHandler } from "./routes/health";
-import { createChangePasswordHandler, registerAuthRoutes, type ChangePasswordDeps } from "./routes/auth";
+import { createChangePasswordHandler, registerAuthRoutes } from "./routes/auth";
 import { registerHostProxyRoutes } from "./routes/hosts";
 import { registerAppActionRoutes } from "./routes/apps";
 import { registerCronRoutes } from "./routes/cron";
@@ -30,7 +30,7 @@ import { hubRuntime } from "./runtime";
 import { schemaReady } from "./db-schema";
 import { pool } from "./storage";
 
-export { createChangePasswordHandler, type ChangePasswordDeps };
+export { createChangePasswordHandler };
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Cache-Control headers for all API responses

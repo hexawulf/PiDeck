@@ -12,7 +12,7 @@ import { rollupStore, type RollupStore } from "../services/rollups";
 import { activeQuietWindows, isQuiet, quietUntilForHost, type QuietWindowView } from "../services/alert-policies";
 
 /** Resolved alerts stay listed this long (so the UI can toast "resolved"). */
-export const RECENT_RESOLVED_MS = 60 * 60_000;
+const RECENT_RESOLVED_MS = 60 * 60_000;
 
 export type AlertView = {
   id: number;
@@ -28,7 +28,7 @@ export type AlertView = {
 
 /** The overview chip: listed units ok of listed, and what's failed or down (listed or not). null = nothing known. */
 export type ServiceSummary = { listed: number; ok: number; failed: string[]; down: string[] };
-export function serviceSummary(list: CompactService[] | undefined): ServiceSummary | null {
+function serviceSummary(list: CompactService[] | undefined): ServiceSummary | null {
   if (!list) return null;
   const name = (s: CompactService) => `${s.unit}${s.user ? " (user)" : ""}`;
   const listed = list.filter((s) => s.listed);

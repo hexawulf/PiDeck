@@ -47,7 +47,7 @@ export async function apiRequest(
   const res = await clientFetch(url, {
     method,
     headers: data ? { "Content-Type": "application/json" } : {},
-    body: data ? JSON.stringify(data) : undefined,
+    ...(data ? { body: JSON.stringify(data) } : {}),
     credentials: "include",
   });
 

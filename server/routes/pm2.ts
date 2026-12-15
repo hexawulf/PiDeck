@@ -6,7 +6,7 @@ import type { PM2Process } from "@shared/schema";
 import { getPM2Processes } from "../services/system/pm2";
 import { unavailable } from "../services/unavailable";
 
-export const pm2Router = Router();
+const pm2Router = Router();
 
 /**
  * Is a pm2 daemon running for this user? Check $PM2_HOME/pm2.pid before

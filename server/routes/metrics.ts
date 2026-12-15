@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { SystemService } from "../services/system";
 
-export const metricsRouter = Router();
+const metricsRouter = Router();
 
 // Filesystem usage
 metricsRouter.get("/metrics/filesystems", async (_req, res) => {

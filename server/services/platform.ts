@@ -58,7 +58,7 @@ export const setPlatformForTests = (p: Platform | null) => void (cached = p);
 export const notOnDsm = (what: string): Unavailable => unavailable("not-supported", `Not available on DSM (${what}).`);
 
 // ── hwmon CPU temperature ───────────────────────────────────────────────
-export const HWMON_CPU_DRIVERS = ["coretemp", "k10temp", "cpu_thermal", "zenpower"] as const;
+const HWMON_CPU_DRIVERS = ["coretemp", "k10temp", "cpu_thermal", "zenpower"] as const;
 const PACKAGE_LABEL = /^(Package id 0|Physical id 0|Tctl|Tdie)$/i;
 
 const readTrim = async (p: string) => (await fs.readFile(p, "utf8")).trim();

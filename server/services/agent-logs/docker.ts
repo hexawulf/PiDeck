@@ -13,9 +13,9 @@
 import http from "node:http";
 
 export const DEFAULT_DOCKER_SOCKET = "/var/run/docker.sock";
-export const MAX_DOCKER_TAIL = 2000;
+const MAX_DOCKER_TAIL = 2000;
 /** Bytes read from one Docker response at most (the lines kept are capped separately). */
-export const MAX_DOCKER_BYTES = 64 * 1024 * 1024;
+const MAX_DOCKER_BYTES = 64 * 1024 * 1024;
 
 const LIST_PATH = "/containers/json?all=1";
 const LOGS_RE = /^\/containers\/([a-f0-9]{12,64})\/logs\?stdout=1&stderr=1&tail=(\d{1,4})&timestamps=1$/;
@@ -122,7 +122,7 @@ export type LogLine = { stream: "stdout" | "stderr" | "tty"; text: string; cut?:
  * rest of that line is skipped); only the last `keep` lines are kept, so a
  * huge log never sits in memory whole.
  */
-export function createDemuxer({ contentType = "", maxLine = 8 * 1024, keep = MAX_DOCKER_TAIL } = {}) {
+function createDemuxer({ contentType = "", maxLine = 8 * 1024, keep = MAX_DOCKER_TAIL } = {}) {
   let mode: "mux" | "raw" | null = /raw-stream/.test(contentType) ? "raw" : /multiplexed-stream/.test(contentType) ? "mux" : null;
   const lines: LogLine[] = [];
   const cur: Record<LogLine["stream"], { parts: Buffer[]; size: number; cut: boolean }> = {

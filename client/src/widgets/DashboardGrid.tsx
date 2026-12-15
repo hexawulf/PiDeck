@@ -25,7 +25,7 @@ import { GridSkeleton } from "./GridSkeleton";
 import { WIDGETS } from "./registry";
 
 /** JS twin of the density tokens in index.css (RGL needs numbers, not CSS vars). */
-export const GRID_METRICS: Record<Density, { rowHeight: number; margin: number }> = {
+const GRID_METRICS: Record<Density, { rowHeight: number; margin: number }> = {
   comfortable: { rowHeight: 30, margin: 16 },
   compact: { rowHeight: 26, margin: 8 },
 };
@@ -56,10 +56,10 @@ export default function DashboardGrid({
         const d = DEFS.get(l.i);
         return {
           ...l,
-          minW: d?.minSize?.w,
-          minH: d?.minSize?.h,
+          ...(d?.minSize?.w !== undefined ? { minW: d.minSize.w } : {}),
+          ...(d?.minSize?.h !== undefined ? { minH: d.minSize.h } : {}),
           maxW: d?.maxSize?.w ?? GRID_COLS,
-          maxH: d?.maxSize?.h,
+          ...(d?.maxSize?.h !== undefined ? { maxH: d.maxSize.h } : {}),
         };
       }),
     [layout],

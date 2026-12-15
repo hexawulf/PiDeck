@@ -7,7 +7,7 @@ import { sanitizeLogValue } from "./log-sanitize";
 // every address at 10 attempts per 10 minutes on top of this).
 export const MAX_FAILURES = 5;
 export const LOCK_MS = 15 * 60 * 1000;
-export const MAX_LOCKOUT_ENTRIES = 10_000;
+const MAX_LOCKOUT_ENTRIES = 10_000;
 const FORGET_MS = 60 * 60 * 1000; // a failure streak older than this starts over
 const PRUNE_INTERVAL_MS = 60 * 1000; // throttle full-map prune to avoid O(N^2) on floods
 
@@ -65,7 +65,7 @@ export function createLoginLockout(now: () => number = Date.now, opts?: { maxEnt
 export const loginLockout = createLoginLockout();
 
 /** One log line per sign-in attempt. Never the password; control characters stripped. */
-export function authLogLine(f: { method: "password" | "google"; result: string; ip: string; email?: string; detail?: string }): string {
+export function authLogLine(f: { method: "password" | "google"; result: string; ip: string; email?: string | undefined; detail?: string | undefined }): string {
   const clean = (v: string) => sanitizeLogValue(v, 120);
   const parts = [`[auth] sign-in method=${f.method} result=${clean(f.result)} ip=${clean(f.ip)}`];
   if (f.email) parts.push(`email=${clean(f.email)}`);

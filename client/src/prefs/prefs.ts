@@ -33,27 +33,27 @@ export const IMPORT_MAX_BYTES = 64 * 1024;
 
 // ── schemas ──────────────────────────────────────────────────────────
 const int = z.number().int();
-export const layoutItemSchema = z
+const layoutItemSchema = z
   .object({ i: z.string().min(1).max(64), x: int.min(0), y: int.min(0), w: int.min(1), h: int.min(1) })
   .strict();
-export const densitySchema = z.enum(["comfortable", "compact"]);
-export const speedSchema = z.enum(["live", "relaxed", "slow"]);
+const densitySchema = z.enum(["comfortable", "compact"]);
+const speedSchema = z.enum(["live", "relaxed", "slow"]);
 /** Reserved for P3 log pins; nothing reads or writes it yet. */
-export const pinSchema = z
+const pinSchema = z
   .object({ logId: z.string().max(200), label: z.string().max(200).optional(), grep: z.string().max(200).optional() })
   .strict();
 
 const layoutSchema = z.array(layoutItemSchema).max(200);
 const hiddenSchema = z.array(z.string().max(64)).max(200);
-export const MAX_HOST_LAYOUTS = 32;
+const MAX_HOST_LAYOUTS = 32;
 /** One remote host's dashboard; the local one stays in `layout`/`hidden`. */
-export const hostLayoutSchema = z.object({ layout: layoutSchema, hidden: hiddenSchema }).strict();
-export const layoutByHostSchema = z
+const hostLayoutSchema = z.object({ layout: layoutSchema, hidden: hiddenSchema }).strict();
+const layoutByHostSchema = z
   .record(z.string().regex(/^[a-z0-9-]{1,32}$/), hostLayoutSchema)
   .refine((o) => Object.keys(o).length <= MAX_HOST_LAYOUTS, `at most ${MAX_HOST_LAYOUTS} hosts`)
   .refine((o) => !("local" in o), "the local layout is `layout`, not layoutByHost.local");
 
-export const SECTIONS = {
+const SECTIONS = {
   layout: layoutSchema,
   hidden: hiddenSchema,
   density: densitySchema,
@@ -64,11 +64,11 @@ export const SECTIONS = {
 export type SectionName = keyof typeof SECTIONS;
 
 /** Import accepts only these exact shapes (unknown keys rejected): the current file, or a v1 file. */
-export const importSchema = z
+const importSchema = z
   .object({ version: z.literal(PREFS_VERSION), ...SECTIONS })
   .strict();
 const { layoutByHost: _v2only, ...V1_SECTIONS } = SECTIONS;
-export const importSchemaV1 = z.object({ version: z.literal(1), ...V1_SECTIONS }).strict();
+const importSchemaV1 = z.object({ version: z.literal(1), ...V1_SECTIONS }).strict();
 
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
 export type Density = z.infer<typeof densitySchema>;
@@ -94,7 +94,7 @@ const collides = (a: LayoutItem, b: LayoutItem) =>
   a.i !== b.i && a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** Order cards are read in: top to bottom, then left to right. */
-export const byRowCol = (a: LayoutItem, b: LayoutItem) => a.y - b.y || a.x - b.x;
+const byRowCol = (a: LayoutItem, b: LayoutItem) => a.y - b.y || a.x - b.x;
 
 /** Vertical compaction, same rules as react-grid-layout's verticalCompactor. */
 export function compact(items: readonly LayoutItem[]): LayoutItem[] {
@@ -170,7 +170,7 @@ export function reconcile(
 }
 
 /** Reconcile every remote host's saved layout against the remote registry. */
-export function reconcileHosts(
+function reconcileHosts(
   byHost: Readonly<Record<string, HostLayout>>,
   registry: readonly WidgetSizing[],
 ): Record<string, HostLayout> {

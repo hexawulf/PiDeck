@@ -6,8 +6,8 @@
 // hostLogs runs the filter on the event loop, so regexes are length-capped
 // and screened for nested quantifiers (catastrophic backtracking).
 
-export const MAX_PATTERN_LENGTH = 200;
-export const MAX_REGEX_LENGTH = 100;
+const MAX_PATTERN_LENGTH = 200;
+const MAX_REGEX_LENGTH = 100;
 
 export class LogFilterError extends Error {
   readonly status = 400;

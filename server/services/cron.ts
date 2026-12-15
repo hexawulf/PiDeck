@@ -131,9 +131,9 @@ export function cronEnvironment(entry: CronEntry, user = os.userInfo()): Record<
   };
 }
 
-export const CRON_LOG_PREFIX = "pideck-cron-run-";
-export const WAIT_MS = 10_000;
-export const MAX_CONCURRENT_CRON_RUNS = 4;
+const CRON_LOG_PREFIX = "pideck-cron-run-";
+const WAIT_MS = 10_000;
+const MAX_CONCURRENT_CRON_RUNS = 4;
 
 export class CronRunConflictError extends Error {
   status = 409;

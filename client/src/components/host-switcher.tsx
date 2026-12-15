@@ -32,7 +32,7 @@ export function hostStatusText(h: HostSummary, hubVersion?: string | null): stri
   }
 }
 
-export function StatusDot({ host, hubVersion }: { host: HostSummary; hubVersion?: string | null }) {
+export function StatusDot({ host, hubVersion }: { host: HostSummary; hubVersion?: string | null | undefined }) {
   return (
     <span
       className={cn("inline-block h-2 w-2 shrink-0 rounded-full", needsAgentUpdate(host) ? "bg-pi-warning" : DOT[host.status])}

@@ -28,8 +28,8 @@ export function DashboardCard({
   isFirst: boolean;
   isLast: boolean;
   onEdit: (id: string, action: EditAction) => void;
-  className?: string;
-  bodyClassName?: string;
+  className?: string | undefined;
+  bodyClassName?: string | undefined;
 }) {
   const Body = def.component;
   const actions = editing ? (

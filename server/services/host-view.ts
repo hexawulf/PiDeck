@@ -220,7 +220,7 @@ export function parseProcMounts(text: string): MountRow[] {
 }
 
 /** Same exclusions as the native `df` filter in system/hardware.ts. */
-export const PSEUDO_FS = /^(tmpfs|devtmpfs|proc|sysfs|cgroup2?|overlay|squashfs|autofs|devpts|mqueue|debugfs|tracefs|securityfs|pstore|bpf|configfs|fusectl|hugetlbfs|binfmt_misc|efivarfs|nsfs|ramfs|rpc_pipefs|nfsd|fuse\.\S+|selinuxfs)$/;
+const PSEUDO_FS = /^(tmpfs|devtmpfs|proc|sysfs|cgroup2?|overlay|squashfs|autofs|devpts|mqueue|debugfs|tracefs|securityfs|pstore|bpf|configfs|fusectl|hugetlbfs|binfmt_misc|efivarfs|nsfs|ramfs|rpc_pipefs|nfsd|fuse\.\S+|selinuxfs)$/;
 
 /** The mount that holds path: the longest mountpoint that is a prefix of it. */
 export function mountFor(path: string, mounts: MountRow[]): MountRow | null {
@@ -304,7 +304,7 @@ export async function readHostMounts(): Promise<MountRow[]> {
 export type FsUsage = { device: string; mount: string; type: string; size: number; used: number; avail: number; pcent: number };
 
 /** statfs → the same MB numbers the native `df` path reports. */
-export async function statfsUsage(at: string): Promise<{ size: number; used: number; avail: number; pcent: number }> {
+async function statfsUsage(at: string): Promise<{ size: number; used: number; avail: number; pcent: number }> {
   const s = await fsp.statfs(at);
   const mb = (blocks: number) => Math.round((blocks * s.bsize) / 1024 / 1024);
   const used = s.blocks - s.bfree;

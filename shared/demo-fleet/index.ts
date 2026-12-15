@@ -1,4 +1,4 @@
-export { DEFAULT_DEMO_SEED, createPrng, hashSeed, bucketNoise, diurnalWave, formatDemoUptime } from "./prng";
+export { DEFAULT_DEMO_SEED } from "./prng";
 export {
   DEMO_HOST_IDS,
   DEMO_FIXTURE_HOST_IDS,
@@ -7,33 +7,18 @@ export {
   type DemoHostId,
   type DemoFixtureHostId,
   type DemoHistoryRange,
-  type DemoHistoryRow,
-  type DemoHostSummary,
-  type DemoAlert,
-  type DemoServiceRow,
-  type DemoServicesResponse,
-  type DemoAgentLogSource,
-  type DemoAgentLogTail,
-  type DemoHostLogEntry,
-  type DemoRawCounters,
-  type DemoUnavailable,
 } from "./types";
 export {
-  DEMO_RANGE_MS,
   hostAvailabilityAt,
-  piMediaThermalSpike,
-  computeMetricsAt,
   getDemoHistory,
 } from "./history";
 export {
-  redactDemoLine,
   getDemoHostLogs,
   getDemoHostLogContent,
   getDemoAgentLogSources,
   getDemoAgentLogTail,
 } from "./logs";
 export {
-  getDemoHostMeta,
   getDemoTopProcesses,
   getDemoSystemInfo,
   getDemoRam,

@@ -8,9 +8,9 @@ import { DEMO_FIXTURE_HOST_IDS, isDemoFixtureHostId, type DemoFixtureHostId } fr
 const HOME = process.env.HOME || os.homedir();
 
 export const PIDECK_LOGS_DIR = process.env.PIDECK_LOGS_DIR || path.join(HOME, "logs");
-export const PM2_LOGS_DIR = process.env.PM2_LOGS_DIR || path.join(HOME, ".pm2/logs");
+const PM2_LOGS_DIR = process.env.PM2_LOGS_DIR || path.join(HOME, ".pm2/logs");
 
-export type HostLogSource = "nginx" | "pm2" | "project";
+type HostLogSource = "nginx" | "pm2" | "project";
 export type HostLogEntry = { id: string; label: string; path: string; name: string; source: HostLogSource };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -195,7 +195,7 @@ export type HostEntry = { id: string; label: string; url: string; token: string;
 /** PIDECK_HOST_TOKEN_<ID>: the id upper-cased, "-" → "_". */
 export const hostTokenKey = (id: string) => `PIDECK_HOST_TOKEN_${id.toUpperCase().replace(/-/g, "_")}`;
 /** PIDECK_HOST_TIMEOUT_<ID>: seconds (1–9, below the sampler's 10 s tick budget) for a slow host. */
-export const hostTimeoutKey = (id: string) => `PIDECK_HOST_TIMEOUT_${id.toUpperCase().replace(/-/g, "_")}`;
+const hostTimeoutKey = (id: string) => `PIDECK_HOST_TIMEOUT_${id.toUpperCase().replace(/-/g, "_")}`;
 export const HOST_TIMEOUT_MAX_S = 9;
 
 const HOST_ID = /^[a-z0-9-]{1,32}$/;

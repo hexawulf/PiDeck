@@ -20,7 +20,7 @@ import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 
 const n = z.number().nullable();
 const s = z.string().nullable();
-export const serviceSchema = z.object({
+const serviceSchema = z.object({
   unit: z.string(), user: z.boolean(), label: s, description: s, load: s, active: s, sub: s,
   unitFileState: s, type: s, result: s, mainPid: n, restarts: n, memory: n, since: s,
   health: z.enum(["ok", "warn", "fail", "unknown"]), listed: z.boolean(),
