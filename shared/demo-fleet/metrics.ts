@@ -116,18 +116,18 @@ export function getDemoCpuFreq(hostId: DemoHostId, nowMs: number, seed = DEFAULT
 export function getDemoFilesystems(hostId: DemoHostId, nowMs: number, seed = DEFAULT_DEMO_SEED) {
   const meta = HOST_META[hostId];
   const m = computeMetricsAt(hostId, nowMs, seed);
-  const sizeBytes = meta.diskSizeGb * 1024 * 1024 * 1024;
-  const usedBytes = Math.round((sizeBytes * m.diskUsagePct) / 100);
-  const availBytes = Math.max(0, sizeBytes - usedBytes);
+  const sizeMb = meta.diskSizeGb * 1024; // MB, like getFilesystemUsage()
+  const usedMb = Math.round((sizeMb * m.diskUsagePct) / 100);
+  const availMb = Math.max(0, sizeMb - usedMb);
   if (hostId === "nas") {
     return [
-      { device: "/dev/md0", mount: "/", type: "ext4", size: 2_400_000_000, used: 1_240_000_000, avail: 1_160_000_000, pcent: 52 },
-      { device: "/dev/mapper/cachedev_0", mount: "/volume1", type: "btrfs", size: sizeBytes, used: usedBytes, avail: availBytes, pcent: Math.round(m.diskUsagePct) },
+      { device: "/dev/md0", mount: "/", type: "ext4", size: 2_289, used: 1_183, avail: 1_106, pcent: 52 },
+      { device: "/dev/mapper/cachedev_0", mount: "/volume1", type: "btrfs", size: sizeMb, used: usedMb, avail: availMb, pcent: Math.round(m.diskUsagePct) },
     ];
   }
   return [
-    { device: meta.hasNvme ? "/dev/nvme0n1p2" : "/dev/sda1", mount: "/", type: "ext4", size: sizeBytes, used: usedBytes, avail: availBytes, pcent: Math.round(m.diskUsagePct) },
-    { device: meta.hasNvme ? "/dev/nvme0n1p1" : "/dev/sda15", mount: "/boot/firmware", type: "vfat", size: 536_870_912, used: 214_748_364, avail: 322_122_548, pcent: 40 },
+    { device: meta.hasNvme ? "/dev/nvme0n1p2" : "/dev/sda1", mount: "/", type: "ext4", size: sizeMb, used: usedMb, avail: availMb, pcent: Math.round(m.diskUsagePct) },
+    { device: meta.hasNvme ? "/dev/nvme0n1p1" : "/dev/sda15", mount: "/boot/firmware", type: "vfat", size: 512, used: 205, avail: 307, pcent: 40 },
   ];
 }
 
@@ -164,7 +164,7 @@ export function getDemoNvme(hostId: DemoHostId, nowMs: number, seed = DEFAULT_DE
   }
   const m = computeMetricsAt(hostId, nowMs, seed);
   return {
-    temperature: `${Math.round((m.temperature ?? 44) - 8)}°C`,
+    temperature: String(Math.round((m.temperature ?? 44) - 8)),
     power_on_hours: hostId === "local" ? "2,140" : "1,680",
     wear_leveling_count: hostId === "local" ? "2%" : "4%",
     media_errors: "0",

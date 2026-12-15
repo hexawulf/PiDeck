@@ -187,6 +187,17 @@ describe("shared/demo-fleet behavioral scenarios", () => {
     expect(getDemoAlerts(t0, DEFAULT_DEMO_SEED, "nas").some((a) => a.type === "disk" && a.resolvedAt === null)).toBe(true);
   });
 
+  it("sends the units the real routes send: disk sizes in MB, NVMe temperature as a bare number", () => {
+    for (const hostId of DEMO_HOST_IDS) {
+      for (const fs of getDemoFilesystems(hostId, FIXED_CLOCK)) {
+        expect(fs.size, `${hostId} ${fs.mount}`).toBeLessThan(100 * 1024 * 1024); // < 100 TB
+        expect(Math.abs(fs.used + fs.avail - fs.size)).toBeLessThanOrEqual(1);
+      }
+      const nvme = getDemoNvme(hostId, FIXED_CLOCK);
+      if ("temperature" in nvme) expect(nvme.temperature).toMatch(/^\d+$/);
+    }
+  });
+
   it("redacts fake secrets before returning or filtering logs", () => {
     const localLog = getDemoHostLogContent("app_backup", FIXED_CLOCK, DEFAULT_DEMO_SEED, 100);
     expect(localLog).not.toBeNull();
