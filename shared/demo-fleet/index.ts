@@ -32,10 +32,14 @@ export {
   getDemoIpConfig,
   getDemoListeningPorts,
   getDemoFirewallStatus,
+} from "./metrics";
+export {
   getDemoDocker,
   getDemoPm2,
   getDemoServices,
   getDemoCronJobs,
+} from "./apps";
+export {
   getDemoAgentInfo,
   getDemoAgentSample,
   getDemoAlerts,

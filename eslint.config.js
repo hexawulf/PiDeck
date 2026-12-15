@@ -39,6 +39,17 @@ export default defineConfig([
     },
   },
   {
+    // File-size budget for hand-written source. Excluded (with reasons):
+    //   shared/schema.ts       — single-file Drizzle schema by design (shared/AGENTS.md)
+    //   shared/api-schemas.ts  — one Zod schema per API field, kept co-located with the registry
+    //   server/config-schema.ts— machine-readable env schema; also the generated-docs source
+    files: ["client/src/**/*.{ts,tsx}", "server/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
+    ignores: ["shared/schema.ts", "shared/api-schemas.ts", "server/config-schema.ts"],
+    rules: {
+      "max-lines": ["error", { max: 400, skipBlankLines: false, skipComments: false }],
+    },
+  },
+  {
     // Type-aware rules for the code the tsconfig project covers (client/src,
     // server, shared — tests/ and scripts/ are not in tsconfig.json).
     files: ["client/src/**/*.{ts,tsx}", "server/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
