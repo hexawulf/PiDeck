@@ -62,7 +62,7 @@ export class UnexpectedDataError extends Error {
  *  - Widgets sharing the same effective cadence share one aligned tick, and
  *    TanStack Query dedupes concurrent fetches of the same key.
  */
-export function useWidgetQuery<S extends z.ZodTypeAny>(
+export function useWidgetQuery<S extends z.ZodType>(
   url: string,
   baseMs: number | false,
   schema: S,

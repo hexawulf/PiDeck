@@ -18,7 +18,7 @@ import pg from "pg";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 export const PERF_PORT = Number(process.env.PERF_PORT || 5127);
-export const PERF_DB_NAME = process.env.PERF_DB_NAME || "pideck_perf";
+const PERF_DB_NAME = process.env.PERF_DB_NAME || "pideck_perf";
 
 /** Recreate the scratch database and run the migrations. Returns its URL. */
 export async function prepareDatabase(adminUrl, dbName = PERF_DB_NAME) {

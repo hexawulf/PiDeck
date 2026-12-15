@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useForm, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from "@shared/zod";
+import { z } from "zod/mini";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,18 +11,13 @@ import { useAuth } from '@/hooks/use-auth'; // Corrected import
 import { ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
 
 const passwordChangeFormSchema = z.object({
-  currentPassword: z.string().min(1, { message: "Current password is required." }),
-  newPassword: z.string()
-    .min(8, { message: "Password must be at least 8 characters long." })
-    .regex(/[a-z]/, { message: "Password must contain at least one lowercase letter." })
-    .regex(/[A-Z]/, { message: "Password must contain at least one uppercase letter." })
-    .regex(/[0-9]/, { message: "Password must contain at least one number." })
-    .regex(/[^a-zA-Z0-9]/, { message: "Password must contain at least one special character." }),
-  confirmNewPassword: z.string().min(1, { message: "Please confirm your new password." }),
-}).refine(data => data.newPassword === data.confirmNewPassword, {
-  message: "New passwords do not match.",
+  currentPassword: z.string().check(z.minLength(1, { message: "Current password is required." })),
+  newPassword: z.string().check(z.minLength(8, { message: "Password must be at least 8 characters long." }), z.regex(/[a-z]/, { message: "Password must contain at least one lowercase letter." }), z.regex(/[A-Z]/, { message: "Password must contain at least one uppercase letter." }), z.regex(/[0-9]/, { message: "Password must contain at least one number." }), z.regex(/[^a-zA-Z0-9]/, { message: "Password must contain at least one special character." })),
+  confirmNewPassword: z.string().check(z.minLength(1, { message: "Please confirm your new password." })),
+}).check(z.refine(data => data.newPassword === data.confirmNewPassword, {
+  error: "New passwords do not match.",
   path: ["confirmNewPassword"],
-});
+}));
 
 type PasswordChangeFormValues = z.infer<typeof passwordChangeFormSchema>;
 
