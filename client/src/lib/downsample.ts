@@ -10,8 +10,7 @@
  *            ▼                                ▼
  *     bucket-average to its share of `max`, first/last point kept exactly
  *
- *  Output length ≤ max. Recharts draws the null row as a break when the
- *  series uses connectNulls={false}.
+ *  Output length ≤ max. The chart draws the null row as a break (uPlot gap).
  */
 export type Point = { t: number } & Record<string, number | null>;
 

@@ -9,8 +9,8 @@ import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import type { z } from "zod";
 import type { historySchema } from "@/widgets/schemas";
 
-// Recharts loads only when a chart widget actually renders data.
-const HistoryChartCanvas = lazy(() => import("./HistoryChartCanvas"));
+// uPlot loads only when a chart widget actually renders data.
+const TimeSeriesChart = lazy(() => import("./TimeSeriesChart"));
 
 type HistoryRow = z.infer<typeof historySchema>[number];
 
@@ -100,7 +100,7 @@ export function HistoryChart({ id, label, series, current }: { id: string; label
     const points = query.data ? toChartPoints(query.data, series, rangeMs, now) : [];
     let max = 0;
     for (const p of points) for (const s of series) max = Math.max(max, p[s.key] ?? 0);
-    // Scale the data (not the tick labels) so Recharts picks round ticks in the shown unit.
+    // Scale the data (not the tick labels) so the y axis shows round ticks in the shown unit.
     const scale = rateScale(max);
     const scaled = scale.divisor === 1 ? points : points.map((p) => {
       const q = { ...p };
@@ -130,7 +130,16 @@ export function HistoryChart({ id, label, series, current }: { id: string; label
       >
         {() => (
           <Suspense fallback={<div className="h-[var(--pi-chart-h)] min-w-0" />}>
-            <HistoryChartCanvas id={id} points={points} series={series} domain={domain} unit={scale.unit} tick={tick} />
+            <TimeSeriesChart
+              id={id}
+              label={label}
+              points={points}
+              series={series}
+              domain={domain}
+              unit={scale.unit}
+              tick={tick}
+              syncKey={`pideck-chart-${host.id}`}
+            />
           </Suspense>
         )}
       </QueryState>

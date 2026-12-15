@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Lightweight pure-SVG inline sparkline (no Recharts dependency). */
+/** Lightweight pure-SVG inline sparkline (no chart library). */
 export function Sparkline({
   values,
   className,

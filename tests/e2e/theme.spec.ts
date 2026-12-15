@@ -137,13 +137,43 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("chart strokes follow the theme", async ({ page }) => {
-  const stroke = () =>
-    page.locator(".recharts-area-curve").first().evaluate((el) => getComputedStyle(el).stroke);
+  // Canvas has no DOM nodes to select, so read what is really drawn: the live
+  // uPlot instance resolves each series stroke from the --pi-* tokens at draw
+  // time, and those token pixels are present on the canvas.
+  const readChart = () =>
+    page.locator('[data-widget="disk-io"] [data-chart-root]').evaluate((el) => {
+      const u = (el as unknown as { __uplot?: { series: { stroke: string | ((self: unknown, i: number) => string) }[] } }).__uplot;
+      if (!u) return null;
+      const s = u.series[1].stroke;
+      const stroke = (typeof s === "function" ? s(u, 1) : s) as string;
+      const probe = document.createElement("div");
+      probe.style.color = stroke;
+      document.body.appendChild(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      const [r, g, b] = rgb.match(/\d+/g)!.map(Number);
+      const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d")!;
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let hits = 0;
+      for (let i = 0; i < img.length; i += 4) {
+        if (img[i + 3] > 200 && Math.abs(img[i] - r) < 12 && Math.abs(img[i + 1] - g) < 12 && Math.abs(img[i + 2] - b) < 12) hits++;
+      }
+      return { stroke, hits };
+    });
   await seedTheme(page, "light");
   await page.goto("/dashboard");
-  await expect(page.locator(".recharts-area-curve").first()).toBeVisible({ timeout: 30_000 });
-  const light = await stroke();
+  await expect(page.locator('[data-widget="disk-io"] [data-chart-root] canvas').first()).toBeVisible({ timeout: 30_000 });
+  const light = await readChart();
+  expect(light).not.toBeNull();
+  expect(light!.hits).toBeGreaterThan(0); // the token colour is really drawn
+  const tokenLight = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pi-chart-1").trim());
+  expect(light!.stroke).toBe(tokenLight);
   await page.getByTestId("theme-toggle").click();
-  await expect.poll(stroke).not.toBe(light);
-  expect(light).not.toMatch(/^rgb\(0, 0, 0\)$/); // var() resolved, not default black
+  await expect.poll(async () => (await readChart())?.stroke).not.toBe(light!.stroke);
+  const dark = await readChart();
+  const tokenDark = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pi-chart-1").trim());
+  expect(dark!.stroke).toBe(tokenDark); // re-resolved from the tokens, not a hardcoded colour
+  expect(dark!.hits).toBeGreaterThan(0);
+  expect(light!.stroke).not.toMatch(/^rgb\(0, 0, 0\)$/); // var() resolved, not default black
 });
