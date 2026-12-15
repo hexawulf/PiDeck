@@ -16,7 +16,7 @@ function Loading() {
 }
 
 // Route-level code splitting: landing, demo, login, and the signed-in shell are separate chunks.
-// Public "/" never loads AppShell, Recharts, react-grid-layout, Radix dialogs/toasts, or Firebase.
+// Public "/" never loads AppShell, uPlot, react-grid-layout, Radix dialogs/toasts, or Firebase.
 const Landing = lazy(() => import("@/pages/landing"));
 const Demo = lazy(() => import("@/pages/demo"));
 const Login = lazy(() => import("@/pages/login"));

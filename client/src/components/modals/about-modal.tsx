@@ -97,7 +97,7 @@ export default function AboutModal() {
               <li>Frontend: React 19, Vite, TypeScript</li>
               <li>Styling: TailwindCSS, Shadcn/ui</li>
               <li>State Management: TanStack Query, zod-validated widgets</li>
-              <li>Charts: Recharts</li>
+              <li>Charts: uPlot (canvas)</li>
               <li>Routing: Wouter (deep-linkable tabs)</li>
               <li>Database: PostgreSQL + Drizzle ORM</li>
               <li>Auth: Google sign-in (Firebase) or admin password, session cookie</li>

@@ -139,6 +139,14 @@ if (check) {
   if (typeof budget.maxSingleChunkGzKb === "number" && largestChunk.gzKb > budget.maxSingleChunkGzKb) {
     failures.push(`Largest chunk ${largestChunk.file} (${largestChunk.gzKb} KB gz) exceeds single-chunk budget ${budget.maxSingleChunkGzKb} KB gz`);
   }
+  for (const c of budget.chunks ?? []) {
+    const hit = allJs.find((f) => f.file.includes(c.name));
+    if (!hit) {
+      failures.push(`Chunk containing "${c.name}" not found in dist (expected a lazy chunk for it)`);
+    } else if (hit.gzKb > c.maxGzKb) {
+      failures.push(`Chunk ${hit.file} (${hit.gzKb} KB gz) exceeds its budget ${c.maxGzKb} KB gz`);
+    }
+  }
   if (failures.length > 0) {
     for (const f of failures) console.error(`[bundle-budget] FAIL: ${f}`);
     process.exit(1);

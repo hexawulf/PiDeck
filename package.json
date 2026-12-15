@@ -68,9 +68,9 @@
     "react-dom": "^19.3.1",
     "react-grid-layout": "^2.3.0",
     "react-hook-form": "^7.93.0",
-    "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
+    "uplot": "1.6.32",
     "wouter": "^3.13.0",
     "zod": "^4.6.7"
   },
