@@ -61,10 +61,10 @@ export function WidgetFrame({
 }: {
   id: string;
   title: string;
-  icon?: LucideIcon;
-  actions?: ReactNode;
-  className?: string;
-  bodyClassName?: string;
+  icon?: LucideIcon | undefined;
+  actions?: ReactNode | undefined;
+  className?: string | undefined;
+  bodyClassName?: string | undefined;
   children: ReactNode;
 }) {
   // Bumping the key remounts the body, so Retry starts from a clean slate.
@@ -136,7 +136,7 @@ function useOverflow(ref: React.RefObject<HTMLElement | null>): boolean {
   return over;
 }
 
-export function ErrorNotice({
+function ErrorNotice({
   summary,
   details,
   onRetry,

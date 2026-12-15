@@ -25,7 +25,7 @@ export const isUnavailable = (d: unknown): d is Unavailable =>
   typeof d === "object" && d !== null && (d as { available?: unknown }).available === false;
 const orUnavailable = <S extends z.ZodTypeAny>(s: S) => z.union([s, unavailableSchema]);
 
-export const processSchema = z.object({
+const processSchema = z.object({
   pid: num,
   name: z.string(),
   cpuUsage: num,

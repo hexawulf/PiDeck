@@ -24,7 +24,7 @@ const CADENCE_META: Array<{ id: CadenceBucket; label: string }> = [
   { id: "other", label: "Monthly & Special" },
 ];
 
-export function classifyCronCadence(schedule: string): CadenceBucket {
+function classifyCronCadence(schedule: string): CadenceBucket {
   const s = schedule.trim();
   if (s.startsWith("@hourly")) return "hourly";
   if (s.startsWith("@daily") || s.startsWith("@midnight")) return "daily";
@@ -215,7 +215,7 @@ export default function CronManager() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => cronJobs.refetch()}
+                onClick={() => void cronJobs.refetch()}
                 className="bg-pi-darker hover:bg-pi-card-hover border-pi-border"
                 disabled={cronJobs.isLoading}
               >

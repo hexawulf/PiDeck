@@ -16,7 +16,7 @@ export function transportWarning(t: Transport | undefined, protocol: string): "b
   return null;
 }
 
-export function TransportNotice({ transport }: { transport?: Transport }) {
+export function TransportNotice({ transport }: { transport?: Transport | undefined }) {
   const kind = transportWarning(transport, typeof window === "undefined" ? "https:" : window.location.protocol);
   if (!kind) return null;
   return (

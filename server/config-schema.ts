@@ -10,7 +10,7 @@
 // schema and the readers accept the same values.
 import { z } from "zod";
 import { DEMO_FIXTURE_HOST_IDS, isDemoFixtureHostId } from "@shared/demo-fleet";
-import { parseHosts, parseHostLogs, hostTokenKey, hostTimeoutKey, HOST_TIMEOUT_MAX_S } from "./config";
+import { parseHosts, parseHostLogs, HOST_TIMEOUT_MAX_S } from "./config";
 
 export type EnvIssue = { name: string; severity: "error" | "warn"; message: string };
 
@@ -302,4 +302,3 @@ export function renderConfigMd(): string {
   return out.join("\n") + "\n";
 }
 
-export { hostTokenKey, hostTimeoutKey };

@@ -31,9 +31,9 @@ export function createDiagnosticBundle(input: {
   sample: DiagnosticSample | null;
   generatedAt: Date;
   hours: number;
-  logLines?: string[];
-  logSource?: string;
-  logsTruncated?: boolean;
+  logLines?: string[] | undefined;
+  logSource?: string | undefined;
+  logsTruncated?: boolean | undefined;
 }) {
   let redacted = 0;
   const logs = input.logLines?.slice(-DIAGNOSTIC_MAX_LINES).map((line) => {

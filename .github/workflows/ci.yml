@@ -63,6 +63,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Dead code (knip)
+        run: npm run check:knip
+
       - name: Theme tokens
         run: npm run check:theme
 

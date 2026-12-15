@@ -1,10 +1,9 @@
 // Complete 4-host synthetic fleet model for in-browser /demo and Docker fixture agents.
 // Pure TypeScript: zero dependencies, zero Node/DOM APIs, never calls Date.now().
-import { computeMetricsAt, getDemoHistory, hostAvailabilityAt, piMediaThermalSpike } from "./history";
+import { computeMetricsAt, hostAvailabilityAt, piMediaThermalSpike } from "./history";
 import { clamp, DEFAULT_DEMO_SEED, formatDemoUptime, round1 } from "./prng";
 import type {
   DemoAlert,
-  DemoHistoryRange,
   DemoHostId,
   DemoHostSummary,
   DemoRawCounters,
@@ -150,10 +149,6 @@ const HOST_META: Record<DemoHostId, HostMeta> = {
     version: "3.1.0",
   },
 };
-
-export function getDemoHostMeta(hostId: DemoHostId): HostMeta {
-  return HOST_META[hostId];
-}
 
 export function getDemoTopProcesses(hostId: DemoHostId, nowMs: number, seed = DEFAULT_DEMO_SEED) {
   const m = computeMetricsAt(hostId, nowMs, seed);
@@ -872,5 +867,3 @@ export function getDemoAlertPolicies() {
   };
 }
 
-export { getDemoHistory, hostAvailabilityAt, piMediaThermalSpike, computeMetricsAt };
-export type { DemoHistoryRange };

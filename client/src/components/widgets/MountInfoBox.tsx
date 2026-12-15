@@ -3,7 +3,7 @@ import { useWidgetQuery } from "@/widgets/useWidgetQuery";
 import { mountsSchema } from "@/widgets/schemas";
 import { QueryState } from "@/widgets/WidgetFrame";
 
-export const PSEUDO_FS_TYPES = new Set([
+const PSEUDO_FS_TYPES = new Set([
   "tmpfs",
   "devtmpfs",
   "sysfs",

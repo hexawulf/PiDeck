@@ -15,7 +15,7 @@ import { agentLogsPathFromHubUrl, agentPathFromHubUrl } from "./agent-api";
 import type { HostEntry } from "./config";
 import { PIDECK_VERSION } from "./version";
 
-export type HostStatus = "online" | "offline" | "auth-error" | "version-mismatch";
+type HostStatus = "online" | "offline" | "auth-error" | "version-mismatch";
 export type HostSummary = {
   id: string;
   label: string;
@@ -36,7 +36,7 @@ export type HostSummary = {
   capabilities: { sample: boolean; logs: boolean; services: boolean; paths: boolean };
   platform: { os: string | null; kernel: string | null; architecture: string | null };
 };
-export type HistorySupport = "ok" | "unsupported" | "unknown";
+type HistorySupport = "ok" | "unsupported" | "unknown";
 
 /** What one sampler poll of an agent got. "unsupported" = an agent < 2.5. */
 export type SampleOutcome =
@@ -71,7 +71,7 @@ type HostState = {
   paths: boolean;
   platform: { os: string | null; kernel: string | null; architecture: string | null };
   checkedAt: number;
-  inflight?: Promise<void>;
+  inflight?: Promise<void> | undefined;
 };
 
 export type HubOptions = {

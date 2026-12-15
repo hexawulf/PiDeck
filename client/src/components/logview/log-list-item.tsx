@@ -1,7 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import type { LogEntry } from "@/hooks/use-host-logs";
 
-export function relativeTime(iso: string): string {
+function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return "just now";
@@ -13,7 +13,7 @@ export function relativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-export function formatSize(bytes: number): string {
+function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -34,7 +34,7 @@ export function LogListItem({
 }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => void onClick()}
       className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors ${
         selected
           ? "bg-pi-accent text-pi-on-accent"

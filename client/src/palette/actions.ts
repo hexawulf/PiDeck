@@ -10,21 +10,21 @@ import { logHref } from "@/hooks/use-host-logs";
 import type { Density } from "@/prefs/prefs";
 import { hostHref, parseRemotePinId, remoteLogHref, remoteTabs } from "@/hosts/host-path";
 
-export type PaletteGroup = "Navigate" | "Hosts" | "View" | "Refresh" | "Log pins" | "Logs" | "System" | "Help";
+type PaletteGroup = "Navigate" | "Hosts" | "View" | "Refresh" | "Log pins" | "Logs" | "System" | "Help";
 
 export type PaletteAction = {
   id: string;
   group: PaletteGroup;
   label: string;
-  hint?: string;
+  hint?: string | undefined;
   keywords?: string[];
   /** Greyed out but still listed (e.g. a pin whose file is gone). */
   muted?: boolean;
   perform: () => void;
 };
 
-export type PalettePin = { logId: string; label?: string; grep?: string; stale: boolean };
-export type PaletteHost = { id: string; label: string; status: string; logs?: boolean };
+type PalettePin = { logId: string; label?: string | undefined; grep?: string | undefined; stale: boolean };
+type PaletteHost = { id: string; label: string; status: string; logs?: boolean | undefined };
 
 export type PaletteContext = {
   navigate: (to: string) => void;

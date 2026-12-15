@@ -69,7 +69,7 @@ const SettingsPanel: React.FC = () => {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="max-w-md space-y-6">
+        <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="max-w-md space-y-6">
           {displayedMessage && (
             <Alert variant={displayedMessage.type === 'error' ? 'destructive' : 'default'} className={displayedMessage.type === 'success' ? 'border-green-500 text-green-700 dark:border-green-600 dark:text-green-400' : ''}>
               {displayedMessage.type === 'success' ? <ShieldCheck className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}

@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PIDECK_LOGS_DIR } from "../config";
 
-export const UPDATE_LOG_PREFIX = "pideck-system-update-";
+const UPDATE_LOG_PREFIX = "pideck-system-update-";
 /** Fixed text, no input from anywhere. `$$` is the shell's pid, `$?` apt's exit status. */
 export const UPDATE_SCRIPT =
   'echo "[pideck] pid $$ started $(date -u +%Y-%m-%dT%H:%M:%SZ)"; sudo -n apt-get update && sudo -n apt-get upgrade -y; echo "[pideck] exit $?"';

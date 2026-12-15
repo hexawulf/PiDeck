@@ -16,12 +16,12 @@ import { sanitizeLogValue } from "./services/log-sanitize";
 const INLINE_SCRIPT_RE = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
 
 // Cloudflare Web Analytics (injected at the edge for proxied pages).
-export const CLOUDFLARE_INSIGHTS = {
+const CLOUDFLARE_INSIGHTS = {
   script: "https://static.cloudflareinsights.com",
   connect: "https://cloudflareinsights.com",
 };
 
-export const FIREBASE_CSP = {
+const FIREBASE_CSP = {
   script: [
     "https://apis.google.com",
     "https://www.gstatic.com",
@@ -54,7 +54,7 @@ export function resolveFirebaseAuthOrigin(env: NodeJS.ProcessEnv = process.env):
   return `https://${candidate.toLowerCase()}`;
 }
 
-export function inlineScriptHashes(html: string): string[] {
+function inlineScriptHashes(html: string): string[] {
   const hashes: string[] = [];
   for (const m of html.matchAll(INLINE_SCRIPT_RE)) {
     hashes.push(`'sha256-${crypto.createHash("sha256").update(m[1], "utf8").digest("base64")}'`);

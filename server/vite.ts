@@ -6,7 +6,7 @@ import { type Server } from "http";
 import viteConfig from "../vite.config";
 import { randomUUID } from "crypto";
 
-export { log, staticCacheControl, serveStatic } from "./static";
+export { staticCacheControl, serveStatic } from "./static";
 
 const viteLogger = createLogger();
 

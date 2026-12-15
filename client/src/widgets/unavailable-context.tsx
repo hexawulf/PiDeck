@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
-export const HARDWARE_AUTO_HIDE_IDS = new Set(["power-status", "nvme", "thermal-zones"]);
+const HARDWARE_AUTO_HIDE_IDS = new Set(["power-status", "nvme", "thermal-zones"]);
 
 type UnavailableCtx = {
   unavailableIds: Set<string>;

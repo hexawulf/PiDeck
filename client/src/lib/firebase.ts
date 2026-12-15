@@ -28,7 +28,7 @@ export function getClientFirebaseAuth(config: FirebaseClientConfig): Auth {
     apiKey: config.apiKey,
     authDomain: config.authDomain || `${config.projectId}.firebaseapp.com`,
     projectId: config.projectId,
-    appId: config.appId,
+    ...(config.appId ? { appId: config.appId } : {}),
   });
 
   authInstance = getAuth(appInstance);

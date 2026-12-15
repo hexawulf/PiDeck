@@ -6,7 +6,7 @@ import { sanitizeLogValue } from "../services/log-sanitize";
 // digests with timingSafeEqual. The agent only ever holds the hash
 // (PIDECK_AGENT_TOKEN_SHA256); the token itself lives in the hub's .env.
 
-export const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 export const sha256Hex = (s: string) => crypto.createHash("sha256").update(s, "utf8").digest("hex");
 

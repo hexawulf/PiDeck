@@ -1,16 +1,13 @@
-import os from "os";
-import type { DiskIO, NetworkBandwidth, ProcessInfo, SystemInfo } from "@shared/schema";
+import type { DiskIO, NetworkBandwidth, ProcessInfo } from "@shared/schema";
 import {
   cpuPercentBetween,
   createTopProcessReader,
-  formatUptime,
   readCpu,
   readDisk,
   readMemory,
   readNet,
   type CpuJiffies,
 } from "../proc";
-import { getHostname, getIPAddress, getOS, readTemperature } from "./hardware";
 
 export type RateBaseline = {
   disk: { read: number; write: number; timestamp: number } | null;
@@ -145,31 +142,3 @@ export async function getProcessList(): Promise<ProcessInfo[]> {
   }
 }
 
-export async function collectMetrics(baseline: RateBaseline): Promise<SystemInfo> {
-  const [hostname, osName, cpu, memory, temp, ip, diskIO, networkBandwidth, processes] = await Promise.all([
-    getHostname(),
-    getOS(),
-    getCPUUsage(baseline),
-    getMemoryUsage(),
-    readTemperature(),
-    getIPAddress(),
-    getDiskIO(baseline),
-    getNetworkBandwidth(baseline),
-    getProcessList(),
-  ]);
-
-  return {
-    hostname,
-    os: osName,
-    kernel: os.release() || "unknown",
-    architecture: os.machine() || "unknown",
-    uptime: formatUptime(os.uptime()),
-    cpu,
-    memory,
-    temperature: temp,
-    network: { ip, status: "Connected" },
-    diskIO,
-    networkBandwidth,
-    processes,
-  };
-}

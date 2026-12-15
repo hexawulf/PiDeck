@@ -18,7 +18,7 @@ import fs from "node:fs/promises";
 import { intSetting } from "../config";
 import { isUnitName, parseUnitRef } from "./unit-name";
 
-export const SERVICE_PROPS = [
+const SERVICE_PROPS = [
   "Id", "Description", "LoadState", "ActiveState", "SubState", "UnitFileState", "Type", "Result", "MainPID",
   "NRestarts", "MemoryCurrent", "ActiveEnterTimestampMonotonic", "StateChangeTimestampMonotonic",
 ] as const;
@@ -61,7 +61,7 @@ export const showArgv = (units: readonly string[], user: boolean): string[] => [
 export const failedArgv = (user: boolean): string[] => [...(user ? ["--user"] : []), "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager"];
 export const VERSION_ARGV: readonly string[] = ["show", "--no-pager", "-p", "Version"];
 /** Units per `show` call at most (argv stays small; failed units are few). */
-export const MAX_UNITS_PER_SHOW = 200;
+const MAX_UNITS_PER_SHOW = 200;
 
 export class SystemctlRefused extends Error {}
 

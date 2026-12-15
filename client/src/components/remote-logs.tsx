@@ -47,7 +47,7 @@ const tailSchema = z.object({
 });
 type Source = z.infer<typeof sourceSchema>;
 
-export const LINE_CHOICES = [200, 500, 1000, 2000] as const;
+const LINE_CHOICES = [200, 500, 1000, 2000] as const;
 const TAIL_BASE_MS = 5_000;
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 

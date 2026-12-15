@@ -64,7 +64,7 @@ export type AgentInfo = {
   capabilities: { read: true; sample: true; actions: false; logs: boolean; services: true; paths: readonly string[] };
 };
 
-export function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled): AgentInfo {
+function agentInfo(logs = agentLogConfig(process.env, () => {}).enabled): AgentInfo {
   return {
     version: PIDECK_VERSION,
     protocolVersion: 1,
@@ -80,7 +80,7 @@ export function createAgentApp(opts: {
   /** Remote logs (default: from the environment). */
   logs?: AgentLogConfig;
   /** Synthetic fixture host (only set when BOTH PIDECK_MODE=agent and PIDECK_AGENT_FIXTURE are configured). */
-  fixtureHost?: DemoFixtureHostId | null;
+  fixtureHost?: DemoFixtureHostId | null | undefined;
   /** Clock override for fixture agent tests. */
   now?: () => number;
 }) {
@@ -188,7 +188,7 @@ export function createAgentApp(opts: {
   return app;
 }
 
-export function startAgent(cfg: { port: number; bind: string; tokenSha256: string; fixtureHost?: DemoFixtureHostId | null }) {
+export function startAgent(cfg: { port: number; bind: string; tokenSha256: string; fixtureHost?: DemoFixtureHostId | null | undefined }) {
   const app = createAgentApp({ tokenSha256: cfg.tokenSha256, fixtureHost: cfg.fixtureHost });
   const server = app.listen(cfg.port, cfg.bind, () => {
     if (cfg.fixtureHost) {

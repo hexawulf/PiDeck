@@ -2,9 +2,9 @@ import { isDemoInterceptorActive } from "@/lib/queryClient";
 import type { HostSummary } from "./HostProvider";
 
 export type FleetFilter = "all" | "healthy" | "attention" | "offline";
-export const HOSTS_HOME_PREF_KEY = "pideck:hosts-home:v1";
-export const SAMPLE_CADENCE_MS = 60_000;
-export const SAMPLE_STALE_AFTER_MS = SAMPLE_CADENCE_MS * 1.5;
+const HOSTS_HOME_PREF_KEY = "pideck:hosts-home:v1";
+const SAMPLE_CADENCE_MS = 60_000;
+const SAMPLE_STALE_AFTER_MS = SAMPLE_CADENCE_MS * 1.5;
 
 export function sampleIsStale(sampleAt: string | null | undefined, generatedAt: string, thresholdMs = SAMPLE_STALE_AFTER_MS): boolean {
   if (!sampleAt) return false;

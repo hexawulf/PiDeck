@@ -30,7 +30,7 @@ const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
 
-export const TABS = [
+const TABS = [
   { id: "dashboard", label: "Dashboard", icon: Activity, component: Dashboard },
   { id: "logs", label: "Logs", icon: FileText, component: LogViewer },
   { id: "apps", label: "Apps", icon: Grid, component: AppMonitor },
@@ -246,7 +246,7 @@ export default function AppShell({ tab }: { tab: TabId | "hosts" }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => logout()}
+                    onClick={() => void logout()}
                     aria-label="Logout"
                     title="Sign out"
                     className={iconButton}

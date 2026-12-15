@@ -9,10 +9,10 @@ export function Sparkline({
   max,
 }: {
   values: Array<number | null | undefined>;
-  className?: string;
-  label?: string;
-  min?: number;
-  max?: number;
+  className?: string | undefined;
+  label?: string | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
 }) {
   const clean = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   if (clean.length < 2) return null;

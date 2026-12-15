@@ -48,7 +48,7 @@ export interface NotificationStore {
   deleteChannel(id: number): Promise<boolean>;
   hasSentDelivery(channelId: number, alertId: number, event: "opened" | "resolved"): Promise<boolean>;
   recordDelivery(input: NewDeliveryInput): Promise<NotificationDeliveryRow>;
-  listDeliveries(opts?: { channelId?: number; limit?: number }): Promise<NotificationDeliveryRow[]>;
+  listDeliveries(opts?: { channelId?: number | undefined; limit?: number | undefined }): Promise<NotificationDeliveryRow[]>;
 }
 
 /** Never expose the raw secret in any API response, log, or diagnostic output. */
