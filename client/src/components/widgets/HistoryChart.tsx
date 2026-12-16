@@ -68,7 +68,7 @@ function RangePicker({ value, onChange, label, ranges }: { value: RangeId; onCha
           aria-pressed={value === r.id}
           onClick={() => onChange(r.id)}
           className={cn(
-            "rounded px-1.5 py-0.5 text-xs",
+            "min-h-6 rounded px-1.5 py-0.5 text-xs",
             value === r.id ? "bg-pi-accent text-pi-on-accent" : "text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text",
           )}
         >

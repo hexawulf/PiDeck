@@ -72,7 +72,7 @@ function areaFill(self: uPlot, color: string) {
 }
 
 const toolButton =
-  "shrink-0 rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text";
+  "min-h-6 shrink-0 rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text";
 
 const FONT = "11px system-ui, sans-serif";
 

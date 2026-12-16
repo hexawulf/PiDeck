@@ -201,6 +201,19 @@ export function Sidebar({ view }: { view: View }) {
  *  opens the sheet with the host tabs, hub pages and the host list (host sheet). */
 export function BottomNav({ view }: { view: View }) {
   const [sheet, setSheet] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  // Escape closes the sheet and returns focus to the More button
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSheet(false);
+        moreBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheet]);
   const host = useHost();
   const hostSummary = useHosts().data?.find((h) => h.id === host.id);
   const tabs = host.isLocal ? ["dashboard", "apps", "logs"] : remoteTabs(hostSummary?.logs);
@@ -232,6 +245,7 @@ export function BottomNav({ view }: { view: View }) {
           </Link>
         ))}
         <button
+          ref={moreBtnRef}
           type="button"
           aria-expanded={sheet}
           aria-label="More"
