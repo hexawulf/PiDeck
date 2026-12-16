@@ -4,8 +4,12 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- 4.0 "Refresh" design system (approved direction "Console"): cool slate page and navy dark surfaces, 12 px radius, one soft shadow level on top-level cards, new `--pi-control-border` (WCAG 1.4.11 >= 3:1), `--pi-elevation` and `--pi-motion` tokens with `prefers-reduced-motion` support. Teal brand values are unchanged. Statuses now carry their own icon and colour (`StateBadge`), and one shared `tileState()` decides a host's state for every surface. A unit test computes the contrast of every token pair in both themes and pins the teal values.
+
 ### Fixed
 - Installer: log lines can no longer land in the middle of the one-time agent token or admin password. This also made an installer test fail now and then.
+- Charts: `withAlpha()` now converts hsl()/rgb()/hex (comma or space syntax) to canvas-safe `rgba()` — area fills render correctly when the CSS tokens arrive as `hsl()` (Vite dev server); unit-tested for all formats.
 
 ## [3.4.0] - 2026-12-15
 

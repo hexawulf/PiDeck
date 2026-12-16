@@ -1,5 +1,5 @@
 /*
- * Direction tokens for /demo/styleguide (PiDeck 4.0 run A mockups).
+ * Direction tokens for /demo/styleguide (PiDeck 4.0 design reference).
  *
  * Single source of truth: the page injects these as CSS custom properties scoped to
  * `.sg[data-direction="a"|"b"]` (light under :root, dark under `.dark`), so no existing
@@ -148,7 +148,7 @@ export function directionsCss(): string {
   return lines.join("\n");
 }
 
-// ── WCAG contrast (same formula as vibe-runs contrast.mjs) ──────────
+// ── WCAG contrast (relative luminance) ──────────
 const channel = (v: number) => {
   const s = v / 255;
   return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);

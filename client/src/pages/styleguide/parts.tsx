@@ -1,7 +1,9 @@
 // Shared building blocks for the /demo/styleguide mockups. Tokens only.
 import { cn } from "@/lib/utils";
-import { sampleIsStale, hostNeedsAttention } from "@/hosts/fleet-view";
-import type { HostTile } from "@/hosts/overview";
+import { tileState, type HostState } from "@/hosts/fleet-view";
+import { StateBadge } from "@/components/status";
+
+export { StateBadge as StatusPill };
 
 export function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -21,21 +23,6 @@ export function Section({ id, title, note, children }: { id: string; title: stri
       </div>
       {children}
     </section>
-  );
-}
-
-export function StatusPill({ state }: { state: "healthy" | "attention" | "offline" }) {
-  const map = {
-    healthy: { dot: "bg-pi-success", label: "Healthy", cls: "text-pi-success" },
-    attention: { dot: "bg-pi-warning", label: "Attention", cls: "text-pi-warning" },
-    offline: { dot: "bg-pi-error", label: "Offline", cls: "text-pi-error" },
-  } as const;
-  const m = map[state];
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border border-pi-border bg-pi-card px-2.5 py-0.5 text-xs font-medium", m.cls)}>
-      <span className={cn("h-2 w-2 rounded-full", m.dot)} aria-hidden />
-      {m.label}
-    </span>
   );
 }
 
@@ -62,21 +49,12 @@ export function ScreenFrame({ title, width, children }: { title: string; width?:
   );
 }
 
-/** One host's visible state from the existing attention logic (runbook §2.6). */
-export function hostState(h: Pick<HostTile, "status" | "alerts" | "sample">, generatedAt: string): "healthy" | "attention" | "offline" {
-  if (h.status === "offline") return "offline";
-  const stale = h.status === "online" && sampleIsStale(h.sample?.at, generatedAt);
-  const attention = hostNeedsAttention({
-    status: h.status,
-    alertCount: h.alerts.length,
-    sampleStale: stale || (h.status === "online" && !h.sample),
-    servicesNeedAttention: false,
-  });
-  return attention ? "attention" : "healthy";
+/** One host's visible state, from the shared function (fleet-view.ts). */
+export function hostState(h: Parameters<typeof tileState>[0], generatedAt: string): HostState {
+  return tileState(h, generatedAt);
 }
 
-/** Small inline SVG area chart (the mockup chart; TimeSeriesChart stays on the real grid). */
-export function MiniChart({ values, colorVar, label }: { values: number[]; colorVar: string; label: string }) {
+/** Small inline SVG area chart (the mockup chart; TimeSeriesChart stays on the real grid). */export function MiniChart({ values, colorVar, label }: { values: number[]; colorVar: string; label: string }) {
   const w = 280, h = 64;
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;

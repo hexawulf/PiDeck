@@ -118,7 +118,7 @@ function DemoRemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   );
 }
 
-// 4.0 run A mockups: lazy, noindex (lib/seo.ts), not linked from anywhere in the app.
+// 4.0 styleguide: lazy, noindex (lib/seo.ts), not linked from anywhere in the app.
 const Styleguide = lazy(() => import("@/pages/styleguide"));
 
 function DemoRoutes() {
