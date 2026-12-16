@@ -12,7 +12,7 @@ const ADDRESSES: [path: string, urlRe: RegExp, activeLink: string, marker?: stri
   ["/alerts", /\/alerts$/, "Alerts", '[data-testid="alerts-page"]'],
   ["/logs", /\/logs$/, "Logs"],
   ["/apps", /\/apps$/, "Apps", '[data-testid="services-card"]'],
-  ["/cron", /\/cron$/, "Cron", '[data-testid="cron-cadence-bar"]'],
+  ["/cron", /\/cron$/, "Cron", '[data-testid="cron-filter"]'], // the cadence bar needs a crontab
   ["/settings", /\/settings$/, "Settings"],
   ["/change-password", /\/settings$/, "Settings"], // redirects to Settings (as since 2.0)
 ];
