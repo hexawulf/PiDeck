@@ -14,7 +14,9 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px]",
+      // 4.0: on phones the viewport sits above the bottom nav (never over the
+      // header/top bar); from sm up it is the usual bottom-right stack.
+      "fixed inset-x-2 bottom-16 z-[100] flex max-h-[50vh] flex-col-reverse sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:flex-col sm:w-[420px]",
       className
     )}
     {...props}
@@ -30,6 +32,9 @@ const toastVariants = cva(
         default: "border bg-background text-foreground",
         destructive:
           "destructive group border-destructive bg-destructive text-destructive-foreground",
+        // 4.0 calmer alert toast: card surface + error border + icon, not solid red
+        alert:
+          "group border-pi-error bg-pi-card text-pi-text",
       },
     },
     defaultVariants: {
@@ -46,6 +51,7 @@ const Toast = React.forwardRef<
   return (
     <ToastPrimitives.Root
       ref={ref}
+      data-testid="toast"
       className={cn(toastVariants({ variant }), className)}
       {...props}
     />

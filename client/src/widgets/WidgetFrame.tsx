@@ -2,6 +2,7 @@ import { Component, createContext, useContext, useEffect, useRef, useState, type
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, CloudOff, PlugZap, RotateCw } from "lucide-react";
+import { Link } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
@@ -136,7 +137,7 @@ function useOverflow(ref: React.RefObject<HTMLElement | null>): boolean {
   return over;
 }
 
-function ErrorNotice({
+export function ErrorNotice({
   summary,
   details,
   onRetry,
@@ -174,15 +175,30 @@ function ErrorNotice({
  * Loading / error / empty / data for one query. Keeps showing the last good
  * data if a later poll fails.
  */
+/** 4.0 loading state: sized like the widget body it replaces (a block plus
+ *  two lines), so data arriving causes no layout shift. */
+export function WidgetSkeleton() {
+  return (
+    <div role="status" className="space-y-2" aria-busy="true" aria-label="Loading" data-testid="widget-skeleton">
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+    </div>
+  );
+}
+
 export function QueryState<T>({
   query,
   isEmpty,
   emptyText = "No data available",
+  emptyAction,
   children,
 }: {
   query: Pick<UseQueryResult<T, Error>, "data" | "error" | "isPending" | "refetch">;
   isEmpty?: (data: Exclude<T, Unavailable>) => boolean;
   emptyText?: string;
+  /** 4.0: an empty state names its next step (a link), it is not a dead end. */
+  emptyAction?: { label: string; href: string };
   children: (data: Exclude<T, Unavailable>) => ReactNode;
 }) {
   const host = useHost();
@@ -194,14 +210,7 @@ export function QueryState<T>({
     if (dataIsUnavailable) unavailableCtx.reportUnavailable(widgetId);
     else if (query.data !== undefined) unavailableCtx.reportAvailable(widgetId);
   }, [widgetId, unavailableCtx, dataIsUnavailable, query.data]);
-  if (query.isPending) {
-    return (
-      <div role="status" className="space-y-2" aria-busy="true" aria-label="Loading">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-    );
-  }
+  if (query.isPending) return <WidgetSkeleton />;
   // A remote host that can't be reached replaces even stale data: the numbers
   // would look live while they aren't.
   const problem = host.isLocal ? null : hostProblemOf(query.error);
@@ -212,7 +221,18 @@ export function QueryState<T>({
   }
   if (isUnavailable(query.data)) return <UnavailableNotice info={query.data} />;
   const data = query.data as Exclude<T, Unavailable>;
-  if (isEmpty?.(data)) return <p className="text-pi-text-muted">{emptyText}</p>;
+  if (isEmpty?.(data)) {
+    return (
+      <div className="space-y-1.5" data-testid="widget-empty">
+        <p className="text-pi-text-muted">{emptyText}</p>
+        {emptyAction && (
+          <Link href={emptyAction.href} className="inline-block rounded-sm text-sm font-medium text-pi-accent-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">
+            {emptyAction.label}
+          </Link>
+        )}
+      </div>
+    );
+  }
   return <>{children(data)}</>;
 }
 

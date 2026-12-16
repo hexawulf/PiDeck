@@ -11,7 +11,7 @@ import { Laptop } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { directionsCss, type DirectionId } from "./tokens";
 import { Section } from "./parts";
-import { TokensSection, ComponentsSection } from "./sections";
+import { TokensSection, ComponentsSection, StatesSection } from "./sections";
 import { ShellMock, FleetHomeMock, HostOverviewMock, AlertsMock, LogsMock } from "./screens";
 import { ScreenFrame } from "./parts";
 
@@ -110,6 +110,9 @@ function StyleguidePage() {
         </Section>
         <Section id="sg-components" title="Components" note="real ui primitives under the current direction">
           <ComponentsSection />
+        </Section>
+        <Section id="sg-states" title="States" note="loading / empty / error / data age / toast (G5) — each has a test">
+          <StatesSection />
         </Section>
         <Section id="sg-screen-shell" title="Screen · Shell" note="sidebar + top bar mockup (G2)">
           <ScreenFrame title="Shell — direction A/B via the switch">
