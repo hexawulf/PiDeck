@@ -54,7 +54,9 @@ test("remote Logs tab: list, tail with redactions, filter, unreadable source, Do
     if (r.url().includes("/agent/logs")) bodies.push(await r.text().catch(() => ""));
   });
   await page.goto("/h/e2e-agent/dashboard");
-  await expect(nav(page).getByRole("link")).toHaveText(["Dashboard", "Logs", "Apps"]);
+  // 4.0 sidebar nav: the host's tabs + hub pages + host list; check this host's links
+  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(4); // 3 tabs + host-list entry
+  await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/h/e2e-agent/logs");
   await nav(page).getByRole("link", { name: "Logs" }).click();
   await expect(page).toHaveURL(/\/h\/e2e-agent\/logs$/);
   await expect(page).toHaveTitle(/^E2E agent · Logs · PiDeck$/);
@@ -143,9 +145,12 @@ test("the Logs tab is hidden for an agent without the logs capability", async ({
     return route.fulfill({ json: hosts });
   });
   await page.goto("/h/e2e-agent/dashboard");
-  await expect(nav(page).getByRole("link")).toHaveText(["Dashboard", "Apps"]);
+  // 4.0 sidebar nav lists hub pages + host list too; scope to this host's tab links
+  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(3); // Dashboard + Apps + host-list entry; no Logs
+  await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveCount(0);
   await page.goto("/h/e2e-agent/logs");
   await expect(page).toHaveURL(/\/h\/e2e-agent\/dashboard$/);
   await page.goto("/h/e2e-badtoken/dashboard");
-  await expect(nav(page).getByRole("link")).toHaveText(["Dashboard", "Apps"]);
+  await expect(nav(page).locator('a[href^="/h/e2e-badtoken/"]')).toHaveCount(3); // Dashboard + Apps + host-list entry; no Logs
+  await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveCount(0);
 });

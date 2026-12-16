@@ -1,5 +1,6 @@
-import { Link, Redirect } from "wouter";
-import AppShell, { isTabId, type TabId } from "@/components/app-shell";
+import { Link, Redirect, useLocation } from "wouter";
+import AppShell, { isTabId } from "@/components/app-shell";
+import type { View } from "@/components/sidebar";
 import { HostProvider, useHosts } from "@/hosts/HostProvider";
 import { HOST_ID_RE, hostHref, isLocalHost, remoteTabs } from "@/hosts/host-path";
 import { LiveProvider, LiveSpeed } from "@/live/LiveProvider";
@@ -41,45 +42,42 @@ function RemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
     <HostProvider hostId={hostId}>
       <UiPrefsProvider>
         <LiveSpeed />
-        <AppShell tab={tab as "dashboard" | "apps" | "logs"} />
+        <AppShell view={{ kind: "remote", hostId, tab }} />
       </UiPrefsProvider>
     </HostProvider>
   );
 }
 
-export type AuthenticatedAppProps =
-  | { kind: "hosts" }
-  | { kind: "tab"; tab: string }
-  | { kind: "remote"; hostId: string; tab: string };
-
-/** Signed-in shell entry (lazy chunk: never downloaded by public "/" or "/login"). One live stream for all its pages. */
-export default function AuthenticatedApp(props: AuthenticatedAppProps) {
-  return (
-    <LiveProvider>
-      <Page {...props} />
-    </LiveProvider>
-  );
+/** The view for the current URL, so one shell stays mounted across all pages.
+ *  `/h/<id>` without a tab is "redirect-dashboard": the URL gains /dashboard. */
+function viewFromLocation(path: string): View | { kind: "remote-redirect"; hostId: string } | "redirect" {
+  const m = /^\/h\/([^/]+)(?:\/([^/]+))?/.exec(path);
+  if (m) return m[2] ? { kind: "remote", hostId: m[1], tab: m[2] } : { kind: "remote-redirect", hostId: m[1] };
+  if (path === "/hosts") return { kind: "hosts" };
+  if (path === "/alerts") return { kind: "alerts" };
+  const tab = path.replace(/^\//, "");
+  if (isTabId(tab)) return { kind: "tab", tab };
+  return "redirect";
 }
 
-function Page(props: AuthenticatedAppProps) {
-  if (props.kind === "hosts") {
-    return (
-      <UiPrefsProvider>
-        <LiveSpeed />
-        <AppShell tab="hosts" />
-      </UiPrefsProvider>
-    );
-  }
-  if (props.kind === "remote") {
-    return <RemoteHost hostId={props.hostId} tab={props.tab} />;
-  }
-  if (!isTabId(props.tab)) {
-    return <Redirect to="/dashboard" replace />;
-  }
+/** Signed-in shell entry (lazy chunk: never downloaded by public "/" or "/login"). One live stream for all its pages. */
+export default function AuthenticatedApp() {
+  const [path] = useLocation();
+  const view = viewFromLocation(path);
   return (
-    <UiPrefsProvider>
-      <LiveSpeed />
-      <AppShell tab={props.tab as TabId} />
-    </UiPrefsProvider>
+    <LiveProvider>
+      {view === "redirect" ? (
+        <Redirect to="/dashboard" replace />
+      ) : view.kind === "remote-redirect" ? (
+        <Redirect to={hostHref(view.hostId, "dashboard")} replace />
+      ) : view.kind === "remote" ? (
+        <RemoteHost hostId={view.hostId} tab={view.tab} />
+      ) : (
+        <UiPrefsProvider>
+          <LiveSpeed />
+          <AppShell view={view} />
+        </UiPrefsProvider>
+      )}
+    </LiveProvider>
   );
 }

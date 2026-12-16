@@ -41,8 +41,8 @@ export function tileState(
     status: string;
     alerts: readonly unknown[];
     sample: { at: string } | null;
-    servicesSummary?: { failed: string[]; down: string[] } | null;
-    quietUntil?: string | null;
+    servicesSummary?: { failed: string[]; down: string[] } | null | undefined;
+    quietUntil?: string | null | undefined;
   },
   generatedAt: string,
 ): HostState {

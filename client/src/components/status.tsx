@@ -11,9 +11,14 @@ const STATE_META: Record<HostState, { icon: typeof CheckCircle2; cls: string; la
   offline: { icon: CloudOff, cls: "text-pi-error", label: "Offline" },
 };
 
-function StateIcon({ state, className }: { state: HostState; className?: string }) {
-  const { icon: Icon, cls } = STATE_META[state];
-  return <Icon className={cn("h-4 w-4 shrink-0", cls, className)} aria-hidden />;
+export function StateIcon({ state, className }: { state: HostState; className?: string }) {
+  const { icon: Icon, cls, label } = STATE_META[state];
+  // lucide props don't take title/data-*, so the state lives on a wrapper span
+  return (
+    <span data-state={state} title={label} className="inline-flex shrink-0">
+      <Icon className={cn("h-4 w-4", cls, className)} aria-hidden />
+    </span>
+  );
 }
 
 /** Pill with icon + label + state colour; the border keeps it readable on any surface. */

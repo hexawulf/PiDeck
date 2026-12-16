@@ -246,7 +246,10 @@ test.describe("uPlot history charts (S2)", () => {
     await expect(chartRoot(page, "disk-io").locator("canvas").first()).toBeVisible({ timeout: 30_000 });
     const before = await page.locator(".uplot").count();
     expect(before).toBe(2); // disk-io + net-bw
-    await page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i }).click();
+    // 4.0: the sidebar host list starts expanded; open it only if collapsed
+    const swBtn = page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i });
+    if ((await swBtn.getAttribute("aria-expanded")) !== "true") await swBtn.click();
+    await expect(page.getByTestId("host-switcher").locator("a[data-host]").first()).toBeVisible();
     await page.getByTestId("host-switcher").locator('[data-host="pi-media"]').click();
     await page.waitForURL(/\/demo\/h\/pi-media\/dashboard$/);
     await expect(chartRoot(page, "disk-io").locator("canvas").first()).toBeVisible({ timeout: 30_000 });

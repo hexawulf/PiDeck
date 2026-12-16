@@ -27,7 +27,7 @@ import { z } from "zod/mini";
 
 export const PREFS_KEY = "pideck:prefs:v1";
 export const PREFS_BAD_KEY = `${PREFS_KEY}.bad`;
-export const PREFS_VERSION = 2; // 2: layoutByHost (multi-host H1); 1 still loads and imports
+export const PREFS_VERSION = 3; // 3: sidebar (4.0 shell); 1 and 2 still load and import
 export const GRID_COLS = 12;
 export const IMPORT_MAX_BYTES = 64 * 1024;
 
@@ -46,6 +46,7 @@ const MAX_HOST_LAYOUTS = 32;
 const hostLayoutSchema = z.strictObject({ layout: layoutSchema, hidden: hiddenSchema });
 const layoutByHostSchema = z.record(z.string().check(z.regex(/^[a-z0-9-]{1,32}$/)), hostLayoutSchema).check(z.refine((o) => Object.keys(o).length <= MAX_HOST_LAYOUTS, { error: `at most ${MAX_HOST_LAYOUTS} hosts` }), z.refine((o) => !("local" in o), { error: "the local layout is `layout`, not layoutByHost.local" }));
 
+const sidebarSchema = z.enum(["full", "rail"]);
 const SECTIONS = {
   layout: layoutSchema,
   hidden: hiddenSchema,
@@ -53,17 +54,21 @@ const SECTIONS = {
   speed: speedSchema,
   pins: z.array(pinSchema).check(z.refine((a) => a.length <= 100, { error: "too many pins" })),
   layoutByHost: layoutByHostSchema,
+  sidebar: sidebarSchema,
 } as const;
 export type SectionName = keyof typeof SECTIONS;
 
-/** Import accepts only these exact shapes (unknown keys rejected): the current file, or a v1 file. */
+/** Import accepts only these exact shapes (unknown keys rejected): the current file, or a v1/v2 file. */
 const importSchema = z.strictObject({ version: z.literal(PREFS_VERSION), ...SECTIONS });
-const { layoutByHost: _v2only, ...V1_SECTIONS } = SECTIONS;
+const { layoutByHost: _v2only, sidebar: _v3only, ...V1_SECTIONS } = SECTIONS;
+const { sidebar: _v3, ...V2_SECTIONS } = SECTIONS;
 const importSchemaV1 = z.strictObject({ version: z.literal(1), ...V1_SECTIONS });
+const importSchemaV2 = z.strictObject({ version: z.literal(2), ...V2_SECTIONS });
 
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
 export type Density = z.infer<typeof densitySchema>;
 export type Speed = z.infer<typeof speedSchema>;
+export type SidebarMode = z.infer<typeof sidebarSchema>;
 export type Pin = z.infer<typeof pinSchema>;
 export type HostLayout = z.infer<typeof hostLayoutSchema>;
 export type PersistedPrefs = { [K in SectionName]: z.infer<(typeof SECTIONS)[K]> };
@@ -134,7 +139,7 @@ export function defaultLayout(registry: readonly WidgetSizing[]): LayoutItem[] {
 }
 
 export function defaultPrefs(registry: readonly WidgetSizing[]): PersistedPrefs {
-  return { layout: defaultLayout(registry), hidden: [], density: "comfortable", speed: "live", pins: [], layoutByHost: {} };
+  return { layout: defaultLayout(registry), hidden: [], density: "comfortable", speed: "live", pins: [], layoutByHost: {}, sidebar: "full" };
 }
 
 /** Make a layout/hidden pair valid for the current registry. */
@@ -275,7 +280,7 @@ export function loadPrefs(store: Store | null, registry: readonly WidgetSizing[]
     return { prefs: defaults, issue: { kind: "invalid" } };
   }
   const version = (data as { version?: unknown } | null)?.version;
-  if (typeof data !== "object" || data === null || Array.isArray(data) || (version !== PREFS_VERSION && version !== 1)) {
+  if (typeof data !== "object" || data === null || Array.isArray(data) || (version !== PREFS_VERSION && version !== 1 && version !== 2)) {
     backup(store, raw);
     return { prefs: defaults, issue: { kind: "invalid" } };
   }
@@ -299,8 +304,8 @@ export function loadPrefs(store: Store | null, registry: readonly WidgetSizing[]
 }
 
 export function serializePrefs(prefs: PersistedPrefs): string {
-  const { layout, hidden, density, speed, pins, layoutByHost } = prefs; // explicit: nothing session-only leaks in
-  return JSON.stringify({ version: PREFS_VERSION, layout, hidden, density, speed, pins, layoutByHost });
+  const { layout, hidden, density, speed, pins, layoutByHost, sidebar } = prefs; // explicit: nothing session-only leaks in
+  return JSON.stringify({ version: PREFS_VERSION, layout, hidden, density, speed, pins, layoutByHost, sidebar });
 }
 
 export type SaveResult = "ok" | "quota" | "blocked";
@@ -332,9 +337,12 @@ export function parseImport(
   } catch {
     return { ok: false, error: "Not valid JSON" };
   }
-  const isV1 = (data as { version?: unknown } | null)?.version === 1;
-  // v1 files have no layoutByHost: default it to empty (mini has no .transform).
-  const parsed = isV1 ? importSchemaV1.safeParse(data) : importSchema.safeParse(data);
+  const version = (data as { version?: unknown } | null)?.version;
+  const isV1 = version === 1;
+  const isV2 = version === 2;
+  // v1 files have no layoutByHost, v2 files no sidebar: default them (mini has no .transform).
+  const schema = isV1 ? importSchemaV1 : isV2 ? importSchemaV2 : importSchema;
+  const parsed = schema.safeParse(data);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     // zod/mini reports extra keys as code "unrecognized_keys" with message
@@ -345,9 +353,11 @@ export function parseImport(
         : issue.message;
     return { ok: false, error: `${issue.path.join(".") || "(root)"}: ${message}` };
   }
-  const full: PersistedPrefs & { version: number } = isV1
-    ? { ...parsed.data, layoutByHost: {} }
-    : (parsed.data as PersistedPrefs & { version: number });
+  const full = (isV1
+    ? { ...parsed.data, layoutByHost: {}, sidebar: "full" }
+    : isV2
+      ? { ...parsed.data, sidebar: "full" }
+      : parsed.data) as PersistedPrefs & { version: number };
   const { version: _v, ...prefs } = full;
   return {
     ok: true,

@@ -113,7 +113,7 @@ function DemoRemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   if (!remoteTabs(summary.logs).includes(tab)) return <Redirect to={hostHref(hostId, "dashboard")} replace />;
   return (
     <HostProvider hostId={hostId}>
-      <AppShell tab={tab as "dashboard" | "apps" | "logs"} />
+      <AppShell view={{ kind: "remote", hostId, tab }} />
     </HostProvider>
   );
 }
@@ -125,7 +125,7 @@ function DemoRoutes() {
   return (
     <Switch>
       <Route path="/">
-        <AppShell tab="dashboard" />
+        <AppShell view={{ kind: "tab", tab: "dashboard" }} />
       </Route>
       <Route path="/styleguide">
         <Suspense fallback={<div className="min-h-screen bg-pi-dark p-8 text-center text-sm text-pi-text-muted">Loading…</div>}>
@@ -133,7 +133,10 @@ function DemoRoutes() {
         </Suspense>
       </Route>
       <Route path="/hosts">
-        <AppShell tab="hosts" />
+        <AppShell view={{ kind: "hosts" }} />
+      </Route>
+      <Route path="/alerts">
+        <AppShell view={{ kind: "alerts" }} />
       </Route>
       <Route path="/h/:hostId/:tab">
         {(params) => <DemoRemoteHost hostId={params.hostId} tab={params.tab} />}
@@ -142,7 +145,7 @@ function DemoRoutes() {
         {(params) => <Redirect to={hostHref(params.hostId, "dashboard")} replace />}
       </Route>
       <Route path="/:tab">
-        {(params) => (isTabId(params.tab) ? <AppShell tab={params.tab} /> : <Redirect to="/dashboard" replace />)}
+        {(params) => (isTabId(params.tab) ? <AppShell view={{ kind: "tab", tab: params.tab }} /> : <Redirect to="/dashboard" replace />)}
       </Route>
       <Route>
         <Redirect to="/dashboard" replace />

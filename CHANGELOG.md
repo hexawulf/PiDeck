@@ -4,8 +4,12 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- 4.0 shell: one sidebar (icon chips; narrow rail with a small label at 768–1023 px, full from 1024 px) holds the host tabs, the hub pages (Fleet, Alerts, Cron, Settings) and the host list; below 768 px a bottom bar (Fleet / Alerts / Logs / More) with a sheet for the host tabs and hosts takes over. The rail/full choice is a preference applied before first paint, so it never flashes. One shell stays mounted across all pages; every address and every keyboard shortcut works as before. New page `/alerts` (open/recent alerts, quiet windows, alert policy editor) — the only new address.
+
 ### Changed
 - 4.0 "Refresh" design system (approved direction "Console"): cool slate page and navy dark surfaces, 12 px radius, one soft shadow level on top-level cards, new `--pi-control-border` (WCAG 1.4.11 >= 3:1), `--pi-elevation` and `--pi-motion` tokens with `prefers-reduced-motion` support. Teal brand values are unchanged. Statuses now carry their own icon and colour (`StateBadge`), and one shared `tileState()` decides a host's state for every surface. A unit test computes the contrast of every token pair in both themes and pins the teal values.
+- Preferences are version 3 (adds the sidebar section); v1 and v2 files still load and import, and per-host layouts are kept.
 
 ### Fixed
 - Installer: log lines can no longer land in the middle of the one-time agent token or admin password. This also made an installer test fail now and then.
