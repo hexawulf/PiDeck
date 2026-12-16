@@ -7,6 +7,7 @@ import { useHost } from "@/hosts/HostProvider";
 import { mergeVisible, moveInOrder, visibleLayout, type LayoutItem } from "@/prefs/prefs";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
 import { DashboardCard, type EditAction } from "@/widgets/DashboardCard";
+import { HostHeader } from "@/components/host-header";
 import { GridSkeleton } from "@/widgets/GridSkeleton";
 import { WIDGETS } from "@/widgets/registry";
 import { UnavailableWidgetsProvider, useUnavailableWidgets } from "@/widgets/unavailable-context";
@@ -113,6 +114,7 @@ function DashboardInner() {
 
   return (
     <div className="space-y-4">
+      <HostHeader />
       {isGrid && (
         <div className="flex flex-wrap items-center justify-end gap-2" role="toolbar" aria-label="Dashboard layout">
           {editing && (
