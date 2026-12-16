@@ -13,7 +13,11 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 
 **Current version: 3.4.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
-![PiDeck dashboard](docs/screenshots/v3.1/dashboard.png)
+| Light | Dark |
+|---|---|
+| ![PiDeck dashboard, light theme](docs/screenshots/4.0/dashboard-light.png) | ![PiDeck dashboard, dark theme](docs/screenshots/4.0/dashboard-dark.png) |
+
+Watch the five-step tour in the demo: [demo-tour.webm](docs/screenshots/4.0/demo-tour.webm) (synthetic data, under 1 MB).
 
 </div>
 
@@ -38,11 +42,13 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 - **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
 - **Apps and cron:** Docker, pm2, systemd services and readable cron schedules. Press `Ctrl/⌘ K` for the command palette.
 
-| All hosts | Logs |
-|---|---|
-| ![All hosts overview](docs/screenshots/v3.1/hosts.png) | ![Log viewer](docs/screenshots/v3.1/logs.png) |
-| **Apps** | **Command palette** |
-| ![Docker and pm2 apps](docs/screenshots/v3.1/apps.png) | ![Command palette](docs/screenshots/v3.1/palette.png) |
+| Fleet, cards | Fleet, table | Alerts |
+|---|---|---|
+| ![All hosts overview, cards](docs/screenshots/4.0/fleet-cards-light.png) | ![All hosts overview, dense table](docs/screenshots/4.0/fleet-table-light.png) | ![Alerts page](docs/screenshots/4.0/alerts-light.png) |
+| **Logs** | **Apps** | **Command palette** |
+| ![Log viewer](docs/screenshots/4.0/logs-light.png) | ![Docker and pm2 apps](docs/screenshots/4.0/apps-light.png) | ![Command palette](docs/screenshots/4.0/palette-light.png) |
+
+Dark-theme versions of every screenshot live next to the light ones (`*-dark.png`), and `phone-light.png` / `phone-dark.png` show the 390 px layout.
 
 ## Install
 

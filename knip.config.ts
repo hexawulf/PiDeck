@@ -19,6 +19,8 @@ const config: KnipConfig = {
     "scripts/visual/shots.mjs",
     "scripts/visual/diff.mjs",
     "scripts/visual/run-check.mjs",
+    // showcase assets (README/Docker Hub/OG/hero/WebM), run inside the same image
+    "scripts/visual/showcase.mjs",
   ],
   ignore: [
     // hand-written .d.mts siblings of the .mjs scripts (knip flags them as files)

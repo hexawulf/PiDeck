@@ -10,7 +10,9 @@ A hub with a login and a database, plus small read-only agents on every other ma
 **[Install guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md)** ·
 **[Changelog](https://github.com/hexawulf/PiDeck/blob/main/CHANGELOG.md)**
 
-![PiDeck dashboard: CPU, memory, temperature, disks and network widgets for one host](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/dashboard.png)
+| Light | Dark |
+|---|---|
+| ![PiDeck dashboard, light theme: CPU, memory, temperature, disks and network widgets for one host](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/dashboard-light.png) | ![PiDeck dashboard, dark theme](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/dashboard-dark.png) |
 
 ## ⚠️ Docker image or native install?
 
@@ -74,9 +76,10 @@ Open `http://127.0.0.1:5006` and sign in with that password. Remove everything w
 
 | All hosts | Logs |
 |---|---|
-| ![All hosts overview with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/hosts.png) | ![Virtualised log viewer with filters and search](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/logs.png) |
+| ![All hosts overview, cards, with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-cards-light.png) | ![All hosts dense table](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-table-light.png) |
+| ![Alerts page with quiet windows](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/alerts-light.png) | ![Virtualised log viewer with filters and search](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/logs-light.png) |
 | **Apps** | **Command palette** |
-| ![Docker and pm2 apps](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/apps.png) | ![Command palette, opened with Ctrl/Cmd K](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/v3.1/palette.png) |
+| ![Docker and pm2 apps](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/apps-light.png) | ![Command palette, opened with Ctrl/Cmd K](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/palette-light.png) |
 
 ## What you get
 
