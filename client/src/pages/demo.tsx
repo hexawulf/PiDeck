@@ -81,7 +81,7 @@ function DemoBanner() {
     <div
       role="status"
       data-testid="demo-banner"
-      className="border-b border-pi-warning bg-pi-warning-soft px-4 py-2 text-xs text-pi-text sm:text-sm"
+      className="sg-demo-banner border-b border-pi-warning bg-pi-warning-soft px-4 py-2 text-xs text-pi-text sm:text-sm"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-6 lg:px-8">
         <span className="inline-flex items-center gap-2 font-medium">

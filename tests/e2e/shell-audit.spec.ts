@@ -48,6 +48,16 @@ test.describe("4.0 shell behaviour", () => {
     await expect(page.getByTestId("section-tabs").getByRole("link", { name: "Dashboard" })).toBeInViewport();
   });
 
+  test("the demo banner does not push the sidebar toggle out of view", async ({ page }) => {
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/demo");
+      await expect(page.getByTestId("sidebar-toggle")).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize({ width: 768, height: 900 }); // fixed rail: no toggle
+    await expect(page.getByTestId("sidebar-toggle")).toBeHidden();
+  });
+
   test("on Fleet and Alerts no host is marked as the current page", async ({ page }) => {
     for (const path of ["/hosts", "/alerts"]) {
       await page.goto(path);

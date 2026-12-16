@@ -541,6 +541,9 @@
 .sg-sidebar {
   width: 15rem;
 }
+.sg-sidebar-body { height: 100dvh; }
+/* the demo banner sits above the shell, so the foot of the sidebar needs its 41 px */
+html:has(.sg-demo-banner) .sg-sidebar-body { height: calc(100dvh - 41px); }
 @media (min-width: 768px) and (max-width: 1023.98px) {
   .sg-sidebar { width: 4.25rem; }
   .sg-sidebar .sg-side-text { display: none; }

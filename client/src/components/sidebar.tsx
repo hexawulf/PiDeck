@@ -177,7 +177,8 @@ export function Sidebar({ view }: { view: View }) {
     { id: "settings", label: "Settings", href: "/settings", icon: SettingsIcon },
   ];
   return (
-    <aside className="sg-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col self-start border-r border-pi-border bg-pi-card md:flex" data-testid="sidebar">
+    <aside className="sg-sidebar hidden shrink-0 border-r border-pi-border bg-pi-card md:block" data-testid="sidebar">
+      <div className="sg-sidebar-body sticky top-0 flex flex-col">
       <div className="flex h-16 items-center gap-2.5 border-b border-pi-border px-4">
         <Link href="/dashboard" tabIndex={-1} aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.75)] bg-pi-brand">
           <Server className="h-5 w-5 text-pi-on-accent" />
@@ -205,7 +206,8 @@ export function Sidebar({ view }: { view: View }) {
         </div>
         <HostList tab={current} />
       </nav>
-      <div className="border-t border-pi-border p-3">
+      {/* below lg the rail is fixed, so there is nothing to toggle */}
+      <div className="hidden border-t border-pi-border p-3 lg:block">
         <button
           type="button"
           onClick={() => dispatch({ type: "setSidebar", sidebar: prefs.sidebar === "rail" ? "full" : "rail" })}
@@ -218,6 +220,7 @@ export function Sidebar({ view }: { view: View }) {
           {prefs.sidebar === "rail" ? <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden /> : <PanelLeftClose className="h-4 w-4 shrink-0" aria-hidden />}
           <span className="sg-nav-label">{prefs.sidebar === "rail" ? "Expand" : "Collapse"}</span>
         </button>
+      </div>
       </div>
     </aside>
   );
