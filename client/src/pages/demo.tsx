@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import { ShieldCheck } from "lucide-react";
@@ -118,11 +118,19 @@ function DemoRemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   );
 }
 
+// 4.0 run A mockups: lazy, noindex (lib/seo.ts), not linked from anywhere in the app.
+const Styleguide = lazy(() => import("@/pages/styleguide"));
+
 function DemoRoutes() {
   return (
     <Switch>
       <Route path="/">
         <AppShell tab="dashboard" />
+      </Route>
+      <Route path="/styleguide">
+        <Suspense fallback={<div className="min-h-screen bg-pi-dark p-8 text-center text-sm text-pi-text-muted">Loading…</div>}>
+          <Styleguide />
+        </Suspense>
       </Route>
       <Route path="/hosts">
         <AppShell tab="hosts" />

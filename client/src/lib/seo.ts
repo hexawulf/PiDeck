@@ -4,8 +4,8 @@
  * change; otherwise Google sees the landing-page canonical on every URL.
  */
 
-/** Routes that must not appear in search results (the sign-in page). */
-const NOINDEX_PATHS = new Set(["/login"]);
+/** Routes that must not appear in search results (the sign-in page, the 4.0 styleguide mockups). */
+const NOINDEX_PATHS = new Set(["/login", "/demo/styleguide"]);
 
 export function isNoindexPath(pathname: string): boolean {
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
