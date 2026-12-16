@@ -77,30 +77,14 @@ export function AppRoutes() {
         <Redirect to="/settings" replace />
       </Route>
 
-      {/* Remote hosts (multi-host): /h/<host>/<tab> */}
-      <Route path="/h/:hostId/:tab">
-        {(params) => (
-          <ProtectedRoute>
-            <AuthenticatedApp kind="remote" hostId={params.hostId} tab={params.tab} />
-          </ProtectedRoute>
-        )}
-      </Route>
-      <Route path="/h/:hostId">{(params) => <Redirect to={`/h/${params.hostId}/dashboard`} replace />}</Route>
-
-      {/* The All hosts overview (H2): before /:tab, which would redirect it */}
-      <Route path="/hosts">
+      {/* All signed-in pages behind one wildcard route, so the shell stays mounted
+          across tabs, /hosts, /alerts and /h/<id>/<tab> (the view comes from the URL).
+          NOTE: with regexparam, "/:appPath*" matches only ONE segment; "/*" is the
+          multi-segment wildcard. */}
+      <Route path="/*">
         <ProtectedRoute>
-          <AuthenticatedApp kind="hosts" />
+          <AuthenticatedApp />
         </ProtectedRoute>
-      </Route>
-
-      {/* One route for every tab, so the shell stays mounted across tabs */}
-      <Route path="/:tab">
-        {(params) => (
-          <ProtectedRoute>
-            <AuthenticatedApp kind="tab" tab={params.tab} />
-          </ProtectedRoute>
-        )}
       </Route>
 
       {/* Catch-all */}

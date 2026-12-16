@@ -86,17 +86,19 @@ test.describe("UI polish geometry and controls", () => {
     await expect(page.getByRole("button", { name: "Logout", exact: true })).toHaveAttribute("title", /Sign out/i);
   });
 
-  test("mobile 390px tab bar scrolls active tab into view and hit-tests cleanly without overflow", async ({ page }) => {
+  test("mobile 390px bottom nav: active item inside the viewport, hit-tests cleanly, no overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/settings");
+    // 4.0 phone shell: the bottom nav carries Fleet/Alerts/Logs/More (Settings lives
+    // in the More sheet), so use /hosts where "Fleet" is the active item.
+    await page.goto("/hosts");
     const nav = page.getByTestId("section-tabs");
     await expect(nav).toBeVisible();
 
     const activeTab = nav.locator("a[aria-current='page']");
-    await expect(activeTab).toBeVisible();
+    await expect(activeTab).toHaveText("Fleet");
     await page.waitForTimeout(300);
 
-    // Active tab ("Settings") must be scrolled inside the 390px viewport and hit-test cleanly.
+    // Active item ("Fleet") must be inside the 390px viewport and hit-test cleanly.
     const tabBox = (await activeTab.boundingBox())!;
     expect(tabBox.x).toBeGreaterThanOrEqual(0);
     expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(390);
@@ -106,6 +108,14 @@ test.describe("UI polish geometry and controls", () => {
       return Boolean(hit && (hit === el || el.contains(hit)));
     });
     expect(hitOk).toBe(true);
+    // every bottom-nav item fits the 390px viewport too
+    for (const link of await nav.locator("a").all()) {
+      const box = (await link.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width).toBeLessThanOrEqual(391);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
   test("Mounts widget hides pseudo-filesystems by default and toggles them cleanly", async ({ page }) => {

@@ -534,3 +534,22 @@
     animation: none;
   }
 }
+
+/* 4.0 shell: sidebar. Full width from 1024 px unless the user chose the rail
+   (html[data-sidebar="rail"]); 768–1023 px is always the narrow rail with a
+   small label under each icon; below 768 px the sidebar is hidden (bottom nav). */
+.sg-sidebar {
+  width: 15rem;
+}
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .sg-sidebar { width: 4.25rem; }
+  .sg-sidebar .sg-side-text { display: none; }
+  .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0.25rem; text-align: center; }
+  .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
+}
+@media (min-width: 1024px) {
+  html[data-sidebar="rail"] .sg-sidebar { width: 4.25rem; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-side-text { display: none; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0.25rem; text-align: center; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
+}
