@@ -74,7 +74,7 @@ test.describe("4.0 host header", () => {
       const overview = await res.json();
       overview.hosts = overview.hosts.map((h: { id: string; alerts: unknown[]; quietUntil?: string }) =>
         h.id === "local"
-          ? { ...h, quietUntil: new Date(Date.now() + 3600_000).toISOString(), alerts: [{ id: 4243, hostId: "local", hostLabel: "hub", type: "disk", severity: "critical", message: "Disk usage above 90%", startedAt: new Date().toISOString(), resolvedAt: null }], servicesSummary: { listed: 1, ok: 1, failed: [], down: [] } }
+          ? { ...h, sample: { at: overview.generatedAt, cpu: 1, memory: 1, temperature: 40, diskUsage: 1, rxKBs: 0, txKBs: 0 }, quietUntil: new Date(Date.now() + 3600_000).toISOString(), alerts: [{ id: 4243, hostId: "local", hostLabel: "hub", type: "disk", severity: "critical", message: "Disk usage above 90%", startedAt: new Date().toISOString(), resolvedAt: null }], servicesSummary: { listed: 1, ok: 1, failed: [], down: [] } }
           : h,
       );
       await route.fulfill({ response: res, json: overview });

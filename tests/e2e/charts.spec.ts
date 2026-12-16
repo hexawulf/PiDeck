@@ -303,7 +303,7 @@ test.describe("uPlot history charts (S2)", () => {
     expect(rows.length).toBe(u!.xs.length);
     // spot-check first, middle and last rows against the live instance data
     for (const i of [0, Math.floor(rows.length / 2), rows.length - 1]) {
-      const t = new Date(u!.xs[i] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const t = new Date(u!.xs[i] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
       expect(rows[i]).toContain(t);
       const v = u!.cols[0][i];
       if (v != null) expect(rows[i]).toContain(String(Math.round(v * 10) / 10).replace(/\.0$/, ""));

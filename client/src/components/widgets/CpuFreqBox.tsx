@@ -7,11 +7,11 @@ export function CpuFreqBox() {
   return (
     <QueryState query={query} isEmpty={(d) => d.length === 0} emptyText="No CPU frequency data available">
       {(cores) => (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-x-4 gap-y-1">
           {cores.map((c) => (
             <li key={c.core} className="flex justify-between gap-2">
               <span className="text-pi-text-muted">{c.core.toUpperCase()}</span>
-              <span className="tabular-nums">{c.freq}</span>
+              <span className="whitespace-nowrap tabular-nums">{c.freq}</span>
             </li>
           ))}
         </ul>

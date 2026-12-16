@@ -145,7 +145,7 @@ export default function HostsOverview() {
       {isWide && view === "table" ? (
         <HostsTable rows={ordered.map((o) => byId.get(o.id)!) as { h: (typeof rows)[number]["h"]; attention: boolean; stale: boolean }[]} generatedAt={q.data.generatedAt} />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="hosts-overview">
           {ordered.slice(0, shown).map(({ id }) => {
             const row = byId.get(id)!;
             return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;

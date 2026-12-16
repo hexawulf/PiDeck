@@ -94,6 +94,21 @@ test.describe("4.0 shell behaviour", () => {
     await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
   });
 
+  test("host names, mount names and KPI sparklines stay readable next to the full sidebar", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto("/demo/hosts"); // synthetic fleet: badges and alerts next to the names
+    const names = page.getByTestId("hosts-overview").getByRole("heading", { level: 2 });
+    await expect(names).toHaveCount(4);
+    expect(await names.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
+    await page.goto("/demo/dashboard");
+    const mount = page.locator('[data-widget="filesystems"] td').first();
+    await expect(mount).toBeVisible();
+    expect(await mount.evaluate((e) => e.clientWidth)).toBeGreaterThan(60);
+    const spark = page.locator('[data-widget] [data-testid="sparkline"]');
+    await expect(spark.first()).toBeVisible();
+    expect(await spark.evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().right > e.closest("[data-widget]")!.getBoundingClientRect().right).length)).toBe(0);
+  });
+
   test("the top bar never squeezes the product name", async ({ page }) => {
     for (const path of ["/dashboard", "/h/e2e-agent/dashboard"]) {
       for (const width of [768, 1024, 1280]) {

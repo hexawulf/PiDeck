@@ -43,6 +43,7 @@ test.describe("demo tour", () => {
     for (const t of titles) {
       await page.getByTestId("tour-next").click();
       await expect(page.getByTestId("tour-title")).toContainText(t);
+      await page.waitForTimeout(400); // the target is measured again 300 ms after a step
       await expect(page.getByTestId("tour-spotlight"), `step "${t}" must find its target`).toBeVisible();
     }
     await expect(page.getByTestId("tour-step-indicator")).toHaveText("5 / 5");

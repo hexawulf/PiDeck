@@ -2,6 +2,7 @@
 // rail with a small label under each icon at 768–1023 px, hidden below 768 px
 // (the bottom navigation takes over). The rail/full choice is the `sidebar`
 // pref, applied to <html data-sidebar> by the no-flash script, so it never flashes.
+import { flushSync } from "react-dom";
 import { Link } from "wouter";
 import { Activity, Bell, ChevronDown, Clock, FileText, LayoutGrid, PanelLeftClose, PanelLeftOpen, Server, Settings as SettingsIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -60,8 +61,11 @@ function HostList({ tab, onNavigate, bar = false, focusOnMount = false }: { tab:
   useEffect(() => {
     const onOpen = () => {
       wantsFocus.current = true;
-      setOpen(true);
-      setFocusRequest((n) => n + 1);
+      // Synchronous, so a key pressed right after `g h` (Escape, arrows) already reaches the list.
+      flushSync(() => {
+        setOpen(true);
+        setFocusRequest((n) => n + 1);
+      });
     };
     window.addEventListener(OPEN_HOST_SWITCHER, onOpen);
     return () => window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
@@ -229,8 +233,10 @@ export function BottomNav({ view }: { view: View }) {
   useEffect(() => {
     if (sheet) return;
     const onOpen = () => {
-      setFocusHosts(true);
-      setSheet(true);
+      flushSync(() => {
+        setFocusHosts(true);
+        setSheet(true);
+      });
     };
     window.addEventListener(OPEN_HOST_SWITCHER, onOpen);
     return () => window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
