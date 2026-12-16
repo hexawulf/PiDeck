@@ -16,6 +16,10 @@ vi.mock("@/components/authenticated-app", () => ({ default: () => <div data-test
 vi.mock("@/components/app-shell", () => ({ default: () => <div data-testid="shell" />, isTabId: (t: string) => t === "dashboard" || t === "logs" }));
 vi.mock("@/pages/login", () => ({ default: () => <div data-testid="login-page" /> }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <button type="button">theme</button> }));
+// landing picks the hero image by resolved theme
+vi.mock("@/components/theme-provider", () => ({
+  useTheme: () => ({ theme: "light", resolvedTheme: "light", setTheme: () => {}, toggleTheme: () => {} }),
+}));
 
 import { AppRoutes } from "@/App";
 
@@ -52,7 +56,16 @@ describe("landing page on /", () => {
     await screen.findByRole("heading", { level: 1, name: "PiDeck" });
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 2, name: "What it does" })).toBeTruthy();
-    expect(document.querySelectorAll("img, script, iframe")).toHaveLength(0);
+    // no scripts or iframes at all, and every image is same-origin (CSP img-src 'self')
+    expect(document.querySelectorAll("script, iframe")).toHaveLength(0);
+    const imgs = Array.from(document.querySelectorAll("img"));
+    expect(imgs.length).toBeGreaterThan(0); // the hero screenshot
+    for (const img of imgs) {
+      const src = img.getAttribute("src") ?? "";
+      expect(src.startsWith("/")).toBe(true);
+      expect(/^[a-z]+:|^\/\//.test(src)).toBe(false);
+    }
+    expect(imgs[0].getAttribute("src")).toBe("/showcase/hero-light.png");
     for (const a of Array.from(document.querySelectorAll("a[href^='http']"))) {
       expect(a.getAttribute("rel")).toContain("noopener");
     }

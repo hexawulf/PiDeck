@@ -262,6 +262,8 @@ export default function AppMonitor() {
                             size="sm"
                             onClick={() => void handleContainerAction('restart', container.id, container.name)}
                             disabled={isContainerActionPending}
+                            aria-label={`Restart container ${container.name}`}
+                            title={`Restart container ${container.name}`}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
                             <RotateCw className="w-4 h-4 pi-text-muted" />
@@ -274,6 +276,8 @@ export default function AppMonitor() {
                             size="sm"
                             onClick={() => void handleContainerAction('start', container.id, container.name)}
                             disabled={isContainerActionPending}
+                            aria-label={`Start container ${container.name}`}
+                            title={`Start container ${container.name}`}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
                             <Play className="w-4 h-4 text-pi-success" />
@@ -283,6 +287,8 @@ export default function AppMonitor() {
                             size="sm"
                             onClick={() => void handleContainerAction('restart', container.id, container.name)}
                             disabled={isContainerActionPending}
+                            aria-label={`Restart container ${container.name}`}
+                            title={`Restart container ${container.name}`}
                             className="p-2 h-auto bg-transparent hover:bg-pi-card-hover border-pi-border"
                           >
                             <RotateCw className="w-4 h-4 pi-text-muted" />

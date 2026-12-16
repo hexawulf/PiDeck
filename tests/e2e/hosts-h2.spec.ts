@@ -57,7 +57,11 @@ test.describe("multi-host H2", () => {
 
   test("overview tiles: online, wrong token, unreachable; click-through; All hosts link and g o", async ({ page }) => {
     await page.goto("/dashboard");
-    await page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i }).click();
+    // 4.0: the sidebar host list starts expanded; open it only if collapsed
+    // (aria-expanded, not visibility: an empty list has zero height)
+    const swBtn = page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i });
+    if ((await swBtn.getAttribute("aria-expanded")) !== "true") await swBtn.click();
+    await expect(page.getByTestId("host-switcher").locator("a[data-host]").first()).toBeVisible();
     await page.getByTestId("all-hosts-link").click();
     await expect(page).toHaveURL(/\/hosts$/);
     await expect(page).toHaveTitle("All hosts · PiDeck");
@@ -89,7 +93,7 @@ test.describe("multi-host H2", () => {
     await page.goto("/hosts");
     await expect(tile(page, "e2e-agent")).toContainText("update the agent for history");
     await expect(tile(page, "e2e-agent")).toHaveAttribute("data-status", "online");
-    await expect(tile(page, "e2e-agent").locator("[data-history]")).toHaveAttribute("data-history", "unsupported");
+    await expect(tile(page, "e2e-agent")).toHaveAttribute("data-history", "unsupported"); // the tile link itself carries it since 4.0 (StatusDot is gone)
   });
 
   test("an alert toast names the host, and so does its resolve toast", async ({ page }) => {

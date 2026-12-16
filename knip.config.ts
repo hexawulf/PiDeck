@@ -14,6 +14,13 @@ const config: KnipConfig = {
     "tests/install/run.sh",
     "tests/install/fake-helper.mjs",
     "tests/install/fake-migrate.mjs",
+    // visual regression gate: run directly with node inside the pinned
+    // Playwright image (locally via docker, in CI job `visual`)
+    "scripts/visual/shots.mjs",
+    "scripts/visual/diff.mjs",
+    "scripts/visual/run-check.mjs",
+    // showcase assets (README/Docker Hub/OG/hero/WebM), run inside the same image
+    "scripts/visual/showcase.mjs",
   ],
   ignore: [
     // hand-written .d.mts siblings of the .mjs scripts (knip flags them as files)

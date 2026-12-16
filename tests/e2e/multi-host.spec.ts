@@ -10,9 +10,13 @@ import { request as pwRequest, type Page } from "@playwright/test";
 import { expect, pollingOnly, test } from "./fixtures";
 
 const switcher = (page: Page) => page.getByTestId("host-switcher");
+// The 4.0 sidebar host list starts expanded; the toggle collapses it (Escape also closes).
+// Read aria-expanded, not list visibility: an empty list has zero height.
 const openSwitcher = async (page: Page) => {
-  await switcher(page).getByRole("button", { name: /switch host/i }).click();
+  const btn = switcher(page).getByRole("button", { name: /switch host/i });
+  if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
   await expect(switcher(page).getByRole("list", { name: "Hosts" })).toBeVisible();
+  await expect(switcher(page).locator("a[data-host]").first()).toBeVisible();
 };
 const card = (page: Page, id: string) => page.locator(`[data-widget="${id}"]`);
 
@@ -36,15 +40,21 @@ test.describe("multi-host", () => {
     await expect(card(page, "cpu")).toBeVisible();
     await expect(card(page, "cpu").locator('[role="alert"], [data-host-problem]')).toHaveCount(0);
     await expect(card(page, "ram")).toContainText(/GB|MB/);
-    await expect(switcher(page).getByRole("button")).toContainText("E2E agent");
+    // the sidebar host list marks the current host (the old header button named it)
+    await expect(switcher(page).locator('a[data-host="e2e-agent"]')).toHaveAttribute("aria-current", "page");
     await expect(page).toHaveTitle(/^E2E agent · PiDeck$/);
   });
 
   test("deep link /h/<id>/dashboard; local-only tabs and widgets are hidden", async ({ page }) => {
     await page.goto("/h/e2e-agent/dashboard");
     const nav = page.getByRole("navigation", { name: "Sections" });
-    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Logs", "Apps"]); // Logs: e2e-agent serves remote logs (2.6)
+    // 4.0: the sidebar nav lists the host's tabs plus the hub pages; the host list adds
+    // one more /h/e2e-agent link (the current host's entry). 3 tabs + 1 = 4.
+    await expect(nav.locator('a[href^="/h/e2e-agent/"]')).toHaveCount(4);
+    await expect(nav.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/h/e2e-agent/dashboard");
     await expect(nav.getByRole("link", { name: "Apps" })).toHaveAttribute("href", "/h/e2e-agent/apps");
+    // Logs: e2e-agent serves remote logs (2.6)
+    await expect(nav.getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/h/e2e-agent/logs");
     await expect(card(page, "cpu")).toBeVisible();
     await expect(card(page, "quick-actions")).toHaveCount(0);
     await expect(card(page, "disk-io")).toBeVisible(); // history charts work on every host since H2
@@ -80,7 +90,7 @@ test.describe("multi-host", () => {
     await expect(card(page, "cpu").getByText(/^e2e-offline is offline \(last seen never\)$/)).toBeVisible();
     await expect(card(page, "ram").locator('[data-host-problem="offline"]')).toBeVisible();
     await expect(page.locator('[data-widget] [role="alert"]')).toHaveCount(0);
-    await expect(switcher(page).getByRole("button").locator('[data-status="offline"]')).toBeVisible();
+    await expect(switcher(page).locator('a[data-host="e2e-offline"] [data-state="offline"]')).toBeVisible();
   });
 
   test("agent goes away, then comes back: offline state, then recovery", async ({ page }) => {
@@ -131,9 +141,12 @@ test.describe("multi-host", () => {
     });
     await page.goto("/dashboard");
     await openSwitcher(page);
-    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-status="online"]');
+    // the sidebar shares tileState() with the fleet cards: a reachable 2.x agent is
+    // healthy or attention (stale sample in the sampler-off E2E hub), never offline
+    const dot = switcher(page).locator('a[data-host="e2e-agent"] [data-state]');
     await expect(dot).toBeVisible();
-    await expect(dot).toHaveAttribute("title", "online");
+    await expect(dot).toHaveAttribute("data-state", /^(healthy|attention)$/);
+    await expect(dot).not.toHaveAttribute("data-state", "offline");
   });
 
   test("hosts view explains agent capabilities and last contact", async ({ page }) => {
@@ -226,7 +239,7 @@ test.describe("multi-host", () => {
     await page.getByRole("button", { name: "Done" }).click();
     await expect(card(page, "cpu")).toHaveCount(0);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("pideck:prefs:v1") ?? "{}"));
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(3); // prefs v3 (4.0 shell) keeps layoutByHost from v2
     expect(saved.layoutByHost["e2e-agent"].hidden).toContain("cpu");
     expect(saved.hidden).not.toContain("cpu");
     await page.goto("/dashboard");
@@ -260,12 +273,17 @@ test.describe("multi-host", () => {
     expect(await serious()).toEqual([]);
     await openSwitcher(page);
     expect(await serious()).toEqual([]);
-    // Below sm the header is full: the switcher becomes a full-width bar above the tabs.
+    // 4.0 phone shell: the sidebar is gone below 768 px; the host list lives in the
+    // bottom sheet's host bar (host-switcher-bar), opened via the More button.
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(switcher(page)).toBeHidden();
+    await expect(switcher(page)).toHaveCount(0);
+    await page.getByTestId("bottom-more-btn").click();
     const bar = page.getByTestId("host-switcher-bar");
-    await bar.getByRole("button", { name: /switch host/i }).click();
+    await expect(bar).toBeVisible();
+    const barBtn = bar.getByRole("button", { name: /switch host/i });
+    if ((await barBtn.getAttribute("aria-expanded")) !== "true") await barBtn.click();
     await expect(bar.getByRole("list", { name: "Hosts" })).toBeInViewport();
+    await expect(bar.locator("a[data-host]").first()).toBeVisible();
     const barSerious = (await new AxeBuilder({ page }).include('[data-testid="host-switcher-bar"]').withTags(["wcag2a", "wcag2aa"]).analyze()).violations
       .filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(barSerious).toEqual([]);

@@ -29,9 +29,9 @@ export function Meter({
   return (
     <div className="flex h-full flex-col justify-between gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <p className={cn("text-2xl font-bold tabular-nums", valueClassName)}>{value}</p>
+        <p className={cn("shrink-0 text-2xl font-bold tabular-nums", valueClassName)}>{value}</p>
         {sparkline && sparkline.length >= 2 && (
-          <div className="w-20 shrink-0">
+          <div className="w-20 min-w-0">
             <Sparkline
               values={sparkline}
               className={sparklineClassName}

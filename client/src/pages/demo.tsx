@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import { ShieldCheck } from "lucide-react";
@@ -9,6 +9,7 @@ import { getQueryFn, setApiInterceptor } from "@/lib/queryClient";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 import { PREFS_KEY, type Store } from "@/prefs/prefs";
 import { createDemoAdapter } from "@/demo/demo-adapter";
+import DemoTour from "@/demo/demo-tour";
 import { parseDemoHostsParam } from "@shared/demo-fleet";
 
 const DEMO_PREFS_PREFIX = "pideck.demo.";
@@ -80,7 +81,7 @@ function DemoBanner() {
     <div
       role="status"
       data-testid="demo-banner"
-      className="border-b border-pi-warning bg-pi-warning-soft px-4 py-2 text-xs text-pi-text sm:text-sm"
+      className="sg-demo-banner border-b border-pi-warning bg-pi-warning-soft px-4 py-2 text-xs text-pi-text sm:text-sm"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-6 lg:px-8">
         <span className="inline-flex items-center gap-2 font-medium">
@@ -113,19 +114,30 @@ function DemoRemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
   if (!remoteTabs(summary.logs).includes(tab)) return <Redirect to={hostHref(hostId, "dashboard")} replace />;
   return (
     <HostProvider hostId={hostId}>
-      <AppShell tab={tab as "dashboard" | "apps" | "logs"} />
+      <AppShell view={{ kind: "remote", hostId, tab }} />
     </HostProvider>
   );
 }
+
+// 4.0 styleguide: lazy, noindex (lib/seo.ts), not linked from anywhere in the app.
+const Styleguide = lazy(() => import("@/pages/styleguide"));
 
 function DemoRoutes() {
   return (
     <Switch>
       <Route path="/">
-        <AppShell tab="dashboard" />
+        <AppShell view={{ kind: "tab", tab: "dashboard" }} />
+      </Route>
+      <Route path="/styleguide">
+        <Suspense fallback={<div className="min-h-screen bg-pi-dark p-8 text-center text-sm text-pi-text-muted">Loading…</div>}>
+          <Styleguide />
+        </Suspense>
       </Route>
       <Route path="/hosts">
-        <AppShell tab="hosts" />
+        <AppShell view={{ kind: "hosts" }} />
+      </Route>
+      <Route path="/alerts">
+        <AppShell view={{ kind: "alerts" }} />
       </Route>
       <Route path="/h/:hostId/:tab">
         {(params) => <DemoRemoteHost hostId={params.hostId} tab={params.tab} />}
@@ -134,7 +146,7 @@ function DemoRoutes() {
         {(params) => <Redirect to={hostHref(params.hostId, "dashboard")} replace />}
       </Route>
       <Route path="/:tab">
-        {(params) => (isTabId(params.tab) ? <AppShell tab={params.tab} /> : <Redirect to="/dashboard" replace />)}
+        {(params) => (isTabId(params.tab) ? <AppShell view={{ kind: "tab", tab: params.tab }} /> : <Redirect to="/dashboard" replace />)}
       </Route>
       <Route>
         <Redirect to="/dashboard" replace />
@@ -189,6 +201,7 @@ export default function Demo() {
       <UiPrefsProvider store={demo.store} storageKey={`${DEMO_PREFS_PREFIX}${PREFS_KEY}`}>
         <DemoBanner />
         <DemoRoutes />
+        <DemoTour store={demo.store} />
       </UiPrefsProvider>
     </QueryClientProvider>
   );

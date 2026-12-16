@@ -52,7 +52,7 @@ export function MountInfoBox() {
                 <button
                   type="button"
                   onClick={() => setShowPseudo((s) => !s)}
-                  className="font-medium text-pi-accent-text hover:underline"
+                  className="inline-flex min-h-6 items-center font-medium text-pi-accent-text hover:underline"
                   data-testid="toggle-pseudo-mounts"
                 >
                   {showPseudo ? `Hide ${pseudoCount} system mounts` : `Show ${pseudoCount} system mounts`}

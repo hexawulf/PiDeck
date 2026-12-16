@@ -94,6 +94,8 @@
   --color-pi-chart-3: var(--pi-chart-3);
   --color-pi-chart-4: var(--pi-chart-4);
   --color-pi-terminal-bg: var(--pi-terminal-bg);
+  --color-pi-control-border: var(--pi-control-border);
+  --color-pi-elevation: var(--pi-elevation);
   --color-pi-terminal-text: var(--pi-terminal-text);
   --color-pi-terminal-muted: var(--pi-terminal-muted);
   --color-sidebar: var(--sidebar-background);
@@ -168,32 +170,35 @@
   --destructive: hsl(0, 72%, 42%); /* red-700: white text passes AA (was red-500, 3.8:1) */
   --destructive-foreground: hsl(60, 9.1%, 97.8%);
   --ring: hsl(20, 14.3%, 4.1%);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  /* PiDeck palette — light */
-  --pi-dark: hsl(210, 40%, 96%);          /* page background   (slate-100) */
-  --pi-darker: hsl(210, 40%, 98%);        /* inset surfaces    (slate-50)  */
-  --pi-card: hsl(0, 0%, 100%);            /* cards, widgets                */
-  --pi-card-hover: hsl(214, 32%, 91%);    /* hover             (slate-200) */
-  --pi-input: hsl(0, 0%, 100%);
-  --pi-border: hsl(213, 27%, 84%);        /*                   (slate-300) */
-  --pi-text: hsl(222, 47%, 11%);          /*                   (slate-900) */
-  --pi-text-muted: hsl(215, 19%, 35%);    /*                   (slate-600) */
-  --pi-accent: #0f766e;                   /* teal-700: 5.47:1 with white (favicon teal-600 is 3.74:1) */
-  --pi-accent-hover: #115e59;             /*                   (teal-800)  */
-  --pi-accent-text: #0f766e;              /* teal-700: 5.47:1 on --pi-card, 4.99:1 on --pi-dark */
-  --pi-on-accent: hsl(0, 0%, 100%);
-  --pi-brand: #0d9488;                    /* teal-600, exactly the favicon fill (logo tile, both themes) */
-  --pi-success: hsl(142, 72%, 29%);       /*                   (green-700) */
-  --pi-warning: hsl(26, 90%, 37%);        /*                   (amber-700) */
-  --pi-error: hsl(0, 74%, 42%);           /*                   (red-700)   */
-  --pi-success-soft: hsl(141, 84%, 93%);  /*                   (green-100) */
-  --pi-warning-soft: hsl(48, 96%, 89%);   /*                   (amber-100) */
-  --pi-error-soft: hsl(0, 93%, 94%);      /*                   (red-100)   */
-  --pi-chart-1: hsl(243, 75%, 59%);       /* disk read    (indigo-600)  */
-  --pi-chart-2: hsl(142, 76%, 36%);       /* disk write   (green-600)   */
-  --pi-chart-3: hsl(221, 83%, 53%);       /* net received (blue-600)    */
-  --pi-chart-4: hsl(161, 94%, 30%);       /* net sent     (emerald-600) */
+  /* PiDeck palette — light (4.0 "Console" surfaces; teal stays exactly as 3.4) */
+  --pi-dark: #f3f5f8;                     /* page background (cool slate tint) */
+  --pi-darker: #e9edf2;                  /* inset surfaces */
+  --pi-card: #ffffff;                     /* cards, widgets */
+  --pi-card-hover: #e2e8f0;               /* hover */
+  --pi-input: #ffffff;
+  --pi-border: #dde3ea;
+  --pi-control-border: #64748b;          /* 4.76:1 on card, 4.31:1 on page (WCAG 1.4.11 >= 3:1) */
+  --pi-text: #0f1b2d;
+  --pi-text-muted: #5b6b7f;
+  --pi-accent: #0f766e;                   /* teal-700, unchanged from 3.4 */
+  --pi-accent-hover: #115e59;             /* teal-800, unchanged */
+  --pi-accent-text: #0f766e;              /* unchanged */
+  --pi-on-accent: #ffffff;                /* unchanged */
+  --pi-brand: #0d9488;                    /* teal-600, exactly the favicon fill, unchanged */
+  --pi-success: #166534;
+  --pi-warning: #92400e;
+  --pi-error: #b91c1c;
+  --pi-success-soft: #dcfce7;
+  --pi-warning-soft: #fef3c7;
+  --pi-error-soft: #fee2e2;
+  --pi-chart-1: #4f46e5;
+  --pi-chart-2: #16a34a;
+  --pi-chart-3: #2563eb;
+  --pi-chart-4: #0d9488;
+  --pi-elevation: 0 1px 2px rgb(15 27 45 / 0.06), 0 8px 24px -12px rgb(15 27 45 / 0.12);
+  --pi-motion: 120ms ease-out;
   --pi-terminal-bg: hsl(0, 0%, 0%);
   --pi-terminal-text: hsl(220, 14%, 96%);
   --pi-terminal-muted: hsl(218, 11%, 65%);
@@ -222,30 +227,33 @@
   --destructive-foreground: hsl(210, 40%, 98%);
   --ring: hsl(215, 20%, 65%);
 
-  /* PiDeck palette — dark (unchanged from 1.x; status = the former -400 shades) */
-  --pi-dark: hsl(222, 84%, 5%);
-  --pi-darker: hsl(222, 84%, 3%);
-  --pi-card: hsl(215, 28%, 17%);
-  --pi-card-hover: hsl(215, 20%, 25%);
-  --pi-input: hsl(222, 84%, 3%);
-  --pi-border: hsl(215, 14%, 34%);
-  --pi-text: hsl(210, 40%, 98%);
-  --pi-text-muted: hsl(215, 20%, 65%);
-  --pi-accent: #0f766e;                   /* teal-700: AA with white (teal-600 is 3.74:1) */
-  --pi-accent-hover: #115e59;             /* teal-800 */
-  --pi-accent-text: #2dd4bf;              /* teal-400: 7.85:1 on --pi-card */
-  --pi-on-accent: hsl(0, 0%, 100%);
-  --pi-brand: #0d9488;                    /* teal-600, exactly the favicon fill (logo tile, both themes) */
-  --pi-success: hsl(142, 69%, 58%);
-  --pi-warning: hsl(50, 98%, 64%);
-  --pi-error: hsl(0, 91%, 71%);           /* red-400: AA on --pi-card */
-  --pi-success-soft: hsla(142, 69%, 58%, 0.2);
-  --pi-warning-soft: hsla(50, 98%, 64%, 0.2);
-  --pi-error-soft: hsla(0, 91%, 71%, 0.2);
-  --pi-chart-1: hsl(242, 51%, 68%);
-  --pi-chart-2: hsl(144, 42%, 65%);
-  --pi-chart-3: hsl(217, 91%, 60%);
-  --pi-chart-4: hsl(160, 84%, 39%);
+  /* PiDeck palette — dark (4.0 "Console" navy surfaces; teal stays exactly as 3.4) */
+  --pi-dark: #0b1220;
+  --pi-darker: #080e1a;
+  --pi-card: #121c30;
+  --pi-card-hover: #1c2942;
+  --pi-input: #080e1a;
+  --pi-border: #22304a;
+  --pi-control-border: #94a3b8;          /* 6.64:1 on card, 7.30:1 on page (>= 3:1) */
+  --pi-text: #e6edf6;
+  --pi-text-muted: #93a4bb;
+  --pi-accent: #0f766e;                   /* teal-700, unchanged from 3.4 */
+  --pi-accent-hover: #115e59;             /* unchanged */
+  --pi-accent-text: #2dd4bf;              /* teal-400, unchanged */
+  --pi-on-accent: #ffffff;                /* unchanged */
+  --pi-brand: #0d9488;                    /* unchanged */
+  --pi-success: #4ade80;
+  --pi-warning: #fbbf24;
+  --pi-error: #f87171;
+  --pi-success-soft: #123527;
+  --pi-warning-soft: #4a2f0b;
+  --pi-error-soft: #4a1d1d;
+  --pi-chart-1: #818cf8;
+  --pi-chart-2: #4ade80;
+  --pi-chart-3: #60a5fa;
+  --pi-chart-4: #2dd4bf;
+  --pi-elevation: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --pi-motion: 120ms ease-out;
   --pi-terminal-bg: hsl(0, 0%, 0%);
   --pi-terminal-text: hsl(220, 14%, 96%);
   --pi-terminal-muted: hsl(218, 11%, 65%);
@@ -508,4 +516,45 @@
 .status-restart {
   background-color: var(--pi-warning-soft);
   color: var(--pi-warning);
+}
+
+/* 4.0: one elevation level, top-level cards only (WidgetFrame and page cards apply it). */
+.pi-elevated {
+  box-shadow: var(--pi-elevation);
+}
+
+/* 4.0 motion token: state changes only; reduced motion disables pulse/spin. */
+.pi-motion {
+  transition-duration: var(--pi-motion);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-spin {
+    animation: none;
+  }
+}
+
+/* 4.0 shell: sidebar. Full width from 1024 px unless the user chose the rail
+   (html[data-sidebar="rail"]); 768–1023 px is always the narrow rail with a
+   small label under each icon; below 768 px the sidebar is hidden (bottom nav). */
+.sg-sidebar {
+  width: 15rem;
+}
+.sg-sidebar-body { height: 100dvh; }
+/* the demo banner sits above the shell, so the foot of the sidebar needs its 41 px */
+html:has(.sg-demo-banner) .sg-sidebar-body { height: calc(100dvh - 41px); }
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .sg-sidebar { width: 4.25rem; }
+  .sg-sidebar .sg-side-text { display: none; }
+  .sg-sidebar nav { padding-inline: 0.25rem; }
+  .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; text-align: center; }
+  .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
+}
+@media (min-width: 1024px) {
+  html[data-sidebar="rail"] .sg-sidebar { width: 4.25rem; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-side-text { display: none; }
+  html[data-sidebar="rail"] .sg-sidebar nav { padding-inline: 0.25rem; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; text-align: center; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
 }

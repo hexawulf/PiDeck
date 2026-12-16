@@ -33,6 +33,9 @@ describe("route SEO tags", () => {
     expect(isNoindexPath("/login/")).toBe(true);
     expect(isNoindexPath("/")).toBe(false);
     expect(isNoindexPath("/demo")).toBe(false);
+    expect(isNoindexPath("/demo/styleguide")).toBe(true);
+    expect(isNoindexPath("/demo/styleguide/")).toBe(true);
+    expect(isNoindexPath("/demo/hosts")).toBe(false);
   });
 
   it("builds the canonical from origin and pathname only", () => {

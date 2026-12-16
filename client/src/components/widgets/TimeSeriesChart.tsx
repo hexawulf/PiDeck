@@ -20,16 +20,41 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(inner).trim();
 }
 
-/** Any CSS colour (hsl()/rgb()/hex, as getComputedStyle returns them) → translucent version. */
-function withAlpha(color: string, alpha: number): string {
-  const hsl = /^hsl\((.*)\)$/.exec(color);
-  if (hsl) return `hsl(${hsl[1]} / ${alpha})`;
-  const rgb = /^rgba?\(([^)]*)\)$/.exec(color);
-  if (rgb) return `rgba(${rgb[1].split(",").map((s) => s.trim()).join(",")}, ${alpha})`;
-  const hex = /^#([0-9a-f]{6})$/i.exec(color);
+/**
+ * Any CSS colour (hsl()/rgb()/hex, comma or space syntax, as getComputedStyle
+ * returns them) → translucent version in the comma `rgba(r, g, b, a)` form that
+ * CanvasGradient.addColorStop always accepts (space-separated hsl() is rejected
+ * by the canvas parser).
+ */
+export function withAlpha(color: string, alpha: number): string {
+  const a = Math.max(0, Math.min(1, alpha));
+  const hsl = /^hsla?\(([^)]*)\)$/i.exec(color.trim());
+  if (hsl) {
+    const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
+    const h = parts[0], sat = parts[1], lig = parts[2];
+    const hue = Number.parseFloat(h);
+    const s = Number.parseFloat(sat) / (sat.endsWith("%") ? 100 : 1);
+    const l = Number.parseFloat(lig) / (lig.endsWith("%") ? 100 : 1);
+    if ([hue, s, l].every(Number.isFinite)) {
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+      const m = l - c / 2;
+      const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+      return `rgba(${Math.round((r + m) * 255)}, ${Math.round((g + m) * 255)}, ${Math.round((b + m) * 255)}, ${a})`;
+    }
+  }
+  const rgb = /^rgba?\(([^)]*)\)$/i.exec(color.trim());
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
+    const [r, g, b] = parts.slice(0, 3).map((v) => Math.round(Number.parseFloat(v) * (v.endsWith("%") ? 2.55 : 1)));
+    if ([r, g, b].every(Number.isFinite)) return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(color.trim());
   if (hex) {
-    const n = parseInt(hex[1], 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    let h = hex[1];
+    if (h.length === 3 || h.length === 4) h = h.split("").map((ch) => ch + ch).join("");
+    const n = parseInt(h.slice(0, 6), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
   }
   return color;
 }
@@ -47,7 +72,7 @@ function areaFill(self: uPlot, color: string) {
 }
 
 const toolButton =
-  "shrink-0 rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text";
+  "min-h-6 shrink-0 rounded border border-pi-border px-1.5 py-0.5 text-xs text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text";
 
 const FONT = "11px system-ui, sans-serif";
 

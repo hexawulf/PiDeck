@@ -150,7 +150,7 @@ class MemStore {
 }
 
 describe("prefs v2 (layoutByHost)", () => {
-  it("is version 2", () => expect(PREFS_VERSION).toBe(2));
+  it("is version 3 (v1 and v2 files still load)", () => expect(PREFS_VERSION).toBe(3));
 
   it("migrates a v1 value: local layout kept, no host layouts yet", () => {
     const v1 = { version: 1, layout: [{ i: "b", x: 0, y: 0, w: 3, h: 4 }, { i: "a", x: 3, y: 0, w: 3, h: 4 }], hidden: ["hist"], density: "compact", speed: "slow", pins: [] };
@@ -223,7 +223,7 @@ describe("UiPrefsProvider per host", () => {
     act(() => remote.result.current.dispatch({ type: "hide", id: "cpu" }));
     expect(remote.result.current.prefs.hidden).toEqual(["cpu"]);
     const saved = JSON.parse(store.data.get(PREFS_KEY)!);
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(3);
     expect(saved.hidden).toEqual([]);
     expect(saved.layoutByHost["pi-media"].hidden).toEqual(["cpu"]);
     remote.unmount();

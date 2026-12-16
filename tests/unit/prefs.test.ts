@@ -51,7 +51,7 @@ describe("loadPrefs", () => {
   it.each([
     ["corrupt JSON", "{not json"],
     ["v0", JSON.stringify({ version: 0, layout: [] })],
-    ["unknown version", JSON.stringify({ version: 3 })],
+    ["unknown version", JSON.stringify({ version: 99 })],
     ["no version", JSON.stringify({ layout: [] })],
     ["array", "[]"],
     ["null", "null"],
@@ -113,7 +113,7 @@ describe("savePrefs", () => {
     const prefs = { ...defaultPrefs(REG), paused: true } as ReturnType<typeof defaultPrefs>;
     expect(savePrefs(store, prefs)).toBe("ok");
     const written = JSON.parse(store.data.get(PREFS_KEY)!);
-    expect(Object.keys(written).sort()).toEqual(["density", "hidden", "layout", "layoutByHost", "pins", "speed", "version"]);
+    expect(Object.keys(written).sort()).toEqual(["density", "hidden", "layout", "layoutByHost", "pins", "sidebar", "speed", "version"]);
     expect(loadPrefs(store, REG)).toEqual({ prefs: defaultPrefs(REG), issue: null }); // round trip
   });
 
@@ -154,7 +154,7 @@ describe("parseImport", () => {
   it("rejects wrong types and versions with the path", () => {
     const bad = { ...JSON.parse(good), speed: "warp" };
     expect(parseImport(JSON.stringify(bad), REG)).toMatchObject({ ok: false, error: expect.stringMatching(/^speed: /) });
-    expect(parseImport(JSON.stringify({ ...JSON.parse(good), version: 3 }), REG)).toMatchObject({ ok: false, error: expect.stringMatching(/^version: /) });
+    expect(parseImport(JSON.stringify({ ...JSON.parse(good), version: 99 }), REG)).toMatchObject({ ok: false, error: expect.stringMatching(/^version: /) });
   });
 
   it("reconciles imported ids against the registry", () => {
@@ -192,5 +192,35 @@ describe("layout ordering", () => {
     expect(moveInOrder(base, "e", 1)).toEqual(base.layout);
     const hid = { ...base, hidden: ["b"] };
     expect(order(visibleLayout({ layout: moveInOrder(hid, "c", -1), hidden: ["b"] }))).toEqual(["c", "a", "d", "e"]);
+  });
+});
+
+describe("parseImport: v1, v2 and v3 files all import", () => {
+  const base = { layout: [], hidden: [], density: "compact", speed: "slow", pins: [] };
+  it("v1 (no layoutByHost, no sidebar) imports with both defaulted", () => {
+    const r = parseImport(JSON.stringify({ version: 1, ...base }), REG);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.prefs.layoutByHost).toEqual({});
+      expect(r.prefs.sidebar).toBe("full");
+      expect(r.prefs.density).toBe("compact");
+    }
+  });
+  it("v2 (layoutByHost, no sidebar) imports with sidebar defaulted", () => {
+    const r = parseImport(JSON.stringify({ version: 2, ...base, layoutByHost: {} }), REG);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.prefs.sidebar).toBe("full");
+  });
+  it("v3 (current) imports as is, sidebar kept", () => {
+    const r = parseImport(JSON.stringify({ version: 3, ...base, layoutByHost: {}, sidebar: "rail" }), REG);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.prefs.sidebar).toBe("rail");
+  });
+  it("loadPrefs reads a saved v2 file (3.4) with sidebar defaulted", () => {
+    const store = new MemStore({ [PREFS_KEY]: JSON.stringify({ version: 2, ...base, layoutByHost: {} }) });
+    const r = loadPrefs(store, REG);
+    expect(r.issue).toBeNull();
+    expect(r.prefs.sidebar).toBe("full");
+    expect(r.prefs.density).toBe("compact");
   });
 });

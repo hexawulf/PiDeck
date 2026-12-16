@@ -5,7 +5,7 @@ import { WIDGETS } from "@/widgets/registry";
 import { useHost } from "@/hosts/HostProvider";
 import {
   browserStore, defaultLayout, defaultPrefs, hostLayout, loadPrefs, PREFS_KEY, remoteRegistry, savePrefs, serializePrefs, withHostLayout,
-  type Density, type HostLayout, type LayoutItem, type LoadIssue, type PersistedPrefs, type Pin, type SectionName, type Speed, type Store,
+  type Density, type HostLayout, type LayoutItem, type LoadIssue, type PersistedPrefs, type Pin, type SectionName, type SidebarMode, type Speed, type Store,
 } from "./prefs";
 
 // UI prefs (E2): one reducer, separate state and dispatch contexts so
@@ -32,6 +32,7 @@ export type UiPrefsAction =
   | { type: "setPaused"; paused: boolean }
   | { type: "setEditing"; editing: boolean }
   | { type: "setPins"; pins: Pin[] }
+  | { type: "setSidebar"; sidebar: SidebarMode }
   /** import, reset-all, another tab; `reason` marks it as a reset for Diagnostics */
   | { type: "replace"; prefs: PersistedPrefs; reason?: string }
   ;
@@ -72,6 +73,8 @@ function uiPrefsReducer(state: UiPrefsState, action: UiPrefsAction): UiPrefsStat
       return state.editing === action.editing ? state : { ...state, editing: action.editing };
     case "setPins":
       return { ...state, pins: action.pins };
+    case "setSidebar":
+      return { ...state, sidebar: action.sidebar };
     case "replace":
       return {
         ...action.prefs,
@@ -95,7 +98,7 @@ export const useUiPrefsDispatch = () => useContext(DispatchCtx);
 
 const SECTION_LABEL: Record<SectionName, string> = {
   layout: "layout", hidden: "hidden widgets", density: "density", speed: "refresh speed", pins: "log pins",
-  layoutByHost: "per-host layouts",
+  layoutByHost: "per-host layouts", sidebar: "sidebar",
 };
 
 /** Why loading fell back to defaults, in Diagnostics wording (null = it didn't). */
@@ -143,11 +146,11 @@ export function UiPrefsProvider({
 
   // Persist on every change to a persisted section. Discrete events only —
   // the grid dispatches setLayout on drag/resize stop, never while dragging (E21).
-  const { layout, hidden, density, speed, pins, layoutByHost } = state;
+  const { layout, hidden, density, speed, pins, layoutByHost, sidebar } = state;
   const lastSaved = useRef(serializePrefs(initial.prefs));
   const quotaWarned = useRef(false);
   useEffect(() => {
-    const prefs = { layout, hidden, density, speed, pins, layoutByHost };
+    const prefs = { layout, hidden, density, speed, pins, layoutByHost, sidebar };
     const text = serializePrefs(prefs);
     if (text === lastSaved.current || blocked.current) return;
     const result = savePrefs(store, prefs);
@@ -161,7 +164,7 @@ export function UiPrefsProvider({
       blocked.current = true;
       announce({ kind: "blocked" });
     }
-  }, [store, layout, hidden, density, speed, pins, layoutByHost]);
+  }, [store, layout, hidden, density, speed, pins, layoutByHost, sidebar]);
 
   // Another tab saved: adopt its prefs (no write-back, so no ping-pong).
   useEffect(() => {
@@ -186,6 +189,12 @@ export function UiPrefsProvider({
     () => (host.isLocal ? state : { ...state, ...hostLayout(state, host.id, WIDGETS) }),
     [state, host],
   );
+  // Keep <html data-sidebar> in sync with the pref (the inline no-flash script
+  // already set it before first paint; this covers changes while the app runs).
+  useEffect(() => {
+    document.documentElement.setAttribute("data-sidebar", state.sidebar);
+  }, [state.sidebar]);
+
   const hostDispatch = useCallback<Dispatch<UiPrefsAction>>(
     (action) => dispatch(LAYOUT_ACTIONS.has(action.type) && !("host" in action && action.host) ? ({ ...action, host: host.id } as UiPrefsAction) : action),
     [host.id],

@@ -6,11 +6,13 @@ import { AlertTriangle } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { alertText } from "@/hooks/use-alerts";
 import { hostHref, formatLastSeen } from "@/hosts/host-path";
-import { hostStatusText, needsAgentUpdate, StatusDot } from "@/components/host-switcher";
+import { hostStatusText, needsAgentUpdate } from "@/components/host-switcher";
+import { StateIcon } from "@/components/status";
+import { HostHeatmap } from "@/components/hosts-overview/heatmap";
 import { formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/widgets/Sparkline";
-import { alertHref, sampleIsStale } from "@/hosts/fleet-view";
+import { alertHref, sampleIsStale, tileState } from "@/hosts/fleet-view";
 import { pct, type HostTile } from "@/hosts/overview";
 
 export function Stat({ label, value }: { label: string; value: string }) {
@@ -68,6 +70,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
         href={hostHref(h.id, "dashboard")}
         data-testid={`host-tile-${h.id}`}
         data-status={h.status}
+        data-history={h.history}
         className={cn(
           "block flex-1 p-4 transition-colors hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pi-accent",
           needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
@@ -75,7 +78,8 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
         )}
       >
         <div className="mb-3 flex items-center gap-2">
-          <StatusDot host={h} hubVersion={hubVersion} />
+          {/* one shared tileState() decides the state here, in the table and in the sidebar */}
+          <StateIcon state={tileState(h, generatedAt)} />
           <h2 className="min-w-0 flex-1 truncate font-semibold">
             {h.label}
             {h.local && <span className="font-normal text-pi-text-muted"> · this hub</span>}
@@ -149,7 +153,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
             Services: {chip.text}
           </Link>
         )}
-        {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString()}</p>}
+        {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString([], { hourCycle: "h23" })}</p>}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"
@@ -170,6 +174,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
             {diagnosticMutation.isPending ? "Preparing bundle…" : "Download redacted diagnostic bundle"}
           </button>
         </div>
+        <HostHeatmap hostId={h.id} label={h.label} />
         {h.capabilities?.logs && (
           <label className="inline-flex items-center gap-2 text-xs text-pi-text-muted">
             <input type="checkbox" checked={includeLogs} onChange={(e) => setIncludeLogs(e.target.checked)} />
