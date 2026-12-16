@@ -1,5 +1,5 @@
 /*
- * /demo/styleguide — PiDeck 4.0 run A mockups (lazy chunk, noindex, not linked).
+ * /demo/styleguide — PiDeck 4.0 styleguide (lazy chunk, noindex, not linked).
  *
  * Two design directions A ("Ledger") and B ("Console") with a switch: direction tokens
  * are injected scoped to `.sg[data-direction=…]` (tokens.ts), so no existing screen can
@@ -44,6 +44,21 @@ const themeOf = (): "light" | "dark" =>
   typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
 
 export default function Styleguide() {
+  const embedPhone = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("embed") === "phone";
+  if (embedPhone) return <EmbedPhone />;
+  return <StyleguidePage />;
+}
+
+function EmbedPhone() {
+  const [dir] = useDirection();
+  return (
+    <div className="sg min-h-screen bg-pi-dark text-pi-text" data-direction={dir} data-testid="styleguide-embed-phone">
+      <FleetHomeMock dir={dir} />
+    </div>
+  );
+}
+
+function StyleguidePage() {
   const [dir, setDir] = useDirection();
   useDirectionCss();
   const [, setThemeTick] = useState(0);
@@ -64,7 +79,7 @@ export default function Styleguide() {
             </span>
             <div>
               <h1 className="text-base font-bold">4.0 styleguide</h1>
-              <p className="text-xs text-pi-text-muted">run A mockups · noindex · synthetic demo data · 0 API requests</p>
+              <p className="text-xs text-pi-text-muted">4.0 styleguide · noindex · synthetic demo data · 0 API requests</p>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2" role="radiogroup" aria-label="Design direction" data-testid="sg-direction-switch">
@@ -90,7 +105,7 @@ export default function Styleguide() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-10 px-4 py-6">
-        <Section id="sg-tokens" title="Tokens" note={`direction ${dir === "a" ? "A · Ledger" : "B · Console"} · both themes · computed contrast`}>
+        <Section id="sg-tokens" title="Tokens" note={`${dir === "a" ? "A · Ledger" : "B · Console"} · both themes · computed contrast`}>
           <TokensSection dir={dir} />
         </Section>
         <Section id="sg-components" title="Components" note="real ui primitives under the current direction">
@@ -121,12 +136,16 @@ export default function Styleguide() {
             <LogsMock />
           </ScreenFrame>
         </Section>
-        <Section id="sg-screen-phone" title="Screen · Phone fleet home" note="390 px frame">
-          <ScreenFrame title="Fleet home — 390 px" width={390}>
-            <div className="max-h-[720px] overflow-y-auto">
-              <FleetHomeMock dir={dir} />
+        <Section id="sg-screen-phone" title="Screen · Phone fleet home" note="open in a real 390 px viewport">
+          <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 text-sm text-pi-text-muted" data-testid="sg-phone-frame">
+            A narrow div is not a phone: breakpoints follow the browser window. Open the phone preview in a real
+            390 px viewport (tests do exactly that):
+            <div className="mt-2">
+              <a href="/demo/styleguide?embed=phone" className="font-medium text-pi-accent-text underline underline-offset-4" data-testid="sg-phone-link">
+                /demo/styleguide?embed=phone
+              </a>
             </div>
-          </ScreenFrame>
+          </div>
         </Section>
       </main>
     </div>

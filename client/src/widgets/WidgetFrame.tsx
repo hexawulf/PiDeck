@@ -83,7 +83,7 @@ export function WidgetFrame({
       data-widget={id}
       data-visible={visible ? "true" : "false"}
       className={cn(
-        "flex min-w-0 flex-col rounded-lg border border-pi-border bg-pi-card text-pi-text shadow-sm",
+        "pi-elevated flex min-w-0 flex-col rounded-[var(--radius)] border border-pi-border bg-pi-card text-pi-text",
         className,
       )}
     >

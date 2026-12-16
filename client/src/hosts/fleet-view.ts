@@ -22,6 +22,36 @@ export function hostNeedsAttention(host: Pick<HostSummary, "status"> & { alertCo
   return host.status !== "online" || host.alertCount > 0 || host.sampleStale || host.servicesNeedAttention;
 }
 
+/** The one state a host can be in — sidebar, table, cards, counts and the dashboard header all use this. */
+export type HostState = "healthy" | "attention" | "offline";
+
+export function hostStateOf(host: Pick<HostSummary, "status"> & { alertCount: number; sampleStale: boolean; servicesNeedAttention: boolean }): HostState {
+  if (host.status === "offline") return "offline";
+  if (hostNeedsAttention(host)) return "attention";
+  return "healthy";
+}
+
+/**
+ * The state of an /api/overview host tile, from its own fields: services count
+ * (failed/down), stale or missing samples, open alerts (suppressed by a quiet
+ * window) and the agent status. One function, so every surface agrees.
+ */
+export function tileState(
+  h: {
+    status: string;
+    alerts: readonly unknown[];
+    sample: { at: string } | null;
+    servicesSummary?: { failed: string[]; down: string[] } | null;
+    quietUntil?: string | null;
+  },
+  generatedAt: string,
+): HostState {
+  const quiet = !!h.quietUntil && Date.parse(h.quietUntil) > Date.parse(generatedAt);
+  const servicesNeedAttention = !quiet && ((h.servicesSummary?.failed.length ?? 0) > 0 || (h.servicesSummary?.down.length ?? 0) > 0);
+  const sampleStale = h.status === "online" && (sampleIsStale(h.sample?.at, generatedAt) || !h.sample);
+  return hostStateOf({ status: h.status as HostSummary["status"], alertCount: quiet ? 0 : h.alerts.length, sampleStale, servicesNeedAttention });
+}
+
 export function filterAndSortHosts<T extends Pick<HostSummary, "id" | "status"> & { attention: boolean }>(hosts: T[], filter: FleetFilter): T[] {
   const selected = hosts.filter((host) => {
     if (filter === "all") return true;
