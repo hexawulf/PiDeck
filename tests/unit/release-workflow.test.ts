@@ -58,9 +58,9 @@ describe("release and CI container supply-chain contract", () => {
     expect(NVMRC.trim()).toBe("24");
     expect(PACKAGE.engines?.node).toBe(">=22 <25");
     expect(PACKAGE.devDependencies["@types/node"]).toMatch(/^\^24\./);
-    // check-and-test, e2e-shard (one job, matrix), e2e (report merge + gate) and
-    // perf-lab (report-only lab metrics job added by perf/harness)
-    expect(CI.match(/node-version:\s*24/g)).toHaveLength(4);
+    // check-and-test, e2e-shard (one job, matrix), e2e (report merge + gate),
+    // perf-lab (report-only lab metrics) and visual (4.0 screenshot gate)
+    expect(CI.match(/node-version:\s*24/g)).toHaveLength(5);
     expect(RELEASE).toMatch(/node-version:\s*24/);
     expect(MUTATION).toMatch(/node-version:\s*24/);
   });
@@ -77,6 +77,22 @@ describe("release and CI container supply-chain contract", () => {
     expect(gate).toMatch(/if: \$\{\{ always\(\) \}\}/);
     expect(gate).toContain("needs.e2e-shard.result");
     expect(gate).toContain('test "$SHARD_RESULT" = success');
+  });
+
+  it("gates 4.0 visual screenshots in a dedicated `visual` job with the pinned Playwright image", () => {
+    const job = (name: string) => new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z][\\w-]*:\\n|(?![\\s\\S]))`, "m").exec(CI)?.[1];
+    const visual = job("visual");
+    expect(visual, "ci.yml needs a visual job").toBeDefined();
+    expect(visual).not.toMatch(/^\s+matrix:/m);
+    // same pinned browser image as the local run, SHA-pinned actions, no token persistence
+    expect(visual).toContain("mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe");
+    expect(visual).toContain("node scripts/visual/run-check.mjs");
+    expect(visual).toContain("persist-credentials: false");
+    expect(visual).toMatch(/permissions:\s*\n\s*contents: read/);
+    // the run-check script itself proves the planted shift fails
+    const runCheck = fs.readFileSync(path.join(ROOT, "scripts/visual/run-check.mjs"), "utf8");
+    expect(runCheck).toContain('"--plant", "2"');
+    expect(runCheck).toContain("VISUAL CHECK PASSED");
   });
 
   it("runs StrykerJS mutation testing weekly with a score floor and a report artifact", () => {
