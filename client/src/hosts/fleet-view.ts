@@ -72,3 +72,17 @@ export function hostsHomePreferenceEnabled(): boolean {
 export function setHostsHomePreference(enabled: boolean): void {
   try { window.localStorage.setItem(hostsHomeKey(), String(enabled)); } catch { /* browser storage may be disabled */ }
 }
+
+// 4.0 fleet home: cards are the default; a dense table is a remembered choice at ≥768 px
+// (a plain localStorage key like the hosts-home pref, not a prefs-version bump).
+const FLEET_VIEW_KEY = "pideck:fleet-view:v1";
+export type FleetViewMode = "cards" | "table";
+const fleetViewKey = () => (isDemoInterceptorActive() ? `pideck.demo.${FLEET_VIEW_KEY}` : FLEET_VIEW_KEY);
+
+export function fleetViewMode(): FleetViewMode {
+  try { return window.localStorage.getItem(fleetViewKey()) === "table" ? "table" : "cards"; } catch { return "cards"; }
+}
+
+export function setFleetViewMode(mode: FleetViewMode): void {
+  try { window.localStorage.setItem(fleetViewKey(), mode); } catch { /* browser storage may be disabled */ }
+}

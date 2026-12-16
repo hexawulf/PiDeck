@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { filterAndSortHosts, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setHostsHomePreference, type FleetFilter } from "@/hosts/fleet-view";
+import { filterAndSortHosts, fleetViewMode, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setFleetViewMode, setHostsHomePreference, type FleetFilter, type FleetViewMode } from "@/hosts/fleet-view";
+import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
+import { HostsTable } from "@/components/hosts-overview/table";
 import { useOverview } from "@/hosts/overview";
 import { serviceChip, Stat, Tile } from "@/components/hosts-overview/tile";
 import { AlertPolicyEditor, CapabilityDiagnostics, InventoryDrift } from "@/components/hosts-overview/panels";
@@ -20,6 +22,10 @@ export default function HostsOverview() {
   const [filter, setFilter] = useState<FleetFilter>("all");
   const [sortBy, setSortBy] = useState<"attention" | "name" | "cpu" | "temp">("attention");
   const [hostsHome, setHostsHome] = useState(hostsHomePreferenceEnabled);
+  // 4.0: cards by default; the dense table is a remembered choice, offered only at ≥768 px
+  const isWide = useMediaQuery(MD_QUERY);
+  const [view, setView] = useState<FleetViewMode>(() => fleetViewMode());
+  const chooseView = (m: FleetViewMode) => { setView(m); setFleetViewMode(m); };
   // Batch window keyed by filter and sort: a new choice starts
   // at the first batch without an effect (derived during render, no ref writes).
   const [batch, setBatch] = useState({ key: "", shown: TILE_BATCH });
@@ -111,21 +117,46 @@ export default function HostsOverview() {
             <input type="checkbox" checked={hostsHome} onChange={(e) => { setHostsHome(e.target.checked); setHostsHomePreference(e.target.checked); }} className="accent-pi-accent" />
             Start on All hosts
           </label>
+          {isWide && (
+            <div className="inline-flex overflow-hidden rounded-md border border-pi-border" role="group" aria-label="Fleet view" data-testid="fleet-view-toggle">
+              {(["cards", "table"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={view === m}
+                  onClick={() => chooseView(m)}
+                  data-testid={`fleet-view-${m}`}
+                  className={cn(
+                    "px-2.5 py-1 text-xs capitalize focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
+                    view === m ? "bg-pi-accent font-medium text-pi-on-accent" : "bg-pi-card text-pi-text hover:bg-pi-card-hover",
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Host tiles appear first (above fleet admin panels) so status is visible above the fold. */}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
-        {ordered.slice(0, shown).map(({ id }) => {
-          const row = byId.get(id)!;
-          return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;
-        })}
-        {shown < ordered.length && (
-          <li ref={sentinelRef} aria-hidden className="flex items-center justify-center rounded-xl border border-dashed border-pi-border py-6 text-sm text-pi-text-muted" data-testid="hosts-sentinel">
-            Showing {shown} of {ordered.length} — scroll for more
-          </li>
-        )}
-      </ul>
+      {/* Host tiles appear first (above fleet admin panels) so status is visible above the fold.
+          4.0: cards are the default; the dense table is the remembered ≥768 px alternative.
+          Both use the same problems-first ordering (offline → attention → healthy). */}
+      {isWide && view === "table" ? (
+        <HostsTable rows={ordered.map((o) => byId.get(o.id)!) as { h: (typeof rows)[number]["h"]; attention: boolean; stale: boolean }[]} generatedAt={q.data.generatedAt} />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hosts-overview">
+          {ordered.slice(0, shown).map(({ id }) => {
+            const row = byId.get(id)!;
+            return <Tile key={id} h={row.h} hubVersion={hubVersion} generatedAt={q.data.generatedAt} />;
+          })}
+          {shown < ordered.length && (
+            <li ref={sentinelRef} aria-hidden className="flex items-center justify-center rounded-xl border border-dashed border-pi-border py-6 text-sm text-pi-text-muted" data-testid="hosts-sentinel">
+              Showing {shown} of {ordered.length} — scroll for more
+            </li>
+          )}
+        </ul>
+      )}
       <p className="text-xs text-pi-text-muted">
         Numbers are the hub's one-minute samples; history is kept {q.data.historyHours} h (hourly rollups up to 90 d).
       </p>
