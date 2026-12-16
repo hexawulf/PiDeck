@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { compactUptime } from "@/lib/format";
+import { ageText } from "@/components/host-header";
 import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { Sidebar, BottomNav, type View, viewId } from "@/components/sidebar";
@@ -58,7 +59,7 @@ export function AlertToasts() {
     for (const a of alerts) {
       if (!a.resolvedAt && !openSeen.current.has(a.id)) {
         openSeen.current.add(a.id);
-        toast({ title: a.severity === "critical" ? "Host alert" : "System Alert", description: alertText(a), variant: "destructive", duration: 10000 });
+        toast({ title: a.severity === "critical" ? "Host alert" : "System Alert", description: alertText(a), variant: "alert", duration: 10000 });
       } else if (a.resolvedAt && openSeen.current.delete(a.id)) {
         toast({ title: "Resolved", description: resolvedText(a), duration: 6000 });
       }
@@ -70,15 +71,25 @@ export function AlertToasts() {
   return null;
 }
 
-/** Header status owns its own /api/system/info subscription (S6). */
+/** Header status owns its own /api/system/info subscription (S6). Shows the
+ *  live state and how old the data is ("Updated N s ago"), so a stale poll is
+ *  visible at a glance instead of a permanently green dot. */
 function HeaderStatus() {
   const systemInfo = useSystemInfo();
+  const age = systemInfo.dataUpdatedAt ? ageText(new Date(systemInfo.dataUpdatedAt).toISOString(), new Date().toISOString()) : null;
   return (
     <div className="hidden items-center space-x-4 md:flex">
       <div className="flex items-center space-x-2">
-        <div className="h-2 w-2 rounded-full bg-pi-success motion-safe:animate-pulse" />
-        <span className="whitespace-nowrap text-sm pi-text-muted">System Online</span>
+        <div className={cn("h-2 w-2 rounded-full motion-safe:animate-pulse", systemInfo.isError ? "bg-pi-error" : "bg-pi-success")} />
+        <span className="whitespace-nowrap text-sm pi-text-muted" data-testid="header-live-state">
+          {systemInfo.isError ? "Poll failed" : systemInfo.isFetching && !systemInfo.data ? "Connecting…" : "System Online"}
+        </span>
       </div>
+      {age && (
+        <span className="whitespace-nowrap text-sm pi-text-muted" data-testid="header-data-age" title={`Last successful poll at ${new Date(systemInfo.dataUpdatedAt).toISOString()}`}>
+          Updated {age} ago
+        </span>
+      )}
       {systemInfo.data?.uptime && (
         <div className="hidden whitespace-nowrap text-sm pi-text-muted xl:block" title={`Uptime: ${systemInfo.data.uptime}`} data-testid="header-uptime">
           Up {compactUptime(systemInfo.data.uptime)}

@@ -61,9 +61,10 @@ export default function LogViewer() {
   );
 
   const emptyContent = !selectedLog && !error ? (
-    <div className="text-pi-terminal-muted text-center py-20">
+    <div className="text-pi-terminal-muted text-center py-20" data-testid="logs-empty">
       <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" aria-hidden="true" />
-      Select a log from the list to view its contents
+      <p>Select a log from the list to view its contents</p>
+      <p className="mt-1 text-xs">Next step: pick one on the left — or pin your favourite for one click.</p>
     </div>
   ) : isLoading ? (
     <div className="text-pi-terminal-muted text-center py-20">

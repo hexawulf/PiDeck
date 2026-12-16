@@ -4,6 +4,8 @@ import { Check, AlertTriangle, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sparkline } from "@/components/widgets/Sparkline";
+import { ErrorNotice, WidgetSkeleton } from "@/widgets/WidgetFrame";
+import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { DIRECTIONS, contrastRatio, tokenHex, tokenRgb, type DirectionId, type DirectionTokens } from "./tokens";
 import { Card, Chip, StatusPill } from "./parts";
@@ -135,6 +137,43 @@ export function ComponentsSection() {
         <h3 className="mb-3 mt-5 text-sm font-semibold">Sparkline</h3>
         <div className="w-40">
           <Sparkline values={[12, 18, 15, 22, 19, 28, 24, 31, 26, 33, 29, 38, 34, 41, 36, 44]} min={0} max={100} label="CPU trend" />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** 4.0 states section (G5): loading skeleton, empty state with next step, error
+ *  card with retry, the "Updated N s ago" data-age chip and the calm alert toast. */
+export function StatesSection() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2" data-testid="sg-states">
+      <Card className="p-4">
+        <h3 className="mb-2 text-sm font-semibold">Loading — sized like the content</h3>
+        <WidgetSkeleton />
+      </Card>
+      <Card className="p-4">
+        <h3 className="mb-2 text-sm font-semibold">Empty — names the next step</h3>
+        <div className="space-y-1.5" data-testid="sg-state-empty">
+          <p className="text-pi-text-muted">No log entries found</p>
+          <Link href="/logs" className="inline-block rounded-sm text-sm font-medium text-pi-accent-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent">
+            Pick a log from the list
+          </Link>
+        </div>
+      </Card>
+      <Card className="p-4">
+        <h3 className="mb-2 text-sm font-semibold">Error — with retry</h3>
+        <ErrorNotice summary="Widget failed" details="demo error for the styleguide" onRetry={() => {}} />
+      </Card>
+      <Card className="p-4 space-y-3">
+        <h3 className="text-sm font-semibold">Data age + calm toast</h3>
+        <p className="text-sm pi-text-muted" data-testid="sg-state-age">Updated 12 s ago</p>
+        <div className="flex items-start gap-2 rounded-md border border-pi-error bg-pi-card p-3 text-sm" data-testid="sg-state-toast" role="status">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-pi-error" aria-hidden />
+          <div>
+            <p className="font-medium">System Alert</p>
+            <p className="text-pi-text-muted text-xs">nas: disk usage above 90% (93.9%)</p>
+          </div>
         </div>
       </Card>
     </div>

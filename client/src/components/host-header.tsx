@@ -65,9 +65,13 @@ export function HostHeader() {
   const os = systemInfo.data?.os ?? summary?.platform?.os ?? undefined;
   const sampleAge = tile?.sample ? ageText(tile.sample.at, genAt) : null;
 
+  const loading = !summary && !tile;
   return (
     <div className="space-y-2" data-testid="host-header">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* the row keeps its height while data loads (skeleton placeholder), so the
+          grid below does not shift when the real values arrive */}
+      <div className="flex h-7 flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden" aria-busy={loading || undefined}>
+        {loading && <span className="h-5 w-40 animate-pulse rounded bg-pi-card-hover" aria-hidden data-testid="host-header-skeleton" />}
         <h2 className="text-base font-semibold text-pi-text" data-testid="host-header-name">
           {summary?.label ?? host.id}
         </h2>
