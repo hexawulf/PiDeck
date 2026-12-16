@@ -187,7 +187,7 @@ function DashboardInner() {
             <button
               type="button"
               onClick={() => setShowUnavailable((s) => !s)}
-              className="font-medium text-pi-accent-text hover:underline"
+              className="inline-flex min-h-6 items-center font-medium text-pi-accent-text hover:underline"
               data-testid="toggle-unavailable-widgets"
             >
               {showUnavailable ? "Hide unavailable" : "Show anyway"}

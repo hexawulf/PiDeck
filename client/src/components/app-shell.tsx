@@ -166,11 +166,15 @@ export default function AppShell({ view }: { view: View }) {
     setAbout(true);
   };
   const moreRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMoreOpen(false);
+      if (e.key === "Escape") {
+        setMoreOpen(false);
+        moreBtnRef.current?.focus(); // focus returns to its opener
+      }
     };
     const onClick = (e: MouseEvent) => {
       if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
@@ -245,6 +249,7 @@ export default function AppShell({ view }: { view: View }) {
                   <RefreshButton onRefresh={() => void refreshAll()} />
                   <div className="relative xl:hidden" ref={moreRef}>
                     <Button
+                      ref={moreBtnRef}
                       type="button"
                       variant="outline"
                       size="sm"
