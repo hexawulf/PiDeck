@@ -151,6 +151,46 @@ jobs:
           path: perf-lab-report.json
           retention-days: 14
 
+  # 4.0 visual regression gate: shoot the 10 /demo screens in both themes inside
+  # the pinned Playwright image (the SAME command as locally), twice, diff them
+  # (must be identical), then plant a 2 px shift (must FAIL). Not a required
+  # context; job names check-and-test/e2e/docker are untouched.
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Production build
+        run: npm run build
+
+      - name: Serve the production build on 127.0.0.1:5127
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 5127 --strictPort > vite-preview.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5127/ > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:5127/ > /dev/null
+
+      - name: Visual check in the pinned Playwright image (shots A vs B, then planted 2 px shift)
+        run: |
+          docker run --rm --name pideck-visual --network host \
+            -e SURVEY_BASE=http://127.0.0.1:5127 \
+            -v "$PWD":/repo -w /repo \
+            mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe \
+            node scripts/visual/run-check.mjs
+
   secret-scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
