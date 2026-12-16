@@ -93,7 +93,7 @@ test.describe("multi-host H2", () => {
     await page.goto("/hosts");
     await expect(tile(page, "e2e-agent")).toContainText("update the agent for history");
     await expect(tile(page, "e2e-agent")).toHaveAttribute("data-status", "online");
-    await expect(tile(page, "e2e-agent").locator("[data-history]")).toHaveAttribute("data-history", "unsupported");
+    await expect(tile(page, "e2e-agent")).toHaveAttribute("data-history", "unsupported"); // the tile link itself carries it since 4.0 (StatusDot is gone)
   });
 
   test("an alert toast names the host, and so does its resolve toast", async ({ page }) => {
