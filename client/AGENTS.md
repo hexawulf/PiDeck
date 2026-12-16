@@ -120,7 +120,7 @@ it applies the header speed (Live ×1, Relaxed ×2, Slow ×5) and returns `false
 **Reference**: `client/src/prefs/prefs.ts`, `client/src/prefs/UiPrefsProvider.tsx`
 - `useUiPrefs()` reads; `useUiPrefsDispatch()` changes (`setLayout`, `hide`, `show`, `resetLayout`,
   `setDensity`, `setSpeed`, `setPaused`, `setEditing`, `setPins`, `replace`). Persisted to
-  `localStorage["pideck:prefs:v1"]` (the key keeps its name; the value is `version: 2`, and v1 values/exports
+  `localStorage["pideck:prefs:v1"]` (the key keeps its name; the value is `version: 3`, and v1/v2 values/exports
   still load). `paused`, `editing` and `lastReset` are session-only and never saved.
 - Per-host layouts: `layout`/`hidden` are the hub's; `layoutByHost[id]` a remote host's (falls back to the
   local layout minus local-only widgets). `useUiPrefs()` hands out the *current host's* layout and

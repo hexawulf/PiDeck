@@ -4,6 +4,13 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-17
+
+The "Refresh" release: a new interface on the same hub. No migration, no API change; agents from 3.x keep working and need no update.
+
+### Upgrade note
+- Browser preferences move to version 3. If you go back to 3.x, the browser resets the dashboard layout to the default and keeps a backup copy. Export your preferences first if you may roll back.
+
 ### Added
 - 4.0 shell: one sidebar (icon chips; narrow rail with a small label at 768–1023 px, full from 1024 px) holds the host tabs, the hub pages (Fleet, Alerts, Cron, Settings) and the host list; below 768 px a bottom bar (Fleet / Alerts / Logs / More) with a sheet for the host tabs and hosts takes over. The rail/full choice is a preference applied before first paint, so it never flashes. One shell stays mounted across all pages; every address and every keyboard shortcut works as before. New page `/alerts` (open/recent alerts, quiet windows, alert policy editor) — the only new address.
 - 4.0 host header: a slim strip above the dashboard grid shows the host's name, its state badge (the same shared `tileState()` as the fleet cards), OS, uptime and sample age; a "Problems on this host" strip appears only when the host has open alerts, failed/down services or is offline, and links to `/alerts`. The dashboard grid itself is unchanged (same widgets, order, edit mode, per-host layouts); react-grid-layout still loads only with the Dashboard (checked from the build manifest).
