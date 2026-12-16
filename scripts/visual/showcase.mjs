@@ -58,6 +58,17 @@ async function settle(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
+/** The whole page with the viewport as tall as the page: in a fullPage shot the
+ *  sticky sidebar would end, and the phone's bottom bar float, at the old height. */
+async function shootPage(page, file) {
+  const size = page.viewportSize();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: size.width, height });
+  await settle(page);
+  await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
+  await page.setViewportSize(size);
+}
+
 // warm-up
 {
   const { context, page } = await newPage({ width: 1440, height: 900 }, "light");
@@ -76,7 +87,7 @@ for (const theme of ["light", "dark"]) {
       if (click) await page.getByTestId(click).click();
       await settle(page);
       const file = path.join(DOCS, `${name}-${theme}.png`);
-      await page.screenshot({ path: file, fullPage: true, animations: "disabled", caret: "hide" });
+      await shootPage(page, file);
       console.log(file);
     }
     // landing hero: above the fold only
@@ -95,7 +106,7 @@ for (const theme of ["light", "dark"]) {
     await page.addStyleTag({ content: FREEZE });
     await settle(page);
     const file = path.join(DOCS, `phone-${theme}.png`);
-    await page.screenshot({ path: file, fullPage: true, animations: "disabled", caret: "hide" });
+    await shootPage(page, file);
     console.log(file);
     await context.close();
   }

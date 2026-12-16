@@ -94,7 +94,9 @@ async function runLabOnce({ baseURL }) {
     await rangeGroup.getByRole("button", { name: "1h", exact: true }).click();
 
     // 3) switch host (host switcher → pi-media)
-    await page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i }).click();
+    // the sidebar's host list starts open (a click would close it); the 3.x dropdown starts closed
+    const hostToggle = page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i });
+    if ((await hostToggle.getAttribute("aria-expanded")) !== "true") await hostToggle.click();
     await page.getByTestId("host-switcher").locator('[data-host="pi-media"]').click();
     await page.waitForURL(/\/demo\/h\/pi-media\/dashboard$/);
     await page.locator('[data-widget="system-info"]').waitFor({ timeout: 60_000 });
