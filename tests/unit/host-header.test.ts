@@ -52,6 +52,18 @@ describe("hostProblems", () => {
     expect(hostProblems({ ...base, alerts }, GEN)).toEqual(["Temperature above threshold"]);
     expect(hostProblems({ ...base, alerts, quietUntil: "2026-06-15T13:00:00.000Z" }, GEN)).toEqual([]);
   });
+  it("a service with an open alert is listed once, a user unit included", () => {
+    const alerts = [
+      { resolvedAt: null, type: "service:nginx.service", message: "nginx.service is failed" },
+      { resolvedAt: null, type: "service:user:sync.service", message: "sync.service (user) is inactive" },
+    ];
+    const servicesSummary = { listed: 3, ok: 0, failed: ["nginx.service", "other.service"], down: ["sync.service (user)"] };
+    expect(hostProblems({ ...base, alerts, servicesSummary }, GEN)).toEqual(["nginx.service is failed", "sync.service (user) is inactive", "service failed: other.service"]);
+  });
+  it("every reason for the attention state is named: stale sample, agent version", () => {
+    expect(hostProblems({ ...base, sample: { at: "2026-06-15T11:55:00.000Z" } }, GEN)).toEqual(["last sample is 5 min old"]);
+    expect(hostProblems({ ...base, status: "version-mismatch" }, GEN)).toEqual(["agent version does not match this hub: update the agent"]);
+  });
   it("online without a sample is a problem", () => {
     expect(hostProblems({ ...base, sample: null }, GEN)).toEqual(["no sample yet"]);
   });

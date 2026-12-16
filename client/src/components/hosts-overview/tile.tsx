@@ -153,7 +153,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
             Services: {chip.text}
           </Link>
         )}
-        {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString()}</p>}
+        {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString([], { hourCycle: "h23" })}</p>}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"

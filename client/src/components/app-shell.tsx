@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { compactUptime } from "@/lib/format";
 import { ageText } from "@/components/host-header";
+import { useNow } from "@/hooks/use-now";
 import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { Sidebar, BottomNav, type View, viewId } from "@/components/sidebar";
@@ -71,12 +72,23 @@ export function AlertToasts() {
   return null;
 }
 
+/** "Updated N s ago". Ticks on its own clock: when polling stops, nothing else re-renders the header. */
+function DataAge({ updatedAt }: { updatedAt: number }) {
+  const now = useNow();
+  const at = new Date(updatedAt).toISOString();
+  return (
+    // 1024-1279 px: the full sidebar leaves no room for it in the top bar
+    <span className="whitespace-nowrap text-sm pi-text-muted lg:hidden xl:inline" data-testid="header-data-age" title={`Last successful poll at ${at}`}>
+      Updated {ageText(at, new Date(Math.max(now, updatedAt)).toISOString())} ago
+    </span>
+  );
+}
+
 /** Header status owns its own /api/system/info subscription (S6). Shows the
  *  live state and how old the data is ("Updated N s ago"), so a stale poll is
  *  visible at a glance instead of a permanently green dot. */
 function HeaderStatus() {
   const systemInfo = useSystemInfo();
-  const age = systemInfo.dataUpdatedAt ? ageText(new Date(systemInfo.dataUpdatedAt).toISOString(), new Date().toISOString()) : null;
   return (
     <div className="hidden items-center space-x-4 md:flex">
       <div className="flex items-center space-x-2">
@@ -85,11 +97,7 @@ function HeaderStatus() {
           {systemInfo.isError ? "Poll failed" : systemInfo.isFetching && !systemInfo.data ? "Connecting…" : "System Online"}
         </span>
       </div>
-      {age && (
-        <span className="whitespace-nowrap text-sm pi-text-muted" data-testid="header-data-age" title={`Last successful poll at ${new Date(systemInfo.dataUpdatedAt).toISOString()}`}>
-          Updated {age} ago
-        </span>
-      )}
+      {systemInfo.dataUpdatedAt > 0 && <DataAge updatedAt={systemInfo.dataUpdatedAt} />}
       {systemInfo.data?.uptime && (
         <div className="hidden whitespace-nowrap text-sm pi-text-muted xl:block" title={`Uptime: ${systemInfo.data.uptime}`} data-testid="header-uptime">
           Up {compactUptime(systemInfo.data.uptime)}
@@ -215,12 +223,12 @@ export default function AppShell({ view }: { view: View }) {
                       <svg viewBox="0 0 24 24" className="h-5 w-5 text-pi-on-accent" aria-hidden fill="currentColor"><path d="M4 4h7v7H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 13h7v7H4z" /></svg>
                     </Link>
                   )}
-                  <h1 className="truncate text-lg font-bold">
-                    <Link href="/dashboard" className="pi-text hover:text-primary">PiDeck</Link>
+                  <h1 className="shrink-0 text-lg font-bold">
+                    <Link href="/dashboard" className="pi-text hover:text-primary sr-only sm:not-sr-only">PiDeck</Link>
                   </h1>
                   {/* host.id comes from the URL, so this never changes width when /api/hosts
                       resolves (no layout shift); the pretty label is in the document title. */}
-                  <span className="hidden text-sm pi-text-muted lg:inline">{host.id}</span>
+                  {!host.isLocal && <span className="hidden truncate text-sm pi-text-muted xl:inline">{host.id}</span>}
                 </div>
 
                 <HeaderStatus />

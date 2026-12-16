@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 import { useLive } from "@/live/use-live";
+import { formatClock } from "@/lib/format";
 
 // Alerts are raised by the hub's 60s sampler for every host
 // (server/services/sampler.ts). This poll only picks them up for the toast,
@@ -36,7 +37,7 @@ export function useAlerts() {
 
 const hhmm = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "?" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? "?" : formatClock(d.getTime());
 };
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 

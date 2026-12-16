@@ -50,7 +50,8 @@ function RemoteHost({ hostId, tab }: { hostId: string; tab: string }) {
 
 /** The view for the current URL, so one shell stays mounted across all pages.
  *  `/h/<id>` without a tab is "redirect-dashboard": the URL gains /dashboard. */
-function viewFromLocation(path: string): View | { kind: "remote-redirect"; hostId: string } | "redirect" {
+function viewFromLocation(location: string): View | { kind: "remote-redirect"; hostId: string } | "redirect" {
+  const path = location.replace(/\/+$/, "");
   const m = /^\/h\/([^/]+)(?:\/([^/]+))?/.exec(path);
   if (m) return m[2] ? { kind: "remote", hostId: m[1], tab: m[2] } : { kind: "remote-redirect", hostId: m[1] };
   if (path === "/hosts") return { kind: "hosts" };

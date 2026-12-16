@@ -544,12 +544,14 @@
 @media (min-width: 768px) and (max-width: 1023.98px) {
   .sg-sidebar { width: 4.25rem; }
   .sg-sidebar .sg-side-text { display: none; }
-  .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0.25rem; text-align: center; }
+  .sg-sidebar nav { padding-inline: 0.25rem; }
+  .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; text-align: center; }
   .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
 }
 @media (min-width: 1024px) {
   html[data-sidebar="rail"] .sg-sidebar { width: 4.25rem; }
   html[data-sidebar="rail"] .sg-sidebar .sg-side-text { display: none; }
-  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0.25rem; text-align: center; }
+  html[data-sidebar="rail"] .sg-sidebar nav { padding-inline: 0.25rem; }
+  html[data-sidebar="rail"] .sg-sidebar .sg-nav-item { flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; text-align: center; }
   html[data-sidebar="rail"] .sg-sidebar .sg-nav-item .sg-nav-label { font-size: 10px; line-height: 1.1; }
 }

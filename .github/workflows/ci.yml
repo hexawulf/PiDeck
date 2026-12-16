@@ -151,9 +151,11 @@ jobs:
           path: perf-lab-report.json
           retention-days: 14
 
-  # 4.0 visual regression gate: shoot the 10 /demo screens in both themes inside
+  # 4.0 visual stability check: shoot the 10 /demo screens in both themes inside
   # the pinned Playwright image (the SAME command as locally), twice, diff them
-  # (must be identical), then plant a 2 px shift (must FAIL). Not a required
+  # (must be identical), then plant a 2 px shift (must FAIL). It proves that the
+  # screens render and are repeatable; there is no stored baseline, so it does
+  # NOT detect an unintended change against main. Not a required
   # context; job names check-and-test/e2e/docker are untouched.
   visual:
     runs-on: ubuntu-24.04

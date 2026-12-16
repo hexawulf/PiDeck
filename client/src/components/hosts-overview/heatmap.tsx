@@ -6,23 +6,31 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";
 import { historySchema } from "@/widgets/schemas";
+import { formatClock, parseDbTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
-/** Bucket the history rows into 24 one-hour cells (avg cpu), oldest → newest. */
-export function heatmapCells(rows: { timestamp: string; cpuUsage: number | null }[]): { label: string; value: number | null }[] {
-  const buckets = new Map<string, { sum: number; n: number }>();
+const HOUR_MS = 3_600_000;
+
+/**
+ * 24 one-hour cells (avg cpu) ending at `nowMs`, oldest → newest. An hour without
+ * samples stays in place as "no data", so an outage is visible. Labels are local time.
+ */
+export function heatmapCells(rows: { timestamp: string; cpuUsage: number | null }[], nowMs: number): { label: string; value: number | null }[] {
+  const start = nowMs - 24 * HOUR_MS;
+  const buckets = Array.from({ length: 24 }, () => ({ sum: 0, n: 0 }));
   for (const r of rows) {
-    const hour = r.timestamp.slice(0, 13); // "YYYY-MM-DD HH"
-    const b = buckets.get(hour) ?? { sum: 0, n: 0 };
-    if (r.cpuUsage !== null) { b.sum += r.cpuUsage; b.n += 1; }
-    buckets.set(hour, b);
+    const t = parseDbTimestamp(r.timestamp);
+    if (r.cpuUsage === null || !(t >= start && t <= nowMs)) continue;
+    const b = buckets[Math.min(23, Math.floor((t - start) / HOUR_MS))];
+    b.sum += r.cpuUsage;
+    b.n += 1;
   }
-  return [...buckets.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .slice(-24)
-    .map(([hour, b]) => ({ label: `${hour.slice(11)}:00`, value: b.n ? Math.round(b.sum / b.n) : null }));
+  return buckets.map((b, i) => ({
+    label: `${formatClock(start + i * HOUR_MS)}–${formatClock(start + (i + 1) * HOUR_MS)}`,
+    value: b.n ? Math.round(b.sum / b.n) : null,
+  }));
 }
 
 const cellTone = (v: number | null) =>
@@ -39,7 +47,7 @@ export function HostHeatmap({ hostId, label }: { hostId: string; label: string }
     staleTime: 300_000,
     refetchInterval: false,
   });
-  const cells = useMemo(() => heatmapCells(q.data ?? []), [q.data]);
+  const cells = useMemo(() => heatmapCells(q.data ?? [], q.dataUpdatedAt), [q.data, q.dataUpdatedAt]);
   return (
     <div className="pt-0.5">
       <button

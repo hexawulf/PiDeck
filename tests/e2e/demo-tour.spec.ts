@@ -43,6 +43,7 @@ test.describe("demo tour", () => {
     for (const t of titles) {
       await page.getByTestId("tour-next").click();
       await expect(page.getByTestId("tour-title")).toContainText(t);
+      await expect(page.getByTestId("tour-spotlight"), `step "${t}" must find its target`).toBeVisible();
     }
     await expect(page.getByTestId("tour-step-indicator")).toHaveText("5 / 5");
     await expect(page.getByTestId("tour-next")).toHaveText("Done");

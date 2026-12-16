@@ -60,6 +60,9 @@ function RouteSeo() {
   return null;
 }
 
+/** /<tab>, /h/<id> and /h/<id>/<tab>, with an optional trailing slash. */
+const APP_PATH = /^\/(?:h\/[^/]+(?:\/[^/]+)?|[^/]+)\/?$/;
+
 export function AppRoutes() {
   return (
     <Switch>
@@ -79,9 +82,8 @@ export function AppRoutes() {
 
       {/* All signed-in pages behind one wildcard route, so the shell stays mounted
           across tabs, /hosts, /alerts and /h/<id>/<tab> (the view comes from the URL).
-          NOTE: with regexparam, "/:appPath*" matches only ONE segment; "/*" is the
-          multi-segment wildcard. */}
-      <Route path="/*">
+          Only these shapes: any other path is the 404 page below. */}
+      <Route path={APP_PATH}>
         <ProtectedRoute>
           <AuthenticatedApp />
         </ProtectedRoute>

@@ -13,6 +13,7 @@ import { AlertPolicyEditor } from "@/components/hosts-overview/panels";
 import { StateBadge } from "@/components/status";
 import { tileState } from "@/hosts/fleet-view";
 import { useOverview } from "@/hosts/overview";
+import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
@@ -35,21 +36,23 @@ export default function AlertsPage() {
   // All locale/date formatting happens inside useMemo (render stays pure).
   const { open, recent, activeQuiet, labelOf, stateOf } = useMemo(() => {
     const fmt = (iso: string) =>
-      new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) +
+      formatClock(Date.parse(iso)) +
       " " +
       new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
     // the hub's overview clock is the reference time (fixed in tests)
     const nowMs = Date.parse(overview.data?.generatedAt ?? "");
     const hosts = overview.data?.hosts ?? [];
     const labelOf = (hostId: string | null) =>
-      hostId === null || hostId === "local" ? "all hosts" : (hosts.find((h) => h.id === hostId)?.label ?? hostId);
+      hostId === null ? "all hosts" : (hosts.find((h) => h.id === hostId)?.label ?? hostId);
     return {
       open: (alerts ?? []).filter((a) => !a.resolvedAt).map((a) => ({ a, since: fmt(a.startedAt) })),
       recent: (alerts ?? []).filter((a) => a.resolvedAt).slice(0, 10).map((a) => ({ a, when: a.resolvedAt ? fmt(a.resolvedAt) : "" })),
       activeQuiet: (quiet.data ?? []).filter((w) => Number.isFinite(nowMs) && Date.parse(w.endsAt) > nowMs).map((w) => ({ w, until: fmt(w.endsAt) })),
       labelOf,
-      stateOf: (hostId: string | null) => tileState(hosts.find((h) => h.id === hostId) ?? { status: "online", alerts: [], sample: null }, overview.data?.generatedAt ?? ""),
-      fmt,
+      stateOf: (hostId: string) => {
+        const h = hosts.find((x) => x.id === hostId);
+        return h ? tileState(h, overview.data?.generatedAt ?? "") : null; // loading, or a host removed since
+      },
     };
   }, [alerts, overview.data, quiet.data]);
   return (
@@ -67,14 +70,17 @@ export default function AlertsPage() {
           <p className="text-sm text-pi-text-muted" data-testid="alerts-none">No open alerts. Everything is quiet.</p>
         ) : (
           <ul className="divide-y divide-pi-border" data-testid="alerts-open">
-            {open.map(({ a, since }) => (
+            {open.map(({ a, since }) => {
+              const state = stateOf(a.hostId);
+              return (
               <li key={a.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                <StateBadge state={a.hostId ? stateOf(a.hostId) : "healthy"} />
+                {state && <StateBadge state={state} />}
                 <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", a.severity === "critical" ? "bg-pi-error-soft text-pi-error" : "bg-pi-warning-soft text-pi-warning")}>{a.severity}</span>
                 <span className="text-pi-text">{alertText(a)}</span>
                 <span className="ml-auto text-xs text-pi-text-muted">since {since}</span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
@@ -97,6 +103,7 @@ export default function AlertsPage() {
 
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">
         <h2 className="mb-2 text-sm font-semibold text-pi-text">Recent</h2>
+        {recent.length === 0 && <p className="text-sm text-pi-text-muted">Nothing resolved in the last hour.</p>}
         <ul className="divide-y divide-pi-border">
           {recent.map(({ a, when }) => (
             <li key={a.id} className="flex flex-wrap items-center gap-2 py-2 text-sm text-pi-text-muted">

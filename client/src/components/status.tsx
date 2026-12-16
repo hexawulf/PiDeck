@@ -1,7 +1,7 @@
 // One status visual for the whole app: every state has its own icon AND colour
 // (never colour alone). Used by the sidebar, fleet cards/table, counts and the
 // dashboard host header.
-import { AlertTriangle, CheckCircle2, CloudOff } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, CloudOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HostState } from "@/hosts/fleet-view";
 
@@ -17,6 +17,15 @@ export function StateIcon({ state, className }: { state: HostState; className?: 
   return (
     <span data-state={state} title={label} className="inline-flex shrink-0">
       <Icon className={cn("h-4 w-4", cls, className)} aria-hidden />
+    </span>
+  );
+}
+
+/** The state is not known yet (the overview is still loading). */
+export function UnknownStateIcon({ className }: { className?: string }) {
+  return (
+    <span title="Loading state" className="inline-flex shrink-0">
+      <CircleDashed className={cn("h-4 w-4 text-pi-text-muted", className)} aria-hidden />
     </span>
   );
 }

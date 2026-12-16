@@ -36,7 +36,7 @@ const SCREENS = [
 const PHONE_SCREEN = ["phone", "/demo/hosts", null];
 const FIXED = new Date("2026-06-15T12:00:00Z");
 // Freeze animations and hide transient toasts (they are covered by E2E shots):
-// visual regression needs two runs to be pixel-identical.
+// the stability check needs two runs to be pixel-identical.
 const FREEZE = '*{animation:none!important;transition:none!important} [data-testid="toast"]{display:none!important}';
 
 const browser = await chromium.launch();

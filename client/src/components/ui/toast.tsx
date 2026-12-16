@@ -15,8 +15,8 @@ const ToastViewport = React.forwardRef<
     ref={ref}
     className={cn(
       // 4.0: on phones the viewport sits above the bottom nav (never over the
-      // header/top bar); from sm up it is the usual bottom-right stack.
-      "fixed inset-x-2 bottom-16 z-[100] flex max-h-[50vh] flex-col-reverse sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:flex-col sm:w-[420px]",
+      // header/top bar); from md up, where the bottom nav is gone, it is the usual bottom-right stack.
+      "fixed inset-x-2 bottom-16 z-[100] flex max-h-[50vh] flex-col-reverse md:inset-x-auto md:bottom-6 md:right-6 md:top-auto md:flex-col md:w-[420px]",
       className
     )}
     {...props}

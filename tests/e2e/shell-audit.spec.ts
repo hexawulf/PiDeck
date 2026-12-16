@@ -1,0 +1,112 @@
+// 4.0 shell behaviour that a screenshot or axe does not show: who owns Escape,
+// where `g h` puts the focus, what stays on screen, and what is claimed while
+// data is missing or old.
+import { expect, pollingOnly, test } from "./fixtures";
+
+const hostToggle = /switch host/i;
+
+test.describe("4.0 shell behaviour", () => {
+  test("Escape in the palette leaves the host list open", async ({ page }) => {
+    await page.goto("/dashboard");
+    const toggle = page.getByTestId("host-switcher").getByRole("button", { name: hostToggle });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).not.toBeFocused();
+  });
+
+  test("g h focuses the current host, arrows move, also on a phone", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.locator('a[data-host="e2e-agent"]')).toBeVisible();
+    await page.keyboard.press("g");
+    await page.keyboard.press("h");
+    await expect(page.locator('a[data-host="local"]')).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator('a[data-host="local"]')).not.toBeFocused();
+    await expect(page.locator("a[data-host]:focus")).toHaveCount(1);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("bottom-more-btn")).toBeVisible();
+    await page.keyboard.press("g");
+    await page.keyboard.press("h");
+    await expect(page.getByTestId("bottom-sheet")).toBeVisible();
+    await expect(page.locator('a[data-host="local"]')).toBeFocused();
+  });
+
+  test("the sidebar and its toggle stay in view on a long page", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard");
+    await expect(page.locator("[data-widget]").first()).toBeVisible();
+    await expect(page.getByTestId("sidebar-toggle")).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    await expect(page.getByTestId("sidebar-toggle")).toBeInViewport();
+    await expect(page.getByTestId("section-tabs").getByRole("link", { name: "Dashboard" })).toBeInViewport();
+  });
+
+  test("on Fleet and Alerts no host is marked as the current page", async ({ page }) => {
+    for (const path of ["/hosts", "/alerts"]) {
+      await page.goto(path);
+      await expect(page.locator('a[data-host="local"]')).toBeVisible();
+      await expect(page.locator('a[data-host][aria-current="page"]')).toHaveCount(0);
+    }
+  });
+
+  test("no host is called offline or healthy before the overview answers", async ({ page }) => {
+    await pollingOnly(page);
+    await page.route("**/api/overview", () => {}); // never answers
+    await page.goto("/dashboard");
+    await expect(page.locator('a[data-host="local"]')).toBeVisible();
+    await expect(page.locator("a[data-host] [data-state]")).toHaveCount(0);
+    await expect(page.getByTestId("host-header").locator("[data-state]")).toHaveCount(0);
+  });
+
+  test("the data age keeps counting while paused", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("header-data-age")).toBeVisible();
+    await page.locator("body").press("p");
+    await expect(page.getByTestId("paused-badge")).toBeVisible();
+    await expect(page.getByTestId("header-data-age")).toHaveText(/^Updated ([6-9]|1\d) s ago$/, { timeout: 12_000 });
+  });
+
+  test("a quiet window on the hub names the hub, not all hosts", async ({ page }) => {
+    const now = Date.now();
+    const at = (ms: number) => new Date(now + ms).toISOString();
+    await page.route("**/api/quiet-windows", (r) => r.fulfill({ json: [
+      { id: 1, hostId: "local", startsAt: at(-60_000), endsAt: at(3_600_000) },
+      { id: 2, hostId: null, startsAt: at(-60_000), endsAt: at(3_600_000) },
+    ] }));
+    await page.goto("/alerts");
+    const rows = page.getByTestId("quiet-windows").getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).not.toContainText("all hosts");
+    await expect(rows.nth(1)).toContainText("all hosts");
+  });
+
+  test("unknown multi-segment addresses are 404, a trailing slash is not", async ({ page }) => {
+    await page.goto("/foo/bar");
+    await expect(page.getByText(/not found/i).first()).toBeVisible();
+    await page.goto("/hosts/");
+    await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
+  });
+
+  test("the top bar never squeezes the product name", async ({ page }) => {
+    for (const path of ["/dashboard", "/h/e2e-agent/dashboard"]) {
+      for (const width of [768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        const name = page.getByTestId("topbar").getByRole("heading", { level: 1 });
+        await expect(name).toBeVisible();
+        await expect(page.getByTestId("topbar").getByTestId("palette-button")).toBeVisible();
+        await page.waitForTimeout(500);
+        const fit = await name.evaluate((h) => h.scrollWidth <= h.clientWidth + 1 && h.clientWidth > 40);
+        expect(fit, `${path} at ${width}px`).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow ${path} ${width}`).toBe(true);
+      }
+    }
+  });
+});

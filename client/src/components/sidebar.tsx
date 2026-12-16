@@ -9,9 +9,9 @@ import { useHost, useHosts } from "@/hosts/HostProvider";
 import { hostHref, remoteTabs } from "@/hosts/host-path";
 import { tileState } from "@/hosts/fleet-view";
 import { useOverview } from "@/hosts/overview";
-import { StateIcon } from "@/components/status";
+import { StateIcon, UnknownStateIcon } from "@/components/status";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OPEN_HOST_SWITCHER } from "@/components/host-switcher";
 
 export type View =
@@ -47,37 +47,57 @@ function NavLink({
 }
 
 /** Sidebar host list = the host switcher (kept testids: host-switcher, data-host). */
-function HostList({ tab, onNavigate, bar = false }: { tab: string; onNavigate?: () => void; bar?: boolean }) {
+function HostList({ tab, onNavigate, bar = false, focusOnMount = false }: { tab: string; onNavigate?: () => void; bar?: boolean; focusOnMount?: boolean }) {
   const hosts = useHosts();
   const overview = useOverview();
   const host = useHost();
   const [open, setOpen] = useState(true);
   const btnRef = useRef<HTMLButtonElement>(null);
-  // `g h` / palette "Open the host list" opens the sidebar list (no-op without remote hosts).
-  // Escape closes it and returns focus to the toggle, as the old header switcher did.
+  const listRef = useRef<HTMLUListElement>(null);
+  const wantsFocus = useRef(focusOnMount);
+  const [focusRequest, setFocusRequest] = useState(0);
+  // `g h` / palette "Open the host list": open the list and move focus to the current host.
   useEffect(() => {
-    const onOpen = () => setOpen(true);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && open) {
-        setOpen(false);
-        btnRef.current?.focus();
-      }
+    const onOpen = () => {
+      wantsFocus.current = true;
+      setOpen(true);
+      setFocusRequest((n) => n + 1);
     };
     window.addEventListener(OPEN_HOST_SWITCHER, onOpen);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+    return () => window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
+  }, []);
+  useLayoutEffect(() => {
+    if (!open || !wantsFocus.current) return;
+    wantsFocus.current = false;
+    (listRef.current?.querySelector<HTMLElement>('a[aria-current="page"]') ?? listRef.current?.querySelector<HTMLElement>("a"))?.focus();
+  }, [open, focusRequest]);
+  // Only keys pressed inside the list: an Escape meant for a dialog, a search
+  // field or Edit mode must not collapse the sidebar or move focus.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      btnRef.current?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const links = Array.from(listRef.current?.querySelectorAll<HTMLElement>("a") ?? []);
+    const i = links.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === "ArrowDown" ? (i + 1) % links.length : (Math.max(i, 0) - 1 + links.length) % links.length;
+    links[next]?.focus();
+  };
   const list = hosts.data ?? [];
   const genAt = overview.data?.generatedAt ?? "";
   const stateOf = (id: string) => {
     const t = overview.data?.hosts.find((h) => h.id === id);
-    return t ? tileState(t, genAt) : "offline";
+    return t ? tileState(t, genAt) : null; // not loaded yet: never claim "offline"
   };
+  const onHubPage = tab === "hosts" || tab === "alerts"; // fleet-wide pages: no host is current
   return (
-    <div data-testid={bar ? "host-switcher-bar" : "host-switcher"} className={bar ? "w-full" : ""}>
+    <div data-testid={bar ? "host-switcher-bar" : "host-switcher"} className={bar ? "w-full" : ""} onKeyDown={onKeyDown}>
       <button
         ref={btnRef}
         type="button"
@@ -91,7 +111,7 @@ function HostList({ tab, onNavigate, bar = false }: { tab: string; onNavigate?: 
       </button>
       {open && (
         <>
-          <ul role="list" aria-label="Hosts" className="mt-1 space-y-0.5">
+          <ul ref={listRef} role="list" aria-label="Hosts" className="mt-1 space-y-0.5">
             {/* "All hosts" is the FIRST entry so the host links arriving late (async
                 /api/hosts) append below it and never move it (no layout shift). */}
             <li>
@@ -106,20 +126,22 @@ function HostList({ tab, onNavigate, bar = false }: { tab: string; onNavigate?: 
               </Link>
             </li>
             {list.map((h) => {
-              const target = hostHref(h.id, tab === "hosts" || tab === "alerts" ? "dashboard" : remoteTabs(h.logs).includes(tab) ? tab : "dashboard");
+              const target = hostHref(h.id, onHubPage ? "dashboard" : remoteTabs(h.logs).includes(tab) ? tab : "dashboard");
+              const state = stateOf(h.id);
+              const isCurrent = !onHubPage && h.id === host.id;
               return (
                 <li key={h.id}>
                   <Link
                     href={target}
                     data-host={h.id}
-                    aria-current={h.id === host.id ? "page" : undefined}
+                    aria-current={isCurrent ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
                       "sg-nav-item flex items-center gap-2.5 rounded-[calc(var(--radius)*0.75)] px-2.5 py-2 text-sm",
-                      h.id === host.id ? "bg-pi-darker font-medium text-pi-text" : "text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text",
+                      isCurrent ? "bg-pi-darker font-medium text-pi-text" : "text-pi-text-muted hover:bg-pi-card-hover hover:text-pi-text",
                     )}
                   >
-                    <StateIcon state={stateOf(h.id)} className="h-3.5 w-3.5" />
+                    {state ? <StateIcon state={state} className="h-3.5 w-3.5" /> : <UnknownStateIcon className="h-3.5 w-3.5" />}
                     <span className="sg-nav-label truncate">{h.label}</span>
                   </Link>
                 </li>
@@ -151,7 +173,7 @@ export function Sidebar({ view }: { view: View }) {
     { id: "settings", label: "Settings", href: "/settings", icon: SettingsIcon },
   ];
   return (
-    <aside className="sg-sidebar hidden shrink-0 flex-col border-r border-pi-border bg-pi-card md:flex" data-testid="sidebar">
+    <aside className="sg-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col self-start border-r border-pi-border bg-pi-card md:flex" data-testid="sidebar">
       <div className="flex h-16 items-center gap-2.5 border-b border-pi-border px-4">
         <Link href="/dashboard" tabIndex={-1} aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.75)] bg-pi-brand">
           <Server className="h-5 w-5 text-pi-on-accent" />
@@ -201,6 +223,18 @@ export function Sidebar({ view }: { view: View }) {
  *  opens the sheet with the host tabs, hub pages and the host list (host sheet). */
 export function BottomNav({ view }: { view: View }) {
   const [sheet, setSheet] = useState(false);
+  const [focusHosts, setFocusHosts] = useState(false);
+  // `g h` on a phone: the host list lives in the sheet, so open that first.
+  // While the sheet is open its own HostList handles the event.
+  useEffect(() => {
+    if (sheet) return;
+    const onOpen = () => {
+      setFocusHosts(true);
+      setSheet(true);
+    };
+    window.addEventListener(OPEN_HOST_SWITCHER, onOpen);
+    return () => window.removeEventListener(OPEN_HOST_SWITCHER, onOpen);
+  }, [sheet]);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   // Escape closes the sheet and returns focus to the More button
   useEffect(() => {
@@ -221,7 +255,7 @@ export function BottomNav({ view }: { view: View }) {
   const items = [
     { id: "hosts", label: "Fleet", href: "/hosts", icon: Server },
     { id: "alerts", label: "Alerts", href: "/alerts", icon: Bell },
-    { id: "logs", label: "Logs", href: hostHref(host.id, "logs"), icon: FileText },
+    { id: "logs", label: "Logs", href: tabs.includes("logs") ? hostHref(host.id, "logs") : "/logs", icon: FileText }, // a host without logs: the hub's
   ];
   return (
     <>
@@ -234,7 +268,7 @@ export function BottomNav({ view }: { view: View }) {
           <Link
             key={it.id}
             href={it.href}
-            aria-current={current === it.id || (it.id === "logs" && current === "logs") ? "page" : undefined}
+            aria-current={current === it.id ? "page" : undefined}
             className={cn(
               "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs",
               current === it.id ? "font-semibold text-pi-accent-text" : "text-pi-text-muted",
@@ -250,7 +284,10 @@ export function BottomNav({ view }: { view: View }) {
           aria-expanded={sheet}
           aria-label="More"
           data-testid="bottom-more-btn"
-          onClick={() => setSheet((s) => !s)}
+          onClick={() => {
+            setFocusHosts(false);
+            setSheet((s) => !s);
+          }}
           className={cn("flex flex-1 flex-col items-center gap-0.5 py-2 text-xs", sheet ? "font-semibold text-pi-accent-text" : "text-pi-text-muted")}
         >
           <ChevronDown className={cn("h-5 w-5 transition-transform", sheet && "rotate-180")} aria-hidden />
@@ -282,7 +319,7 @@ export function BottomNav({ view }: { view: View }) {
             ))}
           </div>
           <div className="mt-2 border-t border-pi-border pt-2">
-            <HostList tab={current} onNavigate={() => setSheet(false)} bar />
+            <HostList tab={current} onNavigate={() => setSheet(false)} bar focusOnMount={focusHosts} />
           </div>
         </div>
       )}

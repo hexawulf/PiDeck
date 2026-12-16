@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
+import { useLocation } from "wouter";
 import type { Store } from "@/prefs/prefs";
 
 // 4.0 five-step demo tour. It renders ONLY in a real browser session:
@@ -11,27 +12,27 @@ const TOUR_KEY = "tour-dismissed";
 
 const STEPS = [
   {
-    target: "demo-banner",
+    target: '[data-testid="demo-banner"]',
     title: "Synthetic demo",
     text: "This is the real PiDeck app running on a synthetic 4-host fleet. No login, no server — no data leaves your browser.",
   },
   {
-    target: "section-tabs",
+    target: '[data-testid="section-tabs"]',
     title: "One navigation",
     text: "Hub pages up top, every host below with its live state icon. On a phone this becomes a bottom bar with a More sheet.",
   },
   {
-    target: "host-switcher",
+    target: '[data-testid="host-switcher"]',
     title: "Switch hosts",
     text: "Jump between machines from here or from the command palette. Each host keeps its own dashboard layout.",
   },
   {
-    target: "data-widget",
+    target: "[data-widget]",
     title: "Live widgets",
     text: "CPU, memory, temperature, disks, network and more — drag to rearrange, resize, hide, and zoom charts from 15 minutes to 90 days.",
   },
   {
-    target: "palette-button",
+    target: '[data-testid="palette-button"]',
     title: "Ctrl/⌘+K for the rest",
     text: "Search, every action, every page. Press ? for the full shortcut list.",
   },
@@ -48,7 +49,8 @@ export default function DemoTour({ store }: { store: Store }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
 
-  const active = isRealBrowser() && !dismissed && step < STEPS.length;
+  const [path] = useLocation();
+  const active = isRealBrowser() && !path.startsWith("/styleguide") && !dismissed && step < STEPS.length;
 
   const dismiss = useCallback(() => {
     try {
@@ -64,7 +66,7 @@ export default function DemoTour({ store }: { store: Store }) {
   useEffect(() => {
     if (!active) return;
     const update = () => {
-      const el = document.querySelector(`[data-testid="${STEPS[step].target}"]`);
+      const el = document.querySelector(STEPS[step].target);
       if (el) {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
@@ -88,7 +90,7 @@ export default function DemoTour({ store }: { store: Store }) {
   // Focus the card on every step, Escape dismisses.
   useEffect(() => {
     if (!active) return;
-    restoreFocus.current = document.activeElement as HTMLElement | null;
+    restoreFocus.current ??= document.activeElement as HTMLElement | null; // the opener, not the previous step's button
     cardRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") dismiss();

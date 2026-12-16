@@ -64,7 +64,7 @@ export function DeliveriesTable({
                   {deliveries.map((d) => (
                     <tr key={d.id}>
                       <td className="px-3 py-2 font-mono text-pi-text-muted whitespace-nowrap">
-                        {new Date(d.createdAt).toLocaleTimeString()}
+                        {new Date(d.createdAt).toLocaleTimeString([], { hourCycle: "h23" })}
                       </td>
                       <td className="px-3 py-2 text-pi-text">{d.channelName ?? `#${d.channelId}`}</td>
                       <td className="px-3 py-2 text-pi-text capitalize">{d.event}</td>
