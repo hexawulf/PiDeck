@@ -9,6 +9,7 @@ import { getQueryFn, setApiInterceptor } from "@/lib/queryClient";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
 import { PREFS_KEY, type Store } from "@/prefs/prefs";
 import { createDemoAdapter } from "@/demo/demo-adapter";
+import DemoTour from "@/demo/demo-tour";
 import { parseDemoHostsParam } from "@shared/demo-fleet";
 
 const DEMO_PREFS_PREFIX = "pideck.demo.";
@@ -200,6 +201,7 @@ export default function Demo() {
       <UiPrefsProvider store={demo.store} storageKey={`${DEMO_PREFS_PREFIX}${PREFS_KEY}`}>
         <DemoBanner />
         <DemoRoutes />
+        <DemoTour store={demo.store} />
       </UiPrefsProvider>
     </QueryClientProvider>
   );

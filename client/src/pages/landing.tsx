@@ -11,11 +11,13 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useTheme } from "@/components/theme-provider";
 
 // Public landing page for signed-out visitors on "/" (lazy chunk: signed-in users never load it).
-// Same-origin only: no images, fonts or scripts from elsewhere; external sites are plain links.
-// The dashboard preview is drawn with theme tokens and made-up demo values, so it follows
-// light/dark and never shows a real host.
+// Same-origin only: no fonts or scripts from elsewhere and every image is served from this
+// origin (CSP img-src 'self'); external sites are plain links. The hero is a screenshot of the
+// synthetic /demo made in the pinned browser image (scripts/visual/showcase.mjs), matched to
+// the active theme, so it never shows a real host.
 
 declare const __APP_VERSION__: string;
 const APP_VERSION = typeof __APP_VERSION__ === "undefined" ? "dev" : __APP_VERSION__;
@@ -64,84 +66,30 @@ const FEATURES = [
   },
 ] as const;
 
-function DemoTile({ label, value, sub, pct }: { label: string; value: string; sub: string; pct?: number }) {
-  return (
-    <div className="rounded-md border border-pi-border bg-pi-card p-3">
-      <div className="text-xs text-pi-text-muted">{label}</div>
-      <div className="mt-1 text-xl font-bold text-pi-text">{value}</div>
-      {pct !== undefined && (
-        <div className="mt-2 h-1.5 rounded-full bg-pi-darker">
-          <div className="h-1.5 rounded-full bg-pi-accent" style={{ width: `${pct}%` }} />
-        </div>
-      )}
-      <div className="mt-1 text-[11px] text-pi-text-muted">{sub}</div>
-    </div>
-  );
-}
-
-function DemoHost({ name, detail, online = true }: { name: string; detail: string; online?: boolean }) {
-  return (
-    <li className="flex items-center justify-between gap-3 py-1.5">
-      <span className="flex items-center gap-2 text-sm text-pi-text">
-        <span className={`h-2 w-2 rounded-full ${online ? "bg-pi-success" : "bg-pi-warning"}`} aria-hidden="true" />
-        {name}
-      </span>
-      <span className="text-xs text-pi-text-muted">{detail}</span>
-    </li>
-  );
-}
-
-/** Decorative preview, drawn with tokens and demo data. */
+/**
+ * Hero screenshot of the synthetic /demo dashboard (light and dark), shot from
+ * the production build inside the pinned Playwright image by
+ * scripts/visual/showcase.mjs — same-origin only, so it passes CSP img-src
+ * 'self' and shows no real host.
+ */
 function DashboardPreview() {
+  const { resolvedTheme } = useTheme();
+  const src = resolvedTheme === "dark" ? "/showcase/hero-dark.png" : "/showcase/hero-light.png";
   return (
     <figure
-      className="rounded-xl border border-pi-border bg-pi-darker p-3 shadow-2xl sm:p-4"
-      aria-label="Example PiDeck dashboard with demo data"
+      className="overflow-hidden rounded-xl border border-pi-border bg-pi-darker shadow-2xl"
+      aria-label="PiDeck dashboard with synthetic demo data"
       data-testid="landing-preview"
     >
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded bg-pi-accent">
-            <Server className="h-3.5 w-3.5 text-pi-on-accent" aria-hidden="true" />
-          </span>
-          <span className="text-sm font-semibold text-pi-text">pi-hub</span>
-          <span className="flex items-center gap-1 text-xs text-pi-text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-pi-success" aria-hidden="true" /> online
-          </span>
-        </div>
-        <span className="rounded border border-pi-border px-1.5 py-0.5 font-mono text-[10px] text-pi-text-muted">Ctrl K</span>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <DemoTile label="CPU" value="18%" sub="4 cores · 1.8 GHz" pct={18} />
-        <DemoTile label="Memory" value="34%" sub="2.7 / 8 GB" pct={34} />
-        <DemoTile label="Temp" value="47°C" sub="Normal" />
-      </div>
-      <div className="mt-2 rounded-md border border-pi-border bg-pi-card p-3">
-        <div className="flex items-center justify-between text-xs text-pi-text-muted">
-          <span>Network · last hour</span>
-          <span>↓ 1.2 MB/s · ↑ 240 KB/s</span>
-        </div>
-        <svg viewBox="0 0 300 60" preserveAspectRatio="none" className="mt-2 h-14 w-full text-pi-accent-text" role="presentation" aria-hidden="true">
-          <polyline
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            points="0,42 20,40 40,44 60,30 80,34 100,26 120,38 140,22 160,28 180,18 200,30 220,24 240,34 260,16 280,26 300,20"
-          />
-        </svg>
-      </div>
-      <div className="mt-2 rounded-md border border-pi-border bg-pi-card px-3 py-2">
-        <div className="text-xs text-pi-text-muted">All hosts</div>
-        <ul className="divide-y divide-pi-border">
-          <DemoHost name="hub" detail="18% CPU · 47°C" />
-          <DemoHost name="pi-media" detail="34% CPU · 72°C" />
-          <DemoHost name="vps-edge" detail="7% CPU · agent" />
-          <DemoHost name="nas" detail="/volume1 93%" online={false} />
-        </ul>
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+      <img
+        src={src}
+        alt="PiDeck dashboard for a synthetic demo host: CPU, memory, temperature and network widgets"
+        className="h-auto w-full"
+        width={1440}
+        height={900}
+        decoding="async"
+      />
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
         <span className="text-pi-text-muted">Synthetic fleet · live in your browser</span>
         <Link
           href="/demo"
@@ -150,8 +98,7 @@ function DashboardPreview() {
         >
           Open interactive demo →
         </Link>
-      </div>
-      <figcaption className="sr-only">Demo data only</figcaption>
+      </figcaption>
     </figure>
   );
 }
