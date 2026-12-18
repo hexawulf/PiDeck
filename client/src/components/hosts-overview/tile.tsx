@@ -1,4 +1,4 @@
-// One host tile on the All hosts overview (status, sample stats, sparkline, actions).
+// One host tile on the Fleet page (status, sample stats, sparkline, actions).
 import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation } from "@tanstack/react-query";

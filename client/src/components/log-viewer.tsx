@@ -28,8 +28,8 @@ export default function LogViewer() {
   if (state.isLoadingLogs) {
     return (
       <div className="flex flex-col lg:flex-row gap-4">
-        <Skeleton className="h-[calc(100vh-12rem)] w-full lg:w-72" />
-        <Skeleton className="h-[calc(100vh-12rem)] flex-1" />
+        <Skeleton className="h-[calc(100vh-17rem)] w-full lg:w-72" />
+        <Skeleton className="h-[calc(100vh-17rem)] flex-1" />
       </div>
     );
   }
@@ -76,7 +76,7 @@ export default function LogViewer() {
   ) : null;
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-12rem)]">
+    <div className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-17rem)]">
       <LogSidebar
         logs={state.logs}
         dataUpdatedAt={state.dataUpdatedAt}

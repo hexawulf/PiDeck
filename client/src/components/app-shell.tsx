@@ -14,8 +14,10 @@ import { useSystemInfo } from "@/hooks/use-system-info";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
-import { compactUptime } from "@/lib/format";
-import { ageText } from "@/components/host-header";
+import { ageText, HostHeader } from "@/components/host-header";
+import { PageNav } from "@/components/page-nav";
+import { OPEN_HOST_SWITCHER } from "@/components/host-switcher";
+import { isFleetPage, useRememberHost, useSelectedHost } from "@/hosts/selected-host";
 import { useNow } from "@/hooks/use-now";
 import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
@@ -98,11 +100,6 @@ function HeaderStatus() {
         </span>
       </div>
       {systemInfo.dataUpdatedAt > 0 && <DataAge updatedAt={systemInfo.dataUpdatedAt} />}
-      {systemInfo.data?.uptime && (
-        <div className="hidden whitespace-nowrap text-sm pi-text-muted xl:block" title={`Uptime: ${systemInfo.data.uptime}`} data-testid="header-uptime">
-          Up {compactUptime(systemInfo.data.uptime)}
-        </div>
-      )}
     </div>
   );
 }
@@ -140,9 +137,28 @@ function AboutButton({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
   );
 }
 
+const PAGE_LABELS: Record<string, string> = { hosts: "Fleet", alerts: "Alerts", settings: "Settings", apps: "Apps", logs: "Logs", cron: "Cron" };
+
+/** Phones have no sidebar: the top bar names the selected host and opens the host list. */
+function PhoneHostButton() {
+  const { label } = useSelectedHost();
+  return (
+    <button
+      type="button"
+      data-testid="phone-host"
+      title={label}
+      aria-label={`Host: ${label}. Switch host`}
+      onClick={() => window.dispatchEvent(new Event(OPEN_HOST_SWITCHER))}
+      className="min-h-9 min-w-0 truncate text-sm font-medium text-pi-text"
+    >
+      {label}
+    </button>
+  );
+}
+
 /**
- * 4.0 shell: sidebar (nav + host list) on the left from 768 px, bottom navigation
- * on phones; a slim top bar keeps every former header action one click away
+ * Shell: the sidebar (hosts) on the left from 768 px, the page navigation in the
+ * header on every page, a bottom bar on phones. A host's pages share its header. A slim top bar keeps every former header action one click away
  * (search/palette, refresh speed + pause, refresh, theme, user menu with
  * password/About/sign out). The shell stays mounted across all pages.
  */
@@ -156,6 +172,7 @@ export default function AppShell({ view }: { view: View }) {
   const commands = useCommandCenter();
   const isPhone = !useMediaQuery(MD_QUERY);
   const current = viewId(view);
+  useRememberHost(current);
   const Page =
     view.kind === "hosts"
       ? HostsOverview
@@ -196,7 +213,7 @@ export default function AppShell({ view }: { view: View }) {
   }, [moreOpen]);
 
   useEffect(() => {
-    const label = current === "hosts" ? "All hosts" : current === "dashboard" ? "PiDeck" : current[0].toUpperCase() + current.slice(1);
+    const label = current === "dashboard" ? "PiDeck" : (PAGE_LABELS[current] ?? current);
     const base = current === "dashboard" ? "PiDeck" : `${label} · PiDeck`;
     document.title = host.isLocal ? base : `${hostLabel} · ${base}`;
   }, [current, host.isLocal, hostLabel]);
@@ -209,27 +226,21 @@ export default function AppShell({ view }: { view: View }) {
       <div className="min-h-screen bg-pi-dark">
         <AlertToasts />
         <div className="flex">
-          {/* One nav carries data-testid="section-tabs" at a time: the sidebar on
+          {/* One nav carries data-testid="section-tabs" at a time: the header's on
               ≥768 px, the bottom bar below. Rendered by viewport (not only hidden by
               CSS) so getByTestId("section-tabs") always resolves to exactly one element. */}
           {!isPhone && <Sidebar view={view} />}
           <div className="min-w-0 flex-1">
             <header className="sticky top-0 z-10 w-full border-b border-pi-border bg-pi-card px-4 text-pi-text" data-testid="topbar">
               <div className="flex h-16 items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  {isPhone && (
-                    <Link href="/dashboard" tabIndex={-1} aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.75)] bg-pi-brand">
-                      <span className="sr-only">PiDeck</span>
+                {isPhone && (
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Link href="/dashboard" aria-label="PiDeck" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.75)] bg-pi-brand">
                       <svg viewBox="0 0 24 24" className="h-5 w-5 text-pi-on-accent" aria-hidden fill="currentColor"><path d="M4 4h7v7H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 13h7v7H4z" /></svg>
                     </Link>
-                  )}
-                  <h1 className="shrink-0 text-lg font-bold">
-                    <Link href="/dashboard" className="pi-text hover:text-primary sr-only sm:not-sr-only">PiDeck</Link>
-                  </h1>
-                  {/* host.id comes from the URL, so this never changes width when /api/hosts
-                      resolves (no layout shift); the pretty label is in the document title. */}
-                  {!host.isLocal && <span className="hidden truncate text-sm pi-text-muted xl:inline">{host.id}</span>}
-                </div>
+                    <PhoneHostButton />
+                  </div>
+                )}
 
                 <HeaderStatus />
 
@@ -306,6 +317,7 @@ export default function AppShell({ view }: { view: View }) {
                   </Tooltip>
                 </div>
               </div>
+              {!isPhone && <PageNav current={current} />}
             </header>
 
             {user?.maintenance?.dbMigrationsPending && (
@@ -333,6 +345,12 @@ export default function AppShell({ view }: { view: View }) {
 
             <main className="px-4 pt-6 pb-24 md:pb-8">
               <div className="mx-auto max-w-7xl">
+                {isPhone && <PageNav current={current} phone />}
+                {!isFleetPage(current) && (
+                  <div className="mb-4">
+                    <HostHeader />
+                  </div>
+                )}
                 <Suspense fallback={<div className="pi-text-muted text-sm">Loading…</div>}>
                   <Page />
                 </Suspense>

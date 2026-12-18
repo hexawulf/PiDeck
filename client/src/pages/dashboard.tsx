@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import { Check, LayoutGrid, RotateCcw, Rows3 } from "lucide-react";
+import { HOST_ACTIONS_ID } from "@/components/host-header";
 import { Button } from "@/components/ui/button";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useHost } from "@/hosts/HostProvider";
 import { mergeVisible, moveInOrder, visibleLayout, type LayoutItem } from "@/prefs/prefs";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
 import { DashboardCard, type EditAction } from "@/widgets/DashboardCard";
-import { HostHeader } from "@/components/host-header";
 import { GridSkeleton } from "@/widgets/GridSkeleton";
 import { WIDGETS } from "@/widgets/registry";
 import { UnavailableWidgetsProvider, useUnavailableWidgets } from "@/widgets/unavailable-context";
@@ -21,6 +22,11 @@ const WidgetVisibilityList = lazy(() =>
 const DEFS = new Map(WIDGETS.map((d) => [d.id, d]));
 
 const toolbarButton = "h-8 gap-1.5 border-pi-border bg-transparent px-3 text-pi-text hover:bg-pi-card-hover";
+
+// The host header's action slot. It mounts with the shell, at the latest in the same
+// commit; useSyncExternalStore looks again after the commit, before paint.
+const noSubscription = () => () => {};
+const actionSlot = () => document.getElementById(HOST_ACTIONS_ID);
 
 /** < md: one column in reading order, natural heights, no handles (E4). */
 function StackedDashboard({ layout }: { layout: LayoutItem[] }) {
@@ -51,6 +57,7 @@ function DashboardInner() {
   const isGrid = useMediaQuery(MD_QUERY);
   const unavailableCtx = useUnavailableWidgets();
   const [showUnavailable, setShowUnavailable] = useState(false);
+  const slot = useSyncExternalStore(noSubscription, actionSlot);
 
   // Edit mode lives in UiPrefs (session-only) so the palette and the `e` shortcut can toggle it.
   const editing = prefs.editing;
@@ -114,9 +121,8 @@ function DashboardInner() {
 
   return (
     <div className="space-y-4">
-      <HostHeader />
-      {isGrid && (
-        <div className="flex flex-wrap items-center justify-end gap-2" role="toolbar" aria-label="Dashboard layout">
+      {isGrid && slot && createPortal(
+        <div className="flex items-center justify-end gap-2" role="toolbar" aria-label="Dashboard layout">
           {editing && (
             <>
               <Button
@@ -144,7 +150,8 @@ function DashboardInner() {
             {editing ? <Check className="h-4 w-4" aria-hidden /> : <LayoutGrid className="h-4 w-4" aria-hidden />}
             {editing ? "Done" : "Edit layout"}
           </Button>
-        </div>
+        </div>,
+        slot,
       )}
 
       {editing && (

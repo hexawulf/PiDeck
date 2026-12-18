@@ -34,7 +34,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: "go-cron", keys: ["g", "c"], label: "Go to Cron", group: "Go to" },
   { id: "go-settings", keys: ["g", "s"], label: "Go to Settings", group: "Go to" },
   { id: "go-hosts", keys: ["g", "h"], label: "Open the host list", group: "Go to" },
-  { id: "go-overview", keys: ["g", "o"], label: "Go to All hosts (overview)", group: "Go to" },
+  { id: "go-overview", keys: ["g", "o"], label: "Go to Fleet (all hosts)", group: "Go to" },
   { id: "edit", keys: ["e"], label: "Edit layout / done (dashboard, wide screens)", group: "Dashboard" },
   { id: "pause", keys: ["p"], label: "Pause / resume auto-refresh", group: "Dashboard" },
   { id: "refresh", keys: ["r"], label: "Refresh now", group: "Dashboard" },

@@ -9,7 +9,7 @@ import { AlertPolicyEditor, CapabilityDiagnostics, InventoryDrift } from "@/comp
 
 export { serviceChip } from "@/components/hosts-overview/tile";
 
-// The All hosts overview (docs/plans/multi-host-h2.md › UI): one tile per
+// The Fleet page (docs/plans/multi-host-h2.md › UI): one tile per
 // host from GET /api/overview (one request; the hub's sampler numbers).
 // Its own chunk (lazy in app-shell.tsx).
 
@@ -76,7 +76,7 @@ export default function HostsOverview() {
   const filters: { id: FleetFilter; label: string }[] = [{ id: "all", label: `All (${rows.length})` }, { id: "healthy", label: `Healthy (${counts.healthy})` }, { id: "attention", label: `Attention (${counts.attention})` }, { id: "offline", label: `Offline (${counts.offline})` }];
   return (
     <section aria-labelledby="hosts-title" className="space-y-5">
-      <h1 id="hosts-title" className="text-lg font-semibold text-pi-text">All hosts</h1>
+      <h1 id="hosts-title" className="text-lg font-semibold text-pi-text">Fleet</h1>
       <dl className="grid grid-cols-3 gap-3 rounded-xl border border-pi-border bg-pi-card p-4" data-testid="fleet-summary">
         <Stat label="Healthy" value={String(counts.healthy)} />
         <Stat label="Attention" value={String(counts.attention)} />
@@ -115,7 +115,7 @@ export default function HostsOverview() {
           </label>
           <label className="inline-flex items-center gap-2 text-sm text-pi-text">
             <input type="checkbox" checked={hostsHome} onChange={(e) => { setHostsHome(e.target.checked); setHostsHomePreference(e.target.checked); }} className="accent-pi-accent" />
-            Start on All hosts
+            Start on Fleet
           </label>
           {isWide && (
             <div className="inline-flex overflow-hidden rounded-md border border-pi-border" role="group" aria-label="Fleet view" data-testid="fleet-view-toggle">

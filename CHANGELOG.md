@@ -4,6 +4,22 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-18
+
+A clearer navigation. No migration, no API change; agents need no update.
+
+### Changed
+- One page navigation in the header, complete on every page: Dashboard, Apps, Logs, Cron, then Fleet, Alerts and Settings. The sidebar holds only the hosts: it picks the host, the header picks the page. In 4.0.0 both were in one column, with two highlighted items and two links to the same page.
+- Fleet, Alerts and Settings keep the host you looked at last: Dashboard, Apps and Logs (links, shortcuts and palette) open for that host, not for the hub. The sidebar marks it. Each browser tab remembers its own host.
+- The host header (name, state, OS, uptime, sample age, problems) shows on every page of a host, not only on its dashboard. Edit layout is in the same line, so the cards start no lower than before. Uptime is shown once.
+- "All hosts" and "Fleet" were two names for one page: it is called Fleet everywhere.
+- Hosts that need attention or are offline are tinted in the host list, in addition to their state icon. The list keeps its order.
+- Logs is greyed out, with the reason, for a host whose agent does not serve logs, instead of disappearing.
+- Phones: the host's pages are at the top of every page; the bottom bar has Fleet, Alerts, Settings and Hosts. The top bar names the selected host and opens the host list.
+
+### Added
+- Alerts shows the number of open alerts in the navigation.
+
 ## [4.0.0] - 2026-12-17
 
 The "Refresh" release: a new interface on the same hub. No migration, no API change; agents from 3.x keep working and need no update.

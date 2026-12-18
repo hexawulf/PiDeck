@@ -46,6 +46,7 @@ test.describe("4.0 shell behaviour", () => {
     await page.evaluate(() => window.scrollTo(0, 1000));
     await expect(page.getByTestId("sidebar-toggle")).toBeInViewport();
     await expect(page.getByTestId("section-tabs").getByRole("link", { name: "Dashboard" })).toBeInViewport();
+    await expect(page.locator("a[data-host][data-selected]")).toBeInViewport(); // and which host it is
   });
 
   test("the demo banner does not push the sidebar toggle out of view", async ({ page }) => {
@@ -58,8 +59,8 @@ test.describe("4.0 shell behaviour", () => {
     await expect(page.getByTestId("sidebar-toggle")).toBeHidden();
   });
 
-  test("on Fleet and Alerts no host is marked as the current page", async ({ page }) => {
-    for (const path of ["/hosts", "/alerts"]) {
+  test("on Fleet, Alerts and Settings no host is marked as the current page", async ({ page }) => {
+    for (const path of ["/hosts", "/alerts", "/settings"]) {
       await page.goto(path);
       await expect(page.locator('a[data-host="local"]')).toBeVisible();
       await expect(page.locator('a[data-host][aria-current="page"]')).toHaveCount(0);
@@ -101,7 +102,7 @@ test.describe("4.0 shell behaviour", () => {
     await page.goto("/foo/bar");
     await expect(page.getByText(/not found/i).first()).toBeVisible();
     await page.goto("/hosts/");
-    await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Fleet" })).toBeVisible();
   });
 
   test("host names, mount names and KPI sparklines stay readable next to the full sidebar", async ({ page }) => {
@@ -119,17 +120,17 @@ test.describe("4.0 shell behaviour", () => {
     expect(await spark.evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().right > e.closest("[data-widget]")!.getBoundingClientRect().right).length)).toBe(0);
   });
 
-  test("the top bar never squeezes the product name", async ({ page }) => {
+  test("the top bar and the page navigation stay on one line each", async ({ page }) => {
     for (const path of ["/dashboard", "/h/e2e-agent/dashboard"]) {
       for (const width of [768, 1024, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(path);
-        const name = page.getByTestId("topbar").getByRole("heading", { level: 1 });
-        await expect(name).toBeVisible();
+        const links = page.getByTestId("topbar").getByTestId("section-tabs").getByRole("link");
+        await expect(links).toHaveCount(7);
         await expect(page.getByTestId("topbar").getByTestId("palette-button")).toBeVisible();
         await page.waitForTimeout(500);
-        const fit = await name.evaluate((h) => h.scrollWidth <= h.clientWidth + 1 && h.clientWidth > 40);
-        expect(fit, `${path} at ${width}px`).toBe(true);
+        const tops = await links.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        expect(new Set(tops).size, `${path} at ${width}px`).toBe(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow ${path} ${width}`).toBe(true);
       }
     }

@@ -439,7 +439,7 @@ seen …)", and they recover once it is started again. On node2,
 | red | the hub's token is wrong or was rotated ("Can't authenticate to …") |
 | amber | the agent runs a different major version, or is older than 2.5 ("update the agent for history": the hub can't record its history): update it (`./scripts/install.sh --update` on the agent) |
 
-The **All hosts** page (`/hosts`, from the host switcher, the palette or
+The **Fleet** page (`/hosts`, from the navigation, the palette or
 `g o`) shows every host's latest one-minute sample, open alerts and last-seen
 time. The hub records history for every 2.5+ agent each minute (kept
 `PIDECK_HISTORY_HOURS`), so remote dashboards have Disk I/O and Network
@@ -694,7 +694,7 @@ PIDECK_SERVICES=nginx,ssh,Database=postgresql@18-main,wg-quick@wg-pideck,user:sy
   critical when failed or not found, warning otherwise; it resolves when the
   unit is active again. Unlisted failed units are shown, never alerted. A
   oneshot like `wg-quick@…` is healthy as "active (exited)".
-- The "All hosts" overview shows a chip per host ("14/14 ok",
+- The Fleet page shows a chip per host ("14/14 ok",
   "1 failed: …") that opens its Apps tab.
 - Read-only by design: PiDeck only runs `systemctl show` and
   `systemctl list-units --state=failed` (argument lists, no shell, unit
@@ -802,7 +802,7 @@ What to expect on DSM:
 ## Alert notifications
 
 PiDeck opens alerts for temperature, disk, failed services and offline hosts (thresholds under
-**Alert policies** on the **All hosts** page, where each host card can also be muted with a quiet
+**Alert policies** on the **Fleet** page, where each host card can also be muted with a quiet
 window). Add one or more channels
 under **Settings → Alert Notifications** and press **Send test**:
 

@@ -2,10 +2,8 @@
 // history are used; ./fixtures blocks any destructive request.
 import { expect, test } from "./fixtures";
 
-// 4.0: the sidebar host list also marks the current host with aria-current, so
-// scope to the section links (the host-list entries carry data-host).
 const activeTab = (page: import("@playwright/test").Page) =>
-  page.getByRole("navigation", { name: "Sections" }).locator('[aria-current="page"]:not([data-host])');
+  page.getByRole("navigation", { name: "Sections" }).locator('[aria-current="page"]');
 
 test("deep link to /logs, switch tab, back button returns", async ({ page }) => {
   await page.goto("/logs");
@@ -20,8 +18,7 @@ test("deep link to /logs, switch tab, back button returns", async ({ page }) => 
 
 test("logo links to the dashboard", async ({ page }) => {
   await page.goto("/cron");
-  // 4.0 has two PiDeck links (sidebar wordmark + header); the header one is the logo
-  await page.getByRole("banner").getByRole("link", { name: "PiDeck" }).click();
+  await page.getByTestId("sidebar").getByRole("link", { name: "PiDeck" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 

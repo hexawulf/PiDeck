@@ -5,6 +5,7 @@ import SettingsPanel from "@/components/settings-panel";
 export default function Settings() {
   return (
     <div className="space-y-8">
+      <h1 className="text-lg font-semibold text-pi-text">Settings</h1>
       <DashboardPrefsPanel />
       <NotificationsPanel />
       <SettingsPanel />

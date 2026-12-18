@@ -1,7 +1,7 @@
 {
   "name": "pideck",
-  "version": "4.0.0",
-  "releaseDate": "2026-12-17",
+  "version": "4.0.1",
+  "releaseDate": "2026-12-18",
   "type": "module",
   "license": "MIT",
   "engines": {

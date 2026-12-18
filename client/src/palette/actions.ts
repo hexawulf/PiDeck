@@ -45,6 +45,8 @@ export type PaletteContext = {
   showHelp: () => void;
   /** Current host ("local" = the hub) and every host the hub knows. */
   hostId?: string;
+  /** The host Dashboard, Apps and Logs open for (default: the current host). */
+  selectedHostId?: string;
   hosts?: readonly PaletteHost[];
 };
 
@@ -58,9 +60,10 @@ export function buildActions(input: PaletteContext): PaletteAction[] {
   const ctx = { ...input, hostId: input.hostId ?? "local", hosts: input.hosts ?? [] };
   const actions: PaletteAction[] = [];
 
-  // Dashboard and Apps stay on the current host; Logs, Cron and Settings are the hub's.
+  // Dashboard, Apps (and Logs, when it has them) open for the selected host; Cron and Settings are the hub's.
   for (const [id, label] of TABS) {
-    const href = remoteTabs(hasLogs(ctx)).includes(id) ? hostHref(ctx.hostId, id) : `/${id}`;
+    const target = ctx.selectedHostId ?? ctx.hostId;
+    const href = remoteTabs(hasLogs(ctx, target)).includes(id) ? hostHref(target, id) : `/${id}`;
     actions.push({
       id: `go-${id}`, group: "Navigate", label: `Go to ${label}`, keywords: [label, id],
       hint: ctx.path === href ? "current" : undefined,
@@ -70,7 +73,7 @@ export function buildActions(input: PaletteContext): PaletteAction[] {
 
   if (ctx.hosts.length > 1) {
     actions.push({
-      id: "go-overview", group: "Hosts", label: "Go to All hosts", keywords: ["overview", "hosts", "fleet", "all"],
+      id: "go-overview", group: "Hosts", label: "Go to Fleet", keywords: ["overview", "hosts", "fleet", "all"],
       hint: ctx.path === "/hosts" ? "current" : undefined,
       perform: () => ctx.navigate("/hosts"),
     });

@@ -54,8 +54,7 @@ test("remote Logs tab: list, tail with redactions, filter, unreadable source, Do
     if (r.url().includes("/agent/logs")) bodies.push(await r.text().catch(() => ""));
   });
   await page.goto("/h/e2e-agent/dashboard");
-  // 4.0 sidebar nav: the host's tabs + hub pages + host list; check this host's links
-  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(4); // 3 tabs + host-list entry
+  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(3);
   await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/h/e2e-agent/logs");
   await nav(page).getByRole("link", { name: "Logs" }).click();
   await expect(page).toHaveURL(/\/h\/e2e-agent\/logs$/);
@@ -137,7 +136,7 @@ test("the hub proxy validates queries; unknown sources are 404 after auth", asyn
   expect((await api.get("/api/hosts/e2e-badtoken/agent/logs")).status()).toBe(502);
 });
 
-test("the Logs tab is hidden for an agent without the logs capability", async ({ page }) => {
+test("the Logs link is off for an agent without the logs capability", async ({ page }) => {
   await pollingOnly(page);
   await page.route((u) => u.pathname === "/api/hosts", async (route) => {
     const hosts = await (await route.fetch()).json();
@@ -145,12 +144,12 @@ test("the Logs tab is hidden for an agent without the logs capability", async ({
     return route.fulfill({ json: hosts });
   });
   await page.goto("/h/e2e-agent/dashboard");
-  // 4.0 sidebar nav lists hub pages + host list too; scope to this host's tab links
-  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(3); // Dashboard + Apps + host-list entry; no Logs
+  await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(2); // Dashboard + Apps; no Logs
   await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveCount(0);
+  await expect(page.getByTestId("nav-logs-off")).toHaveAttribute("title", "The agent on E2E agent does not serve logs"); // greyed out, with the reason
   await page.goto("/h/e2e-agent/logs");
   await expect(page).toHaveURL(/\/h\/e2e-agent\/dashboard$/);
   await page.goto("/h/e2e-badtoken/dashboard");
-  await expect(nav(page).locator('a[href^="/h/e2e-badtoken/"]')).toHaveCount(3); // Dashboard + Apps + host-list entry; no Logs
+  await expect(nav(page).locator('a[href^="/h/e2e-badtoken/"]')).toHaveCount(2); // Dashboard + Apps; no Logs
   await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveCount(0);
 });

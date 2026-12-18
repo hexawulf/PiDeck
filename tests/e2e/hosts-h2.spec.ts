@@ -55,16 +55,16 @@ test.describe("multi-host H2", () => {
     expect(asked).toContain("?host=e2e-agent&range=24h");
   });
 
-  test("overview tiles: online, wrong token, unreachable; click-through; All hosts link and g o", async ({ page }) => {
+  test("overview tiles: online, wrong token, unreachable; click-through; Fleet link and g o", async ({ page }) => {
     await page.goto("/dashboard");
     // 4.0: the sidebar host list starts expanded; open it only if collapsed
     // (aria-expanded, not visibility: an empty list has zero height)
     const swBtn = page.getByTestId("host-switcher").getByRole("button", { name: /switch host/i });
     if ((await swBtn.getAttribute("aria-expanded")) !== "true") await swBtn.click();
     await expect(page.getByTestId("host-switcher").locator("a[data-host]").first()).toBeVisible();
-    await page.getByTestId("all-hosts-link").click();
+    await page.getByTestId("section-tabs").getByRole("link", { name: "Fleet", exact: true }).click();
     await expect(page).toHaveURL(/\/hosts$/);
-    await expect(page).toHaveTitle("All hosts · PiDeck");
+    await expect(page).toHaveTitle("Fleet · PiDeck");
 
     await expect(tile(page, "local")).toHaveAttribute("data-status", "online");
     await expect(tile(page, "e2e-agent")).toContainText("E2E agent");

@@ -94,11 +94,12 @@ is the default layout; saved layouts get new widgets appended at the bottom auto
   tail with `useRefetch`. Remote pins share the `pins` section with ids `h:<host>:<source>` (`remotePinId`); the
   hub's Logs tab filters them out. Charts offer 3d/7d via `rangesFor(user.historyHours)`.
 - H2: alert toasts poll `/api/alerts?host=all` and name the host (`alertText` in `hooks/use-alerts.ts`); the
-  `/hosts` overview (`pages/hosts.tsx`, lazy chunk) reads `/api/overview`; `g o` / palette / switcher "All
-  hosts" open it. An agent < 2.5 (`history: "unsupported"`) gets an amber dot ("update the agent for history").
+  `/hosts` overview ("Fleet", `pages/hosts.tsx`, lazy chunk) reads `/api/overview`; `g o` / palette / the header navigation
+  open it. An agent < 2.5 (`history: "unsupported"`) gets an amber dot ("update the agent for history").
 - Remote failures arrive as 502 `{offline|auth|badResponse}`; `QueryState` renders `HostProblemNotice`
   ("<host> is offline (last seen …)") instead of an error card. Mutations (Docker/pm2 actions) are local only.
-- Links to a tab on the current host: `hostHref(host.id, tab)`; Logs, Cron and Settings are always the hub's.
+- Links to a tab on the current host: `hostHref(host.id, tab)`; Cron and Settings are always the hub's. Navigation
+  that also shows on Fleet/Alerts/Settings uses `useSelectedHost()` (`hosts/selected-host.ts`), which remembers the last host per tab.
 
 ### TanStack Query Hooks Pattern
 **Reference**: `client/src/hooks/use-docker.ts` — one hook per resource plus colocated mutation hooks.
@@ -192,7 +193,7 @@ import { Card } from '@/components/ui/card'
 - **App**: `client/src/App.tsx` - Routing with Wouter
 - **Query Client**: `client/src/lib/queryClient.ts` - TanStack Query config + apiRequest helper
 - **Auth Hook**: `client/src/hooks/use-auth.ts` - Login/logout logic
-- **Shell/routes**: `client/src/components/app-shell.tsx` - header (incl. `RefreshControl`) + tabs at `/:tab`
+- **Shell/routes**: `client/src/components/app-shell.tsx` - top bar (incl. `RefreshControl`) + `page-nav.tsx` (every page, on every page), host header on host pages; `sidebar.tsx` holds only the hosts
 - **Prefs**: `client/src/prefs/UiPrefsProvider.tsx` - wraps the shell in `App.tsx`
 - **Dashboard**: `client/src/pages/dashboard.tsx` (toolbar, phone stack) → lazy `widgets/DashboardGrid.tsx`
 - **Palette/shortcuts**: `client/src/components/command-center.tsx` → lazy `palette/CommandPalette.tsx`

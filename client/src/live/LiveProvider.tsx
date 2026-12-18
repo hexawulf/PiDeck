@@ -7,7 +7,7 @@ import { widgetQueryKey } from "@/widgets/useWidgetQuery";
 import { createLiveClient, type Pushed } from "./live-client";
 import { LiveCtx } from "./use-live";
 
-// A stream never extends its session, and with it open a page like All hosts
+// A stream never extends its session, and with it open a page like Fleet
 // makes no other request, so a wall display would be signed out after a day.
 // This keeps what polling did: a visible page stays signed in (up to
 // PIDECK_SESSION_MAX_DAYS).
