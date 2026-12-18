@@ -74,9 +74,10 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 Open `http://127.0.0.1:5006` and sign in with that password. Remove everything with
 `docker compose -f compose.demo.yaml down -v`.
 
-| Fleet | Logs |
+| Fleet, cards | Fleet, table |
 |---|---|
 | ![Fleet page, cards, with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-cards-light.png) | ![Fleet page, dense table](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-table-light.png) |
+| **Alerts** | **Logs** |
 | ![Alerts page with quiet windows](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/alerts-light.png) | ![Virtualised log viewer with filters and search](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/logs-light.png) |
 | **Apps** | **Command palette** |
 | ![Docker and pm2 apps](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/apps-light.png) | ![Command palette, opened with Ctrl/Cmd K](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/palette-light.png) |
