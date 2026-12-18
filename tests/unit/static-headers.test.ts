@@ -1,5 +1,5 @@
 // PD-12 (security headers), PD-13 (asset caching), PD-14 (JSON 404 for /api).
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import express from "express";
 import fs from "fs";
 import os from "os";
@@ -77,6 +77,42 @@ describe("hub static wiring", () => {
   it("answers a missing asset with 404, not the page", async () => {
     const r = await fetch(`${base}/assets/gone-000.js`);
     expect(r.status).toBe(404);
+  });
+
+  it("survives a client that hangs up before the asset file is open", async () => {
+    const app = express();
+    const bodies: fs.ReadStream[] = [];
+    const create = fs.createReadStream;
+    const spy = vi.spyOn(fs, "createReadStream").mockImplementation((...args) => {
+      const body = create(...args);
+      bodies.push(body);
+      return body;
+    });
+    const uncaught: unknown[] = [];
+    const onUncaught = (e: unknown) => uncaught.push(e);
+    const others = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException").on("uncaughtException", onUncaught);
+    // the file is being opened (async) when the connection goes away
+    app.use((req, res, next) => {
+      next();
+      if (req.headers["x-hang-up"]) res.destroy();
+    });
+    serveStatic(app, dir);
+    const s = await new Promise<Server>((resolve) => {
+      const l = app.listen(0, "127.0.0.1", () => resolve(l));
+    });
+    try {
+      const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/assets/index-abc123.js`;
+      await expect(fetch(url, { headers: { "x-hang-up": "1" } })).rejects.toThrow();
+      await vi.waitFor(() => expect(bodies[0]?.closed).toBe(true)); // and the file is closed again
+      expect(uncaught).toEqual([]);
+      expect(await (await fetch(url)).text()).toBe("console.log(1)");
+    } finally {
+      process.removeListener("uncaughtException", onUncaught);
+      for (const l of others) process.on("uncaughtException", l);
+      spy.mockRestore();
+      s.close();
+    }
   });
 
   it("serves index.html with no-cache, directly and as SPA fallback", async () => {

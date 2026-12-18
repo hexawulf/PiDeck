@@ -4,6 +4,11 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.2] - 2026-12-18
+
+### Fixed
+- A client that closed its connection just before the hub had opened a script or style file could end the hub process (`ERR_STREAM_UNABLE_TO_PIPE`). No sign-in was needed. The service manager restarted the hub, but open sessions lost their live view. Affects hubs from 3.4.0 to 4.0.1; agents serve no files and are not affected.
+
 ## [4.0.1] - 2026-12-18
 
 A clearer navigation. No migration, no API change; agents need no update.
