@@ -138,7 +138,12 @@ function serveAssets(assetsDir: string) {
       for (const h of ["Content-Type", "Content-Encoding", "Content-Length", "Content-Range", "Cache-Control"]) res.removeHeader(h);
       res.sendStatus(404);
     });
-    body.once("open", () => pipeline(body, res, () => {}));
+    body.once("open", () => {
+      // The client may have hung up while the file was being opened: pipeline()
+      // throws on a closed response, and from this callback that ends the process.
+      if (res.destroyed) body.destroy();
+      else pipeline(body, res, () => {});
+    });
   };
 }
 
