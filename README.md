@@ -11,7 +11,7 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 [![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 4.0.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+**Current version: 4.0.1** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
 | Light | Dark |
 |---|---|
@@ -36,7 +36,7 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 ## What you get
 
 - **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
-- **Your whole fleet:** small read-only agents report to one hub. The All hosts page shows status, alerts and sparklines.
+- **Your whole fleet:** small read-only agents report to one hub. The Fleet page shows status, alerts and sparklines.
 - **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
 - **Alerts:** temperature, disk, service and offline alerts with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor.
 - **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
@@ -44,7 +44,7 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 
 | Fleet, cards | Fleet, table | Alerts |
 |---|---|---|
-| ![All hosts overview, cards](docs/screenshots/4.0/fleet-cards-light.png) | ![All hosts overview, dense table](docs/screenshots/4.0/fleet-table-light.png) | ![Alerts page](docs/screenshots/4.0/alerts-light.png) |
+| ![Fleet page, cards](docs/screenshots/4.0/fleet-cards-light.png) | ![Fleet page, dense table](docs/screenshots/4.0/fleet-table-light.png) | ![Alerts page](docs/screenshots/4.0/alerts-light.png) |
 | **Logs** | **Apps** | **Command palette** |
 | ![Log viewer](docs/screenshots/4.0/logs-light.png) | ![Docker and pm2 apps](docs/screenshots/4.0/apps-light.png) | ![Command palette](docs/screenshots/4.0/palette-light.png) |
 
@@ -107,7 +107,7 @@ Only the hub has a login and a database. Agents answer a fixed list of read-only
 Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-gh attestation verify pideck-v4.0.0.tar.gz --repo hexawulf/PiDeck
+gh attestation verify pideck-v4.0.1.tar.gz --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)

@@ -6,7 +6,7 @@ import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useRefreshAll } from "@/hooks/use-refresh-all";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
 import { isDialogOpen, isTypingTarget, resolveKey, SEQUENCE_TIMEOUT_MS, type ShortcutId } from "@/shortcuts/shortcuts";
-import { useHost, useHostSummary } from "@/hosts/HostProvider";
+import { useSelectedHost } from "@/hosts/selected-host";
 import { hostHref } from "@/hosts/host-path";
 import { OPEN_HOST_SWITCHER } from "@/components/host-switcher";
 
@@ -22,7 +22,7 @@ export function useCommandCenter() {
   const dispatch = useUiPrefsDispatch();
   const refreshAll = useRefreshAll();
   const isWide = useMediaQuery(MD_QUERY);
-  const host = useHost();
+  const host = useSelectedHost(); // on Fleet, Alerts and Settings: the host looked at last
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -38,7 +38,7 @@ export function useCommandCenter() {
   }, []);
 
   // Latest state for the handler without re-binding the listener.
-  const hostLogs = useHostSummary(host.id)?.logs === true && !host.isLocal;
+  const hostLogs = host.summary?.logs === true && !host.summary.local;
   const latest = useRef({ path, paused, editing, isWide, hostId: host.id, hostLogs, paletteOpen, helpOpen });
   useEffect(() => {
     latest.current = { path, paused, editing, isWide, hostId: host.id, hostLogs, paletteOpen, helpOpen };

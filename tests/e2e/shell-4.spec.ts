@@ -1,9 +1,9 @@
-// 4.0 shell (sidebar + top bar + phone bottom nav): every address from the 4.0
+// Shell (host sidebar + page navigation in the header + phone bars): every address from the 4.0
 // plan §2.3 opens the right page, every shortcut in shortcuts.ts works,
 // /h/<id>/cron and unknown tabs behave as before, the sidebar pref never flashes,
 // and a geometry check at 390/768/1024/1440 finds no overflow and no obstructed
 // nav links or header buttons.
-import { expect, test } from "./fixtures";
+import { expect, pollingOnly, test } from "./fixtures";
 import { SHORTCUTS } from "@/shortcuts/shortcuts";
 
 const ADDRESSES: [path: string, urlRe: RegExp, activeLink: string, marker?: string][] = [
@@ -32,8 +32,15 @@ test.describe("4.0 shell", () => {
     for (const [path, urlRe, activeLink, marker] of ADDRESSES) {
       await page.goto(path);
       await expect(page, path).toHaveURL(urlRe);
-      const active = page.getByTestId("section-tabs").getByRole("link", { name: activeLink, exact: true });
-      await expect(active, path).toHaveAttribute("aria-current", "page");
+      // one navigation for every page, always complete
+      const nav = page.getByTestId("section-tabs");
+      await expect(nav.getByRole("link"), path).toHaveText(["Dashboard", "Apps", "Logs", "Cron", "Fleet", "Alerts", "Settings"]);
+      await expect(nav.locator('[aria-current="page"]'), path).toHaveCount(1);
+      await expect(nav.getByRole("link", { name: activeLink, exact: true }), path).toHaveAttribute("aria-current", "page");
+      // the sidebar holds hosts only, one of them selected
+      await expect(page.getByTestId("sidebar").locator("nav a:not([data-host])"), path).toHaveCount(0);
+      await expect(page.locator("a[data-host][data-selected]"), path).toHaveCount(1);
+      await expect(page.getByRole("heading", { level: 1 }), path).toHaveCount(1);
       if (marker) await expect(page.locator(marker).first(), path).toBeVisible();
     }
   });
@@ -145,6 +152,16 @@ test.describe("4.0 shell", () => {
           expect(box.x + box.width, `${path} at ${w}px link right of viewport`).toBeLessThanOrEqual(w + 1);
           expect(await hitTest(page, link), `${path} at ${w}px link "${await link.textContent()}" obstructed`).toBe(true);
         }
+        // every page is reachable on every page, at every width
+        const all = w < 768 ? page.getByTestId("host-tabs").getByRole("link") : nav.getByRole("link");
+        await expect(all, `${path} at ${w}px`).toHaveCount(w < 768 ? 4 : 7);
+        for (const link of await all.all()) {
+          const box = (await link.boundingBox())!;
+          expect(box.x, `${path} at ${w}px page link left of viewport`).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width, `${path} at ${w}px page link right of viewport`).toBeLessThanOrEqual(w);
+          expect(await link.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${path} at ${w}px page link text cut off`).toBe(true);
+          expect(await hitTest(page, link), `${path} at ${w}px "${await link.textContent()}" obstructed`).toBe(true);
+        }
         // below xl the header collapses actions into the More button; at ≥1024 the
         // Refresh button stands in for the header action cluster
         const actionBtn = w < 1024 ? page.getByTestId("header-more-btn") : page.getByRole("button", { name: "Refresh", exact: true });
@@ -156,18 +173,81 @@ test.describe("4.0 shell", () => {
     }
   });
 
-  test("phone shell: bottom nav, More sheet with host tabs and host list", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/dashboard");
-    await expect(page.getByTestId("sidebar")).toHaveCount(0);
+  test("the sidebar picks the host, the header picks the page; fleet pages remember the host", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     const nav = page.getByTestId("section-tabs");
-    await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Fleet" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
-    await nav.getByTestId("bottom-more-btn").click();
+    const selected = page.locator("a[data-host][data-selected]");
+    await page.goto("/apps");
+    await page.locator('a[data-host="e2e-agent"]').click();
+    await expect(page).toHaveURL(/\/h\/e2e-agent\/apps$/); // same page, other host
+    await expect(page.getByTestId("host-header-name")).toHaveText("E2E agent");
+    for (const name of ["Fleet", "Alerts", "Settings"]) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(selected).toHaveAttribute("data-host", "e2e-agent");
+      await expect(page.locator('a[data-host][aria-current="page"]')).toHaveCount(0); // selected, not shown
+    }
+    await nav.getByRole("link", { name: "Logs", exact: true }).click();
+    await expect(page).toHaveURL(/\/h\/e2e-agent\/logs$/); // that host's logs, not the hub's
+    // the shortcut and the palette agree with the link
+    await page.goto("/alerts");
+    await expect(selected).toHaveAttribute("data-host", "e2e-agent");
+    await page.keyboard.press("g");
+    await page.keyboard.press("a");
+    await expect(page).toHaveURL(/\/h\/e2e-agent\/apps$/);
+    await page.goto("/hosts");
+    await expect(selected).toHaveAttribute("data-host", "e2e-agent");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("go to dashboard"); // Fleet has a Sort box too
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/h\/e2e-agent\/dashboard$/);
+    // Cron is the hub's, and says so
+    await nav.getByRole("link", { name: "Cron", exact: true }).click();
+    await expect(page).toHaveURL(/\/cron$/);
+    await expect(selected).toHaveAttribute("data-host", "local");
+  });
+
+  test("a remembered host the hub no longer has falls back to the hub", async ({ page }) => {
+    await page.goto("/dashboard");
+    await page.evaluate(() => sessionStorage.setItem("pideck:last-host:v1", "gone"));
+    await page.goto("/hosts");
+    await expect(page.locator("a[data-host][data-selected]")).toHaveAttribute("data-host", "local");
+    await expect(page.getByTestId("section-tabs").getByRole("link", { name: "Logs", exact: true })).toHaveAttribute("href", "/logs");
+  });
+
+  test("Alerts shows how many alerts are open, in the sidebar and on a phone", async ({ page }) => {
+    await pollingOnly(page);
+    const alert = { hostId: "local", hostLabel: "hub", type: "disk", severity: "critical", message: "disk usage above 90%", startedAt: new Date().toISOString(), resolvedAt: null };
+    await page.route("**/api/alerts**", (r) => r.fulfill({ json: [
+      { ...alert, id: 1 }, { ...alert, id: 2, type: "temperature" },
+      { ...alert, id: 3, resolvedAt: new Date().toISOString() }, { ...alert, id: 4, suppressed: true },
+    ] }));
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/alerts");
+      const link = page.getByTestId("section-tabs").getByRole("link", { name: "Alerts, 2 open" });
+      await expect(link, `${width}px`).toBeVisible();
+      await expect(link.getByTestId("alerts-badge"), `${width}px`).toHaveText("2");
+      await expect(page.getByTestId("alerts-open-count")).toHaveText("2 open");
+    }
+  });
+
+  test("phone shell: host pages on top, fleet pages and the Hosts sheet below", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/hosts");
+    await expect(page.getByTestId("sidebar")).toHaveCount(0);
+    await expect(page.getByTestId("section-tabs").getByRole("link")).toHaveText(["Fleet", "Alerts", "Settings"]);
+    const hostPages = page.getByTestId("host-tabs").getByRole("link");
+    await expect(hostPages).toHaveText(["Dashboard", "Apps", "Logs", "Cron"]); // on Fleet too
+    await hostPages.filter({ hasText: "Cron" }).click();
+    await expect(page).toHaveURL(/\/cron$/);
+    // the top bar names the host and opens the same sheet as the Hosts button
     const sheet = page.getByTestId("bottom-sheet");
+    await page.getByTestId("phone-host").click();
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole("link", { name: "Settings" })).toBeVisible();
+    await page.keyboard.press("Escape"); // focus is inside the list: Escape closes the sheet, not the list
+    await expect(sheet).toHaveCount(0);
+    await page.getByTestId("bottom-more-btn").click();
     await expect(sheet.locator("[data-host]").first()).toBeVisible();
     // host sheet navigates and closes
     await sheet.locator('[data-host="local"]').click();

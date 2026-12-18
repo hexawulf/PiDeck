@@ -230,7 +230,7 @@ export default function RemoteLogs() {
   }
 
   return (
-    <div className="flex flex-col gap-4 lg:h-[calc(100vh-12rem)] lg:flex-row" data-testid="remote-logs">
+    <div className="flex flex-col gap-4 lg:h-[calc(100vh-17rem)] lg:flex-row" data-testid="remote-logs">
       <aside aria-label={`${label} log sources`} className="max-h-[50vh] w-full flex-shrink-0 overflow-y-auto rounded-xl border border-pi-border bg-pi-card p-3 lg:max-h-none lg:w-72">
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-pi-text">
           <ScrollText className="h-4 w-4 text-pi-accent-text" aria-hidden /> Logs on {label}

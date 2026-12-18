@@ -57,8 +57,8 @@ test.describe("synthetic interactive demo", () => {
     await page.goto("/demo/h/pi-media/dashboard");
     await expect(page.locator('[data-widget="system-info"]')).toContainText("pi-media");
     await page.goto("/demo/h/pi-media/logs");
-    await expect(page.getByText("media-sync")).toBeVisible();
-    await page.getByText("media-sync").click();
+    await expect(page.getByRole("button", { name: "media-sync" })).toBeVisible();
+    await page.getByRole("button", { name: "media-sync" }).click();
     await expect(page.locator("[data-redacted]").first()).toBeVisible();
 
     // 4) Hub Logs, Apps, Cron, Settings tabs

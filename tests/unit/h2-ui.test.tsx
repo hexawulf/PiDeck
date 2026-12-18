@@ -120,7 +120,7 @@ describe("navigation", () => {
   it("g o goes to the overview", () => {
     expect(resolveKey({ key: "o", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }, "g", { typing: false, dialogOpen: false }).action).toBe("go-overview");
   });
-  it("the palette offers All hosts when there are remote hosts", () => {
+  it("the palette offers Fleet when there are remote hosts", () => {
     const navigate = vi.fn();
     const hosts = [{ id: "local", label: "hub", status: "online" }, { id: "p2", label: "pi-media", status: "online" }];
     const actions = buildActions({

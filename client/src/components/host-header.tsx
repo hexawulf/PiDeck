@@ -1,5 +1,5 @@
-// 4.0 slim host header: one strip above the dashboard grid with the host's
-// name, its shared tileState() badge, OS, uptime and sample age — and a
+// Slim host header: one strip at the top of every page of a host, with its
+// name (the page's h1), its shared tileState() badge, OS, uptime and sample age — and a
 // "Problems on this host" strip that renders only when there are problems.
 import { Link } from "wouter";
 import { AlertTriangle } from "lucide-react";
@@ -63,6 +63,9 @@ function SampleAge({ at, generatedAt, receivedAt }: { at: string; generatedAt: s
   return <>{`Sample ${ageText(at, asOf)} old · ${hhmmss(at)}`}</>;
 }
 
+/** Where a host page portals its actions to. */
+export const HOST_ACTIONS_ID = "host-header-actions";
+
 export function HostHeader() {
   const host = useHost();
   const summary = useHostSummary(host.id);
@@ -86,11 +89,12 @@ export function HostHeader() {
     <div className="space-y-2" data-testid="host-header">
       {/* the row keeps its height while data loads (skeleton placeholder), so the
           grid below does not shift when the real values arrive */}
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 md:h-7 md:overflow-hidden" aria-busy={loading || undefined}>
+      <div className="flex items-start gap-3">
+      <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 md:h-8 md:overflow-hidden" aria-busy={loading || undefined}>
         {loading && <span className="h-5 w-40 animate-pulse rounded bg-pi-card-hover" aria-hidden data-testid="host-header-skeleton" />}
-        <h2 className="text-base font-semibold text-pi-text" data-testid="host-header-name">
+        <h1 className="text-lg font-semibold text-pi-text" data-testid="host-header-name">
           {summary?.label ?? host.id}
-        </h2>
+        </h1>
         {state && <StateBadge state={state} />}
         {os && <span className="text-sm text-pi-text-muted">{os}</span>}
         {systemInfo.data?.uptime && (
@@ -101,6 +105,9 @@ export function HostHeader() {
         <span className="text-sm text-pi-text-muted" data-testid="host-header-sample">
           {tile?.sample ? <SampleAge at={tile.sample.at} generatedAt={genAt} receivedAt={overview.dataUpdatedAt} /> : tile ? "No sample" : null}
         </span>
+      </div>
+      {/* the page's own actions (the dashboard's Edit layout), so they need no row of their own */}
+      <div id={HOST_ACTIONS_ID} className="shrink-0" />
       </div>
       {problems.length > 0 && (
         <div

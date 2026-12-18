@@ -42,7 +42,7 @@ const FEATURES = [
   {
     icon: Network,
     title: "Your whole fleet",
-    text: "Small read-only agents on other machines (LAN or VPS, over WireGuard). One All hosts page, per-host history, offline and temperature alerts.",
+    text: "Small read-only agents on other machines (LAN or VPS, over WireGuard). One Fleet page for all hosts, per-host history, offline and temperature alerts.",
   },
   {
     icon: Boxes,

@@ -19,12 +19,12 @@ const STEPS = [
   {
     target: '[data-testid="section-tabs"]',
     title: "One navigation",
-    text: "Hub pages up top, every host below with its live state icon. On a phone this becomes a bottom bar with a More sheet.",
+    text: "Every page, always here: Dashboard, Apps and Logs of the selected host, then the fleet-wide pages. On a phone the fleet-wide ones are in the bottom bar.",
   },
   {
     target: '[data-testid="host-switcher"]',
     title: "Switch hosts",
-    text: "Jump between machines from here or from the command palette. Each host keeps its own dashboard layout.",
+    text: "Pick a machine here or in the command palette; the page you are on stays. Each host keeps its own dashboard layout.",
   },
   {
     target: "[data-widget]",

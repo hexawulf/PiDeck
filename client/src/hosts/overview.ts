@@ -1,4 +1,4 @@
-// Overview model for the All hosts page: response schemas, the query hook.
+// Overview model for the Fleet page: response schemas, the query hook.
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { getQueryFn } from "@/lib/queryClient";

@@ -48,9 +48,8 @@ test.describe("multi-host", () => {
   test("deep link /h/<id>/dashboard; local-only tabs and widgets are hidden", async ({ page }) => {
     await page.goto("/h/e2e-agent/dashboard");
     const nav = page.getByRole("navigation", { name: "Sections" });
-    // 4.0: the sidebar nav lists the host's tabs plus the hub pages; the host list adds
-    // one more /h/e2e-agent link (the current host's entry). 3 tabs + 1 = 4.
-    await expect(nav.locator('a[href^="/h/e2e-agent/"]')).toHaveCount(4);
+    await expect(nav.locator('a[href^="/h/e2e-agent/"]')).toHaveCount(3); // Dashboard, Apps, Logs
+    await expect(nav.getByRole("link", { name: "Cron" })).toHaveAttribute("href", "/cron"); // the hub's: agents have none
     await expect(nav.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/h/e2e-agent/dashboard");
     await expect(nav.getByRole("link", { name: "Apps" })).toHaveAttribute("href", "/h/e2e-agent/apps");
     // Logs: e2e-agent serves remote logs (2.6)
@@ -198,12 +197,12 @@ test.describe("multi-host", () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
-  test("All hosts can be selected as the signed-in home page", async ({ page }) => {
+  test("Fleet can be selected as the signed-in home page", async ({ page }) => {
     await page.goto("/hosts");
-    await page.getByLabel("Start on All hosts").check();
+    await page.getByLabel("Start on Fleet").check();
     await page.goto("/");
     await expect(page).toHaveURL(/\/hosts$/);
-    await expect(page.getByRole("heading", { name: "All hosts" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Fleet" })).toBeVisible();
   });
 
   test("unknown host id: No such host page", async ({ page }) => {
@@ -260,7 +259,8 @@ test.describe("multi-host", () => {
       expect(wrapped, `wrapped header text at ${width} px`).toEqual([]);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.getByTestId("header-uptime")).toHaveText(/^Up \d+[ywdhm]( \d+[ywdhm])?$/);
+    await expect(page.getByTestId("host-header").getByText(/^Up \d+[ywdhm]( \d+[ywdhm])?$/)).toBeVisible(); // once, in the host header
+    await expect(page.getByRole("banner").getByText(/^Up \d/)).toHaveCount(0);
   });
 
   test("the switcher is axe-clean (serious/critical), open and closed, at 390 px too", async ({ page }) => {

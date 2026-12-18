@@ -54,7 +54,7 @@ To see everything:
 
 | Tag | What it is |
 |---|---|
-| `4.0.0`, `4.0` | The current release. Pin this in production. |
+| `4.0.1`, `4.0` | The current release. Pin this in production. |
 | `latest` | Always the newest release. |
 
 Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
@@ -74,9 +74,9 @@ docker compose -f compose.demo.yaml logs hub | grep "Initial admin password"
 Open `http://127.0.0.1:5006` and sign in with that password. Remove everything with
 `docker compose -f compose.demo.yaml down -v`.
 
-| All hosts | Logs |
+| Fleet | Logs |
 |---|---|
-| ![All hosts overview, cards, with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-cards-light.png) | ![All hosts dense table](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-table-light.png) |
+| ![Fleet page, cards, with status, alerts and sparklines](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-cards-light.png) | ![Fleet page, dense table](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/fleet-table-light.png) |
 | ![Alerts page with quiet windows](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/alerts-light.png) | ![Virtualised log viewer with filters and search](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/logs-light.png) |
 | **Apps** | **Command palette** |
 | ![Docker and pm2 apps](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/apps-light.png) | ![Command palette, opened with Ctrl/Cmd K](https://raw.githubusercontent.com/hexawulf/PiDeck/main/docs/screenshots/4.0/palette-light.png) |
@@ -84,7 +84,7 @@ Open `http://127.0.0.1:5006` and sign in with that password. Remove everything w
 ## What you get
 
 - **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
-- **Your whole fleet:** read-only agents report to one hub; the All hosts page shows status, alerts and sparklines.
+- **Your whole fleet:** read-only agents report to one hub; the Fleet page shows status, alerts and sparklines.
 - **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
 - **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor.
 - **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
@@ -97,7 +97,7 @@ Save this as `compose.yaml`:
 ```yaml
 services:
   hub:
-    image: 0xwulf/pideck:4.0.0
+    image: 0xwulf/pideck:4.0.1
     environment:
       NODE_ENV: production
       PORT: "5006"
@@ -199,7 +199,7 @@ servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/m
   an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
 
 ```sh
-gh attestation verify oci://index.docker.io/0xwulf/pideck:4.0.0 --repo hexawulf/PiDeck
+gh attestation verify oci://index.docker.io/0xwulf/pideck:4.0.1 --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).
