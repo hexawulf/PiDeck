@@ -3,7 +3,6 @@ import { type User, type InsertUser } from "@shared/schema";
 import { getPgPool } from "./pg-pool";
 
 export interface IStorage {
-  getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   updateUser(user: User): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
@@ -12,14 +11,6 @@ export interface IStorage {
 export const pool = getPgPool();
 
 class PgStorage implements IStorage {
-  async getUser(id: number): Promise<User | undefined> {
-    const res = await pool.query<User>(
-      'SELECT id, username, password_hash, last_password_change, failed_login_attempts, account_locked_until FROM users WHERE id = $1',
-      [id]
-    );
-    return res.rows[0];
-  }
-
   async getUserByUsername(username: string): Promise<User | undefined> {
     const res = await pool.query<User>(
       'SELECT id, username, password_hash, last_password_change, failed_login_attempts, account_locked_until FROM users WHERE username = $1',
