@@ -4,6 +4,10 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.3] - 2026-12-20
+
+A tidy dashboard on every host. No migration, no API change; agents need no update.
+
 ### Fixed
 - Dashboard: no more holes between cards. Every row fills the width, its cards share top and bottom edges, and the gaps are the same everywhere. Cards a host can't provide (Power, NVMe and thermal sensors on a NAS or VPS) were taken out after the layout was computed, and the grid closed gaps only upwards, never sideways.
 
