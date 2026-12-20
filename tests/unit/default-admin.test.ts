@@ -11,9 +11,6 @@ import {
 function mockStore(existing?: User): { store: IStorage; created: InsertUser[] } {
   const created: InsertUser[] = [];
   const store: IStorage = {
-    async getUser() {
-      return existing;
-    },
     async getUserByUsername() {
       return existing;
     },
