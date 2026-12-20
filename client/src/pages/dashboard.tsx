@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import { Check, LayoutGrid, RotateCcw, Rows3 } from "lucide-react";
@@ -6,7 +6,8 @@ import { HOST_ACTIONS_ID } from "@/components/host-header";
 import { Button } from "@/components/ui/button";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useHost } from "@/hosts/HostProvider";
-import { mergeVisible, moveInOrder, visibleLayout, type LayoutItem } from "@/prefs/prefs";
+import { moveInOrder, visibleLayout } from "@/prefs/layout-rows";
+import type { LayoutItem } from "@/prefs/prefs";
 import { useUiPrefs, useUiPrefsDispatch } from "@/prefs/UiPrefsProvider";
 import { DashboardCard, type EditAction } from "@/widgets/DashboardCard";
 import { GridSkeleton } from "@/widgets/GridSkeleton";
@@ -66,18 +67,19 @@ function DashboardInner() {
   const pendingFocus = useRef<{ id: string; action: EditAction } | null>(null);
 
   const { layout, hidden } = prefs;
-  const userVisible = useMemo(() => visibleLayout({ layout, hidden }), [layout, hidden]);
 
   const autoHiddenIds = useMemo(() => {
     if (editing || showUnavailable || !unavailableCtx) return new Set<string>();
     return unavailableCtx.unavailableIds;
   }, [editing, showUnavailable, unavailableCtx]);
 
-  const visible = useMemo(
-    () => (autoHiddenIds.size === 0 ? userVisible : userVisible.filter((item) => !autoHiddenIds.has(item.i))),
-    [userVisible, autoHiddenIds],
+  // Hidden and unavailable cards leave before the rows are packed, so neither leaves a hole.
+  const draw = useCallback(
+    (saved: readonly LayoutItem[]) => visibleLayout({ layout: saved, hidden }, WIDGETS, autoHiddenIds),
+    [hidden, autoHiddenIds],
   );
-  const autoHiddenCount = userVisible.length - visible.length;
+  const visible = useMemo(() => draw(layout), [draw, layout]);
+  const autoHiddenCount = layout.filter((l) => autoHiddenIds.has(l.i) && !hidden.includes(l.i)).length;
 
   // Edit mode exists only with the grid; Esc or Done leaves it.
   useEffect(() => {
@@ -115,7 +117,7 @@ function DashboardInner() {
     pendingFocus.current = { id, action };
     dispatch({ type: "setLayout", layout: moveInOrder(prefs, id, action === "up" ? -1 : 1) });
   };
-  const onCommit = (next: LayoutItem[]) => dispatch({ type: "setLayout", layout: mergeVisible(prefs.layout, next) });
+  const onCommit = (next: LayoutItem[]) => dispatch({ type: "setLayout", layout: next });
 
   const hiddenCount = prefs.hidden.length;
 
@@ -174,7 +176,7 @@ function DashboardInner() {
         </p>
       ) : isGrid ? (
         <Suspense fallback={<GridSkeleton />}>
-          <DashboardGrid layout={visible} editing={editing} density={prefs.density} onCommit={onCommit} onEdit={onEdit} />
+          <DashboardGrid saved={layout} layout={visible} draw={draw} editing={editing} density={prefs.density} onCommit={onCommit} onEdit={onEdit} />
         </Suspense>
       ) : (
         <StackedDashboard layout={visible} />
