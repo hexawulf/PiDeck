@@ -64,6 +64,73 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+// ── row geometry (prefs/layout-rows.ts) ───────────────────────────────────
+type Box = { id: string; left: number; right: number; top: number; bottom: number };
+
+/** Every card's box, grouped into visual rows (cards that share a top edge). */
+async function gridRows(page: Page): Promise<{ grid: Box; cards: Box[]; rows: Box[][]; wrappers: number; gap: number }> {
+  const read = await page.getByTestId("dashboard-grid").evaluate((grid) => {
+    const box = (id: string, el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { id, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    };
+    return {
+      grid: box("grid", grid),
+      cards: [...grid.querySelectorAll<HTMLElement>("[data-widget]")].map((e) => box(e.dataset.widget!, e)),
+      wrappers: grid.querySelectorAll(".react-grid-item").length,
+      gap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pi-gap")) * 16,
+    };
+  });
+  const rows: Box[][] = [];
+  for (const c of [...read.cards].sort((a, b) => a.top - b.top || a.left - b.left)) {
+    const row = rows.at(-1);
+    if (row && Math.abs(row[0].top - c.top) <= 1) row.push(c);
+    else rows.push([c]);
+  }
+  for (const r of rows) r.sort((a, b) => a.left - b.left);
+  return { ...read, rows };
+}
+
+/** No hole, no ragged edge, no overlap, one gap everywhere. Returns the rows as card ids. */
+async function expectPackedRows(page: Page, label: string): Promise<string[][]> {
+  const { grid, cards, rows, wrappers, gap } = await gridRows(page);
+  const near = (a: number, b: number, what: string) =>
+    expect(Math.abs(a - b), `${label}: ${what} (${a.toFixed(1)} vs ${b.toFixed(1)})`).toBeLessThanOrEqual(1.5);
+  expect(wrappers, `${label}: one grid wrapper per card, no ghost cells`).toBe(cards.length);
+  rows.forEach((row, i) => {
+    const ids = row.map((c) => c.id).join(", ");
+    near(row[0].left, grid.left, `row [${ids}] starts at the left edge`);
+    near(row.at(-1)!.right, grid.right, `row [${ids}] fills the width`);
+    for (const c of row) near(c.bottom, row[0].bottom, `row [${ids}]: ${c.id} shares the bottom edge`);
+    for (let k = 1; k < row.length; k++) near(row[k].left - row[k - 1].right, gap, `row [${ids}]: gap before ${row[k].id}`);
+    if (i > 0) near(row[0].top - rows[i - 1][0].bottom, gap, `gap above row [${ids}]`);
+  });
+  for (const [i, a] of cards.entries())
+    for (const b of cards.slice(i + 1))
+      expect(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1, `${label}: ${a.id} overlaps ${b.id}`).toBe(false);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, `${label}: no horizontal page scroll`).toBeLessThanOrEqual(0);
+  return rows.map((r) => r.map((c) => c.id));
+}
+
+/** A Synology-like NAS: no Pi power, NVMe or thermal sensors, and many Btrfs/Docker mounts. */
+const BTRFS = "rw,nodev,relatime,ssd,synoacl,space_cache=v2,auto_reclaim_space,metadata_ratio=50,block_group_cache_tree,syno_allocator,subvolid=1821";
+const NAS_MOUNTS = Array.from({ length: 40 }, (_, i) => ({
+  mountpoint: i === 0 ? "/" : `/volume1/@docker/btrfs/subvolumes/${String(i).padStart(2, "0")}c7be22fba841aa69f3d1f3b24f4e1d62a`,
+  device: i === 0 ? "/dev/md0" : `/dev/mapper/cachedev_0[/@syno/@docker/btrfs/subvolumes/${i}]`,
+  fstype: i === 0 ? "ext4" : "btrfs",
+  options: BTRFS,
+}));
+const NAS_FILESYSTEMS = Array.from({ length: 30 }, (_, i) => ({
+  device: `/dev/mapper/cachedev_${i}`, mount: `/volume${i + 1}/@docker/containers`, size: 11_000_000, used: 7_200_000, avail: 3_800_000, pcent: 66,
+}));
+async function stubNas(page: Page) {
+  const answer = (re: RegExp, json: unknown) => page.route((url) => re.test(url.pathname), (route) => route.fulfill({ json }));
+  await answer(/\/metrics\/(power-status|nvme|thermal-zones)$/, { available: false, reason: "not-supported", message: "Not available on DSM." });
+  await answer(/\/metrics\/mounts$/, NAS_MOUNTS);
+  await answer(/\/metrics\/filesystems$/, NAS_FILESYSTEMS);
+}
+
 async function openDashboard(page: Page) {
   await page.goto("/dashboard");
   await expect(page.getByTestId("dashboard-grid")).toBeVisible();
@@ -206,6 +273,143 @@ test.describe("desktop grid", () => {
       expect(await serious()).toEqual([]);
     });
   }
+});
+
+test.describe("row packing: no holes on any host", () => {
+  const HARDWARE_IDS = ["nvme", "thermal-zones", "power-status"];
+
+  for (const [name, path] of [["hub", "/dashboard"], ["remote NAS", "/h/e2e-agent/dashboard"]] as const) {
+    for (const width of [1280, 1440, 1920]) {
+      test(`${name} without Pi hardware at ${width}px: full rows, one gap, full-width storage tables`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await stubNas(page);
+        await page.goto(path);
+        await expect(page.getByTestId("unavailable-widgets-note")).toContainText("3 widgets hidden");
+        await settle(page);
+        const rows = await expectPackedRows(page, `${name} ${width}`);
+        for (const id of HARDWARE_IDS) expect(rows.flat()).not.toContain(id);
+        expect(rows).toContainEqual(["filesystems"]);
+        expect(rows).toContainEqual(["mounts"]);
+        await page.screenshot({ path: `test-results/screens/packed-${name.replace(" ", "-")}-${width}.png`, fullPage: true });
+      });
+    }
+  }
+
+  test("compact density keeps the same rows with its own gap", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubNas(page);
+    await seedPrefs(page, JSON.stringify({ version: 3, density: "compact" }));
+    await page.goto("/h/e2e-agent/dashboard");
+    await expect(page.getByTestId("unavailable-widgets-note")).toBeVisible();
+    await settle(page);
+    await expectPackedRows(page, "compact");
+  });
+
+  test("tablet width (768px): full rows, no page overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await stubNas(page);
+    await openDashboard(page);
+    await expectPackedRows(page, "tablet");
+  });
+
+  test("a layout saved with half-width storage cards and hidden widgets is packed too", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubNas(page);
+    // As 4.0 saved it: half-width tables next to thirds, a staggered column, three cards hidden.
+    await seedPrefs(page, JSON.stringify({
+      version: 3,
+      layout: [
+        { i: "net-bandwidth", x: 0, y: 0, w: 6, h: 8 }, { i: "ram", x: 6, y: 0, w: 4, h: 5 },
+        { i: "mounts", x: 6, y: 5, w: 6, h: 8 }, { i: "swap", x: 0, y: 8, w: 4, h: 5 },
+        { i: "filesystems", x: 0, y: 13, w: 6, h: 8 }, { i: "cpu-freq", x: 6, y: 13, w: 3, h: 4 },
+      ],
+      hidden: ["cpu", "quick-actions", "firewall"],
+    }));
+    await openDashboard(page);
+    const rows = await expectPackedRows(page, "4.0 layout");
+    expect(rows).toContainEqual(["mounts"]);
+    expect(rows).toContainEqual(["filesystems"]);
+    expect(rows.flat()).not.toContain("firewall");
+  });
+
+  test("Edit mode: rows stay packed while dragging, after a drop that changes nothing, and after a resize", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubNas(page);
+    await openDashboard(page);
+    await editToggle(page).click();
+    await settle(page);
+    const before = await expectPackedRows(page, "edit");
+    expect(before).toContainEqual(["ram", "swap", "quick-actions"]);
+
+    // Dropped a few pixels from where it was: same order, back in its slot.
+    const grip = async (id: string) => {
+      await page.getByTestId(`drag-${id}`).scrollIntoViewIfNeeded();
+      const b = (await page.getByTestId(`drag-${id}`).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    let g = await grip("ram");
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 60, g.y + 45, { steps: 8 });
+    await page.mouse.up();
+    await settle(page);
+    expect(await expectPackedRows(page, "unchanged drop")).toEqual(before);
+    expect(await savedPrefs(page)).toBeNull();
+
+    // Over its neighbour: the others already make room before the drop.
+    g = await grip("ram");
+    const swap = (await page.locator('[data-widget="swap"]').boundingBox())!;
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x + swap.width, g.y + 5, { steps: 15 });
+    await expect.poll(async () => Math.round((await page.locator('[data-widget="swap"]').boundingBox())!.x)).toBeLessThan(Math.round(swap.x));
+    await page.mouse.up();
+    await settle(page);
+    expect(await expectPackedRows(page, "drop")).toContainEqual(["swap", "ram", "quick-actions"]);
+
+    // Resize: the rest of the row gives way, and the size survives a reload.
+    const card = page.locator('[data-grid-item="swap"]');
+    const was = (await card.boundingBox())!;
+    const handle = (await card.locator(".react-resizable-handle").boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + was.width * 0.5, handle.y + handle.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await settle(page);
+    expect(await expectPackedRows(page, "resize")).toContainEqual(["swap", "ram", "quick-actions"]);
+    const now = (await card.boundingBox())!;
+    expect(now.width).toBeGreaterThan(was.width * 1.3);
+
+    await page.reload();
+    await expect(page.locator("[data-widget]").first()).toBeVisible();
+    await editToggle(page).click(); // the same cards as before: Edit mode shows unavailable ones too
+    await settle(page);
+    expect(await expectPackedRows(page, "reload")).toContainEqual(["swap", "ram", "quick-actions"]);
+    expect(Math.abs((await card.boundingBox())!.width - now.width)).toBeLessThanOrEqual(1.5);
+  });
+
+  test("long storage tables scroll inside their card under a sticky header", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await stubNas(page);
+    await openDashboard(page);
+    for (const id of ["mounts", "filesystems"]) {
+      const card = page.locator(`[data-widget="${id}"]`);
+      await card.evaluate((el) => el.scrollIntoView({ block: "center" })); // clear of the sticky top bar
+      await expect(card.locator("tbody tr").nth(25)).toBeAttached();
+      expect((await card.boundingBox())!.height, `${id} stays bounded`).toBeLessThanOrEqual(400);
+      const body = card.locator(".pi-widget-body");
+      await expect(body).toHaveAttribute("tabindex", "0"); // scrollable by keyboard
+      const head = await body.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        const th = el.querySelector("thead th")!.getBoundingClientRect();
+        const hit = document.elementFromPoint(th.left + 4, th.top + th.height / 2);
+        return { scrolled: el.scrollTop, offset: th.top - el.getBoundingClientRect().top, onTop: !!hit?.closest("thead") };
+      });
+      expect(head.scrolled).toBeGreaterThan(100);
+      expect(Math.abs(head.offset)).toBeLessThanOrEqual(1);
+      expect(head.onTop, `${id}: rows pass under the header`).toBe(true);
+    }
+  });
 });
 
 test.describe("phone width", () => {

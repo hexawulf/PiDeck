@@ -13,7 +13,7 @@
  *           │  a bad section falls back alone; the toast names it (E3)
  *           ▼
  *         reconcile(registry): drop unknown ids, append new ids at the
- *           bottom, clamp sizes, keep hidden ids hidden, compact — the local
+ *           bottom, clamp sizes, keep hidden ids hidden — the local
  *           layout against every widget, each remote host's against the
  *           `hosts: "any"` widgets
  *
@@ -86,56 +86,40 @@ export type WidgetSizing = {
 export const remoteRegistry = (registry: readonly WidgetSizing[]) => registry.filter((d) => (d.hosts ?? "any") === "any");
 
 // ── layout geometry ──────────────────────────────────────────────────
-const collides = (a: LayoutItem, b: LayoutItem) =>
-  a.i !== b.i && a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-
-/** Order cards are read in: top to bottom, then left to right. */
-const byRowCol = (a: LayoutItem, b: LayoutItem) => a.y - b.y || a.x - b.x;
-
-/** Vertical compaction, same rules as react-grid-layout's verticalCompactor. */
-export function compact(items: readonly LayoutItem[]): LayoutItem[] {
-  const placed: LayoutItem[] = [];
-  for (const item of [...items].sort(byRowCol)) {
-    const l = { ...item };
-    for (let hit = placed.find((p) => collides(l, p)); hit; hit = placed.find((p) => collides(l, p))) {
-      l.y = hit.y + hit.h;
-    }
-    while (l.y > 0 && !placed.some((p) => collides({ ...l, y: l.y - 1 }, p))) l.y--;
-    placed.push(l);
-  }
-  return placed.sort(byRowCol);
-}
+/** Order cards are read in: top to bottom, then left to right. What the grid draws from it: layout-rows.ts. */
+export const readingOrder = (items: readonly LayoutItem[]): LayoutItem[] => [...items].sort((a, b) => a.y - b.y || a.x - b.x);
 
 function clampSize(item: LayoutItem, def: WidgetSizing): LayoutItem {
   const min = def.minSize ?? { w: 1, h: 1 };
   const max = def.maxSize ?? { w: GRID_COLS, h: 100 };
   const w = Math.min(Math.max(item.w, min.w), max.w, GRID_COLS);
   const h = Math.min(Math.max(item.h, min.h), max.h);
-  return { ...item, w, h, x: Math.min(item.x, GRID_COLS - w) };
+  return { ...item, w, h };
 }
 
-/** Pack widgets left to right in registry order, like the P1 CSS grid. */
-function pack(defs: readonly WidgetSizing[], startY = 0): LayoutItem[] {
+/** Positions for cards in this order, sizes kept: left to right, a new row when the next card doesn't fit. */
+export function packInOrder(items: readonly Omit<LayoutItem, "x" | "y">[], startY = 0): LayoutItem[] {
   const out: LayoutItem[] = [];
   let x = 0;
   let y = startY;
   let rowH = 0;
-  for (const d of defs) {
-    const { w, h } = d.defaultSize;
+  for (const { i, w, h } of items) {
     if (x + w > GRID_COLS) {
       x = 0;
       y += rowH;
       rowH = 0;
     }
-    out.push({ i: d.id, x, y, w, h });
+    out.push({ i, x, y, w, h });
     x += w;
     rowH = Math.max(rowH, h);
   }
   return out;
 }
 
+const inDefaultSize = (defs: readonly WidgetSizing[]) => defs.map((d) => ({ i: d.id, ...d.defaultSize }));
+
 export function defaultLayout(registry: readonly WidgetSizing[]): LayoutItem[] {
-  return compact(pack(registry));
+  return packInOrder(inDefaultSize(registry));
 }
 
 export function defaultPrefs(registry: readonly WidgetSizing[]): PersistedPrefs {
@@ -151,16 +135,18 @@ export function reconcile(
   const defs = new Map(registry.map((d) => [d.id, d]));
   const seen = new Set<string>();
   const kept: LayoutItem[] = [];
-  for (const item of layout) {
+  for (const item of readingOrder(layout)) {
     const def = defs.get(item.i);
     if (!def || seen.has(item.i)) continue; // unknown or duplicate id
     seen.add(item.i);
     kept.push(clampSize(item, def));
   }
-  const bottom = kept.reduce((m, l) => Math.max(m, l.y + l.h), 0);
-  const added = pack(registry.filter((d) => !seen.has(d.id)), bottom); // new widgets go at the bottom
+  // A clamped card can start further left than it was saved: place the cards again, in the order they were in.
+  const placed = packInOrder(kept);
+  const bottom = placed.reduce((m, l) => Math.max(m, l.y + l.h), 0);
+  const added = packInOrder(inDefaultSize(registry.filter((d) => !seen.has(d.id))), bottom); // new widgets go at the bottom
   return {
-    layout: compact([...kept, ...added]),
+    layout: [...placed, ...added],
     hidden: [...new Set(hidden)].filter((id) => defs.has(id)),
   };
 }
@@ -200,47 +186,6 @@ export function withHostLayout(
   if (hostId === "local") return { ...prefs, ...change };
   const current = hostLayout(prefs, hostId, registry);
   return { ...prefs, layoutByHost: { ...prefs.layoutByHost, [hostId]: { ...current, ...change } } };
-}
-
-/** The visible cards, compacted as the grid will show them, in reading order. */
-export function visibleLayout(prefs: Pick<PersistedPrefs, "layout" | "hidden">): LayoutItem[] {
-  const hidden = new Set(prefs.hidden);
-  return compact(prefs.layout.filter((l) => !hidden.has(l.i)));
-}
-
-/** Write a changed visible layout back, leaving hidden cards' saved slots alone. */
-export function mergeVisible(all: readonly LayoutItem[], visible: readonly LayoutItem[]): LayoutItem[] {
-  const next = new Map(visible.map((l) => [l.i, { i: l.i, x: l.x, y: l.y, w: l.w, h: l.h }]));
-  return all.map((l) => next.get(l.i) ?? l);
-}
-
-/**
- * Keyboard reordering: move a card one place earlier/later in reading order.
- * Swapping the two cards' positions keeps custom arrangements; when card
- * sizes differ and the swap doesn't produce the requested order, fall back
- * to re-packing the visible cards (sizes kept) in that order.
- */
-export function moveInOrder(prefs: Pick<PersistedPrefs, "layout" | "hidden">, id: string, dir: -1 | 1): LayoutItem[] {
-  const vis = visibleLayout(prefs);
-  const idx = vis.findIndex((l) => l.i === id);
-  const other = vis[idx + dir];
-  if (idx < 0 || !other) return prefs.layout.slice();
-  const me = vis[idx];
-  const wanted = vis.map((l) => l.i);
-  [wanted[idx], wanted[idx + dir]] = [wanted[idx + dir], wanted[idx]];
-
-  const swapped = compact(
-    vis.map((l) => {
-      if (l.i === me.i) return { ...l, x: Math.min(other.x, GRID_COLS - l.w), y: other.y };
-      if (l.i === other.i) return { ...l, x: Math.min(me.x, GRID_COLS - l.w), y: me.y };
-      return l;
-    }),
-  );
-  if (swapped.map((l) => l.i).join() === wanted.join()) return mergeVisible(prefs.layout, swapped);
-
-  const sizes = new Map(vis.map((l) => [l.i, l]));
-  const repacked = pack(wanted.map((i) => ({ id: i, defaultSize: { w: sizes.get(i)!.w, h: sizes.get(i)!.h } })));
-  return mergeVisible(prefs.layout, compact(repacked));
 }
 
 // ── storage ──────────────────────────────────────────────────────────

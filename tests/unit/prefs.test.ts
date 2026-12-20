@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  compact, defaultLayout, defaultPrefs, IMPORT_MAX_BYTES, loadPrefs, moveInOrder, parseImport, PREFS_BAD_KEY,
-  PREFS_KEY, reconcile, savePrefs, serializePrefs, visibleLayout, type LayoutItem, type WidgetSizing,
+  defaultLayout, defaultPrefs, IMPORT_MAX_BYTES, loadPrefs, parseImport, PREFS_BAD_KEY,
+  PREFS_KEY, reconcile, savePrefs, serializePrefs, type LayoutItem, type WidgetSizing,
 } from "@/prefs/prefs";
 
 const REG: WidgetSizing[] = [
@@ -97,7 +97,7 @@ describe("loadPrefs", () => {
   it("clamps sizes to min/max and the 12 columns", () => {
     const layout = [{ i: "a", x: 11, y: 0, w: 1, h: 1 }, { i: "d", x: 0, y: 5, w: 20, h: 50 }];
     const { layout: out } = reconcile(layout, [], REG);
-    expect(out.find((l) => l.i === "a")).toMatchObject({ w: 2, h: 3, x: 10 });
+    expect(out.find((l) => l.i === "a")).toMatchObject({ w: 2, h: 3, x: 0 });
     expect(out.find((l) => l.i === "d")).toMatchObject({ w: 12, h: 10, x: 0 });
   });
 
@@ -164,34 +164,6 @@ describe("parseImport", () => {
     const r = parseImport(JSON.stringify(withGhost), REG);
     expect(r.ok && r.prefs.layout.map((l) => l.i)).not.toContain("ghost");
     expect(r.ok && r.prefs.hidden).toEqual(["c"]);
-  });
-});
-
-describe("layout ordering", () => {
-  const base = { layout: defaultLayout(REG), hidden: [] as string[] };
-
-  it("compact removes holes and resolves overlaps", () => {
-    expect(compact([{ i: "x", x: 0, y: 10, w: 3, h: 2 }])).toEqual([{ i: "x", x: 0, y: 0, w: 3, h: 2 }]);
-    expect(order(compact([{ i: "p", x: 0, y: 0, w: 6, h: 2 }, { i: "q", x: 3, y: 0, w: 6, h: 2 }]))).toEqual(["p", "q"]);
-  });
-
-  it("visibleLayout skips hidden cards and closes the gap", () => {
-    const vis = visibleLayout({ ...base, hidden: ["a", "b", "c"] });
-    expect(vis.map((l) => [l.i, l.y])).toEqual([["d", 0], ["e", 0]]);
-  });
-
-  it("moves a card one place in reading order, both ways", () => {
-    expect(order(moveInOrder(base, "b", -1))).toEqual(["b", "a", "c", "d", "e"]);
-    expect(order(moveInOrder(base, "a", 1))).toEqual(["b", "a", "c", "d", "e"]);
-    expect(order(moveInOrder(base, "c", 1))).toEqual(["a", "b", "d", "c", "e"]); // different sizes
-    expect(order(moveInOrder(base, "e", -1))).toEqual(["a", "b", "c", "e", "d"]);
-  });
-
-  it("is a no-op at the ends and ignores hidden neighbours", () => {
-    expect(moveInOrder(base, "a", -1)).toEqual(base.layout);
-    expect(moveInOrder(base, "e", 1)).toEqual(base.layout);
-    const hid = { ...base, hidden: ["b"] };
-    expect(order(visibleLayout({ layout: moveInOrder(hid, "c", -1), hidden: ["b"] }))).toEqual(["c", "a", "d", "e"]);
   });
 });
 

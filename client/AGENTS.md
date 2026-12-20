@@ -66,7 +66,9 @@ export function MountInfoBox() {
 ```
 Then add `{ id, title, icon, defaultSize, minSize?, maxSize?, component: memo(MyBox) }` to `WIDGETS`.
 Sizes are grid units: `w` of 12 columns, `h` in 30px rows (4 ≈ stat card, 8 ≈ chart). Registry order
-is the default layout; saved layouts get new widgets appended at the bottom automatically.
+is the default layout; saved layouts get new widgets appended at the bottom automatically. Sizes are
+preferences: the grid stretches or shrinks the cards of a row (never below `minSize.w`) so every row fills the
+12 columns at one height. `minSize.w: 12` = always a row of its own (Mounts, Filesystem Usage).
 
 **Rules**:
 - ✅ Body only: `WidgetFrame` draws title, border, radius, shadow and catches render errors
@@ -129,8 +131,10 @@ it applies the header speed (Live ×1, Relaxed ×2, Slow ×5) and returns `false
   don't pass a host themselves.
   Pass `reason` with `replace` when it is a reset, so About › Diagnostics can show it.
 - Adding a section: add a zod schema to `SECTIONS` in `prefs.ts` (a bad section falls back alone).
-- Layout geometry (compact, reading order, keyboard moves) lives in `prefs.ts`, not in the grid, so
-  react-grid-layout stays in the lazy `DashboardGrid` chunk. Don't import `react-grid-layout` elsewhere.
+- Layout geometry is pure code outside the grid, so react-grid-layout stays in the lazy `DashboardGrid` chunk
+  (don't import it elsewhere). `prefs.ts` stores reading order + preferred sizes; `layout-rows.ts` computes what
+  is drawn: hidden and unavailable cards leave first, then `packRows` makes full 12-column rows. Never filter or
+  move cards after packing, that brings the holes back.
 - Save layout only on discrete events (drag/resize stop, hide/show, reset) — never on `onLayoutChange`.
 
 ### Density

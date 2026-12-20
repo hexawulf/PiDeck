@@ -28,8 +28,9 @@ import { FirewallStatus } from "@/components/widgets/network/FirewallStatus";
 /*
  * Sizes are react-grid-layout units: w of 12 columns, h in grid rows
  * (30px rows + 16px gaps in comfortable density: 4 rows ≈ a stat card,
- * 8 rows ≈ a chart). defaultSize × registry order = the default layout
- * (prefs.ts packs it left to right, like the P1 CSS grid did).
+ * 8 rows ≈ a chart). defaultSize × registry order = the default layout.
+ * Sizes are preferences: prefs/layout-rows.ts stretches or shrinks the cards
+ * of a row (never below minSize) so that every row fills the 12 columns.
  */
 type WidgetSize = { w: number; h: number };
 
@@ -54,7 +55,10 @@ const STAT = { defaultSize: { w: 3, h: 4 }, minSize: { w: 2, h: 3 }, maxSize: { 
 const SMALL = { defaultSize: { w: 3, h: 4 }, minSize: { w: 2, h: 3 } };
 const THIRD = { defaultSize: { w: 4, h: 5 }, minSize: { w: 3, h: 3 } };
 const COMPACT_HALF = { defaultSize: { w: 6, h: 5 }, minSize: { w: 3, h: 4 } };
-const HALF = { defaultSize: { w: 6, h: 8 }, minSize: { w: 3, h: 5 } };
+// Long paths and flags need the room: always the whole row (minSize also widens half-width cards in layouts
+// saved by 4.0). The height is fixed, so a long list scrolls inside the card and doesn't stretch the page.
+const FULL = { defaultSize: { w: 12, h: 8 }, minSize: { w: 12, h: 4 } };
+const FULL_SHORT = { ...FULL, defaultSize: { w: 12, h: 6 } };
 const CHART = { defaultSize: { w: 6, h: 8 }, minSize: { w: 4, h: 7 } };
 const TALL_THIRD = { defaultSize: { w: 4, h: 8 }, minSize: { w: 3, h: 5 } };
 
@@ -75,8 +79,8 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: "ram", title: "RAM", icon: MemoryStick, ...THIRD, hosts: "any", component: memo(RamStatsBox) },
   { id: "swap", title: "Swap", icon: Plug, ...THIRD, hosts: "any", component: memo(SwapUsageBox) },
   { id: "quick-actions", title: "Quick Actions", icon: Settings, ...THIRD, hosts: "local", component: memo(QuickActionsBox) },
-  { id: "filesystems", title: "Filesystem Usage", icon: HardDrive, ...HALF, hosts: "any", component: memo(FilesystemUsageBox) },
-  { id: "mounts", title: "Mounts", icon: FolderTree, ...HALF, hosts: "any", component: memo(MountInfoBox) },
+  { id: "filesystems", title: "Filesystem Usage", icon: HardDrive, ...FULL_SHORT, hosts: "any", component: memo(FilesystemUsageBox) },
+  { id: "mounts", title: "Mounts", icon: FolderTree, ...FULL, hosts: "any", component: memo(MountInfoBox) },
   { id: "ip-config", title: "IP Configuration", icon: Network, ...TALL_THIRD, hosts: "any", component: memo(IpConfigWidget) },
   { id: "listening-ports", title: "Listening Ports", icon: Radio, ...TALL_THIRD, hosts: "any", component: memo(ListeningPortsWidget) },
   { id: "firewall", title: "Firewall", icon: Shield, ...TALL_THIRD, hosts: "any", component: memo(FirewallStatus) },

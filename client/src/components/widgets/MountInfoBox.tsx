@@ -43,7 +43,7 @@ export function MountInfoBox() {
         const shown = showPseudo || realMounts.length === 0 ? mounts : realMounts;
 
         return (
-          <div className="space-y-2">
+          <div className="@container space-y-2">
             {pseudoCount > 0 && realMounts.length > 0 && (
               <div className="flex items-center justify-between text-xs text-pi-text-muted">
                 <span>
@@ -62,10 +62,10 @@ export function MountInfoBox() {
             <table className="w-full table-fixed text-sm">
               <thead className="sticky top-0 bg-pi-card text-xs text-pi-text-muted">
                 <tr>
-                  <th scope="col" className="w-1/4 py-1 text-left font-medium">Mount</th>
-                  <th scope="col" className="w-1/6 py-1 text-left font-medium">Type</th>
+                  <th scope="col" className="w-1/4 py-1 text-left font-medium @3xl:w-[36%]">Mount</th>
+                  <th scope="col" className="w-1/6 py-1 text-left font-medium @3xl:w-16">Type</th>
                   <th scope="col" className="py-1 text-left font-medium">Flags</th>
-                  <th scope="col" className="w-1/4 py-1 text-left font-medium">Device</th>
+                  <th scope="col" className="w-1/4 py-1 text-left font-medium @3xl:w-[36%]">Device</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-pi-border">
