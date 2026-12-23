@@ -15,6 +15,15 @@ export function expectedEnvPassword(env: NodeJS.ProcessEnv = process.env): strin
   }
 }
 
+/**
+ * Marks a session opened with the environment password, so changing that
+ * password ends it. Keyed: the session table must not hold anything a guess
+ * could be checked against.
+ */
+export function envPasswordMarker(env: NodeJS.ProcessEnv = process.env): string {
+  return crypto.createHmac("sha256", env.SESSION_SECRET || "").update(`app-password:${expectedEnvPassword(env)}`).digest("base64url");
+}
+
 export function envPasswordMatches(supplied: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const expected = expectedEnvPassword(env);
   if (!expected) return false;

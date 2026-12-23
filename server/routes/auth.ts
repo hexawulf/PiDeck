@@ -5,10 +5,10 @@ import { AuthService } from "../services/auth";
 import { clientKey, limitKey, rateLimitLogin } from "../middleware/rateLimitLogin";
 import { authLogLine, loginLockout } from "../services/login-lockout";
 import { checkSession } from "../session-policy";
-import { envPasswordMatches, expectedEnvPassword } from "../services/env-password";
+import { envPasswordMarker, envPasswordMatches, expectedEnvPassword } from "../services/env-password";
 import { cookieSecure, insecureHttp } from "../config";
 import { schemaReady, schemaState } from "../db-schema";
-import { adminPasswordIsDefault, pool } from "../storage";
+import { adminPasswordIsDefault, pool, storage } from "../storage";
 import { getFirebasePublicConfig, verifyFirebaseLogin } from "../services/firebase-auth";
 import { sanitizeLogValue } from "../services/log-sanitize";
 import type { HubRuntime } from "../runtime";
@@ -19,6 +19,7 @@ export type AuthSession = Request["session"] & {
   createdAt?: number;
   authMethod?: string;
   email?: string;
+  envPassword?: string;
 };
 
 export function auditActor(req: Request): string {
@@ -38,6 +39,15 @@ async function withPasswordSlot<T>(check: () => Promise<T>): Promise<T | null> {
     return await check();
   } finally {
     passwordChecks -= 1;
+  }
+}
+
+/** Is this still the admin's hash? A failed lookup counts as no. */
+async function passwordUnchanged(hash: string | undefined): Promise<boolean> {
+  try {
+    return hash !== undefined && (await storage.getUserByUsername("admin"))?.password_hash === hash;
+  } catch {
+    return false;
   }
 }
 
@@ -203,11 +213,18 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
         session.authenticated = true;
         session.userId = validationResult.user?.id ?? 1;
         session.createdAt = Date.now();
+        if (envMatch) session.envPassword = envPasswordMarker();
 
-        req.session.save((saveErr) => {
+        req.session.save(async (saveErr) => {
           if (saveErr) {
             console.error("Session save error:", saveErr);
             return res.status(500).json({ message: "Session save failed" });
+          }
+          // A password change deletes the other sessions. One that ran between
+          // our check and this save missed this session: look again.
+          if (!envMatch && !(await passwordUnchanged(validationResult.user?.password_hash))) {
+            console.warn(authLogLine({ method: "password", result: "password-changed-meanwhile", ip }));
+            return req.session.destroy(() => res.status(401).json({ message: "Invalid username or password." }));
           }
           console.log(authLogLine({ method: "password", result: "ok", ip, detail: envMatch ? "bootstrap password" : undefined }));
           res.json({

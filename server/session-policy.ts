@@ -5,9 +5,11 @@
 //   - absolute lifetime: PIDECK_SESSION_MAX_DAYS (default 30) after sign-in
 //   - Google sessions: the email must still be in FIREBASE_ALLOWED_EMAILS
 //     and Google sign-in still enabled
+//   - sessions opened with APP_PASSWORD: it must still be the same password
 //
 // Sessions from before this rule have no start time: they get one on first
 // use, so the upgrade signs nobody out.
+import { envPasswordMarker } from "./services/env-password";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "./services/firebase-auth";
 
 export const DEFAULT_MAX_DAYS = 30;
@@ -22,6 +24,8 @@ export type SessionLike = {
   createdAt?: number;
   authMethod?: string;
   email?: string;
+  /** envPasswordMarker() at sign-in; sessions from before 4.0.5 have none. */
+  envPassword?: string;
 };
 
 export type Verdict = { ok: true } | { ok: false; reason: "expired" | "not-allowed" };
@@ -31,6 +35,7 @@ export function checkSession(s: SessionLike | undefined, now = Date.now(), env: 
   if (!s?.authenticated) return { ok: true };
   if (typeof s.createdAt !== "number") s.createdAt = now; // grandfathered
   if (now - s.createdAt > sessionMaxMs(env)) return { ok: false, reason: "expired" };
+  if (s.envPassword !== undefined && s.envPassword !== envPasswordMarker(env)) return { ok: false, reason: "not-allowed" };
   if (s.authMethod === "google-firebase") {
     const email = (s.email || "").trim().toLowerCase();
     if (!isFirebaseEnabled(env) || !email || !getFirebaseAllowedEmails(env).includes(email)) {
