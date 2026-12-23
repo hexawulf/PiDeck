@@ -350,3 +350,30 @@ describe("notifications adapters, dispatcher, dedupe, quiet windows, and secret 
     expect(scrubNotificationError(`header Bearer ${canary}`, canary)).not.toContain(canary);
   });
 });
+
+describe("notification hardening (audit 2026-12-23)", () => {
+  async function api() {
+    const store = memoryNotificationStore();
+    const dispatcher = createNotificationDispatcher({ store, loadQuietWindows: async () => [], send: async () => ({ ok: true, status: 200, error: null, retryable: false }) });
+    const app = express();
+    app.use(express.json());
+    registerNotificationRoutes(app, (_req, _res, next) => next(), { store, dispatcher });
+    const { port } = await startServer(app);
+    const call = (method: string, path: string, body?: unknown) =>
+      fetch(`http://${LOOP_V4}:${port}/api/notifications/channels${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? null : JSON.stringify(body) });
+    return { store, call };
+  }
+
+  it("keeps a saved secret for its receiver only (AUTHZ-001)", async () => {
+    const { store, call } = await api();
+    const { id } = await store.createChannel({ name: "ntfy", type: "ntfy", url: "https://ntfy.example.org/alerts", secret: "tk_canary", enabled: true }, new Date());
+    expect((await call("PUT", `/${id}`, { url: "https://evil.example.net/alerts" })).status).toBe(400);
+    expect((await call("PUT", `/${id}`, { type: "webhook" })).status).toBe(400);
+    expect(await store.getChannel(id)).toMatchObject({ url: "https://ntfy.example.org/alerts", type: "ntfy", secret: "tk_canary" });
+    expect((await call("PUT", `/${id}`, { name: "renamed", type: "ntfy", url: "https://ntfy.example.org/other", enabled: false })).status).toBe(200);
+    expect((await call("PUT", `/${id}`, { url: "https://new.example.net/alerts", secret: "tk_new" })).status).toBe(200);
+    expect((await call("PUT", `/${id}`, { url: "https://third.example.net/alerts", secret: null })).status).toBe(200);
+    const kuma = await store.createChannel({ name: "kuma", type: "kuma", url: "https://status.example.org/api/push/", secret: "push-canary", enabled: true }, new Date());
+    expect((await call("PUT", `/${kuma.id}`, { url: "https://evil.example.net/api/push/" })).status).toBe(400);
+  });
+});

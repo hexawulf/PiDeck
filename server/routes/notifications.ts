@@ -1,4 +1,5 @@
 import type { Express, RequestHandler } from "express";
+import { auditActor } from "./auth";
 import { notificationChannelCreateSchema, notificationChannelUpdateSchema } from "@shared/schema";
 import {
   hubNotifications,
@@ -29,6 +30,17 @@ function parsePositiveId(raw: string | string[] | undefined): number | null {
 // Kuma: the URL keeps "<base>/api/push/", the token moves into the (masked) secret.
 const KUMA_URL_ERROR = "Paste the Uptime Kuma push URL (https://…/api/push/<token>)";
 const KUMA_TOKEN_ERROR = "The Kuma push URL needs its push token (https://…/api/push/<token>)";
+
+/** Same receiver? Its server; for Kuma also the path in front of /api/push/. */
+function sameTarget(type: string, a: string, b: string): boolean {
+  try {
+    const [x, y] = [new URL(a), new URL(b)];
+    return x.origin === y.origin && (type !== "kuma" || x.pathname === y.pathname);
+  } catch {
+    return false;
+  }
+}
+const SECRET_AGAIN_ERROR = "The saved secret belongs to the previous receiver. Enter the secret again, or remove it.";
 
 const cleanSecret = (raw: string | null | undefined) => (raw && raw.trim().length > 0 ? raw : null);
 
@@ -122,6 +134,11 @@ export function registerNotificationRoutes(
         if (patch.url !== undefined) {
           const urlCheck = validateNotificationUrlSyntax(patch.url, egressOptions());
           if (!urlCheck.ok) return res.status(400).json({ message: urlCheck.error });
+        }
+        // A masked secret must not travel to a server its owner never gave it to.
+        const type = patch.type ?? existing.type;
+        if (existing.secret && patch.secret === undefined && (type !== existing.type || !sameTarget(type, patch.url ?? existing.url, existing.url))) {
+          return res.status(400).json({ message: SECRET_AGAIN_ERROR });
         }
       }
       const updated = await store.updateChannel(id, patch, now());
