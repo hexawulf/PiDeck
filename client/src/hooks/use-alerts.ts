@@ -25,12 +25,19 @@ export const alertSchema = z.object({
 export type AlertView = z.infer<typeof alertSchema>;
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 
-/** Open alerts on every host, plus those resolved in the last hour. */
-export function useAlerts() {
+const notQuieted = (alerts: AlertView[]) => alerts.filter((a) => !a.suppressed);
+
+/** Open alerts on every host, plus those resolved in the last hour; not the ones in a quiet window (toasts, badges). */
+export const useAlerts = () => useAlertFeed(notQuieted);
+/** The same, quieted alerts included (the Alerts page lists them). */
+export const useAllAlerts = () => useAlertFeed();
+
+function useAlertFeed(select?: (alerts: AlertView[]) => AlertView[]) {
   const live = useLive("local", ALERTS_URL, true);
   return useQuery<AlertView[]>({
     queryKey: [ALERTS_URL],
-    queryFn: async (ctx) => z.array(alertSchema).parse(await fetchJson(ctx)).filter((a) => !a.suppressed),
+    queryFn: async (ctx) => z.array(alertSchema).parse(await fetchJson(ctx)),
+    ...(select ? { select } : {}),
     refetchInterval: live ? false : ALERTS_INTERVAL_MS,
   });
 }
