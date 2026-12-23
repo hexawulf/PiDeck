@@ -4,6 +4,8 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.5] - 2026-12-23
+
 Fixes from a security audit of 4.0.4 ([report](docs/security/SECURITY_AUDIT_2026-12-23.md)). No critical or high finding. No migration. Update the agents too: they redact their own logs. If you used **Update System** or `--sudoers`, run the installer with `--sudoers` again so the rule is checked.
 
 ### Security
