@@ -1,5 +1,5 @@
 {
-  "_comment": "S1 set the budgets to the measured v3.3.0 build + 5% (regression guard). S2 (perf/uplot-charts) tightens them to the phase targets of the 3.4-fast runbook \u00a72: largest chunk <= 85 KB gz (react-dom alone is ~that size) and the lazy chart chunk <= 35 KB gz (uPlot 1.6.32 is ~22 KB gz). Never raise a budget to make a check pass. S8 (perf/shell) tightens the route budgets to the 3.4-fast runbook S8 targets: / <= 95, /demo <= 170, /dashboard <= 160 KB gz (measured 89.3 / 160.3 / 152.4 after the zod/mini + on-demand-shell change).",
+  "_comment": "S1 set the budgets to the measured v3.3.0 build + 5% (regression guard). S2 (perf/uplot-charts) tightens them to the phase targets of the 3.4-fast runbook \u00a72: largest chunk <= 85 KB gz (react-dom alone is ~that size) and the lazy chart chunk <= 35 KB gz (uPlot 1.6.32 is ~22 KB gz). Never raise a budget to make a check pass. S8 (perf/shell) tightens the route budgets to the 3.4-fast runbook S8 targets: / <= 95, /demo <= 170, /dashboard <= 160 KB gz (measured 89.3 / 160.3 / 152.4 after the zod/mini + on-demand-shell change). 4.1 tightens /dashboard to 155 after the header hints left Radix Tooltip.",
   "routes": {
     "/": {
       "maxGzKb": 95.0
@@ -11,7 +11,7 @@
       "maxGzKb": 170.0
     },
     "/dashboard": {
-      "maxGzKb": 160.0
+      "maxGzKb": 155.0
     }
   },
   "maxSingleChunkGzKb": 85,

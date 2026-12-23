@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Info, KeySquare, LogOut, MoreVertical, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Hint } from "@/components/hint";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RefreshControl } from "@/components/refresh-control";
 import { PaletteButton, useCommandCenter } from "@/components/command-center";
@@ -107,16 +107,11 @@ function HeaderStatus() {
 function RefreshButton({ onRefresh }: { onRefresh: () => void }) {
   const systemInfo = useSystemInfo();
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="outline" size="sm" onClick={onRefresh} className={iconButton} aria-label="Refresh" title="Refresh all metrics" disabled={systemInfo.isFetching}>
-          <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        <p>Refresh metrics</p>
-      </TooltipContent>
-    </Tooltip>
+    <Hint text="Refresh metrics">
+      <Button variant="outline" size="sm" onClick={onRefresh} className={iconButton} aria-label="Refresh" title="Refresh all metrics" disabled={systemInfo.isFetching}>
+        <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
+      </Button>
+    </Hint>
   );
 }
 
@@ -124,16 +119,11 @@ const iconButton = "p-2 bg-transparent hover:bg-pi-card-hover border-pi-border";
 
 function AboutButton({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="outline" size="sm" className={iconButton} aria-label="About PiDeck" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
-          <Info className="h-5 w-5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        <p>About PiDeck</p>
-      </TooltipContent>
-    </Tooltip>
+    <Hint text="About PiDeck">
+      <Button variant="outline" size="sm" className={iconButton} aria-label="About PiDeck" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
+        <Info className="h-5 w-5" />
+      </Button>
+    </Hint>
   );
 }
 
@@ -219,7 +209,7 @@ export default function AppShell({ view }: { view: View }) {
   }, [current, host.isLocal, hostLabel]);
 
   return (
-    <TooltipProvider>
+    <>
       <Suspense fallback={null}>
         <Toaster />
       </Suspense>
@@ -252,18 +242,13 @@ export default function AppShell({ view }: { view: View }) {
                   </span>
                   <ThemeToggle />
                   <span className="hidden xl:inline-flex">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button variant="outline" size="sm" className={iconButton} aria-label="Change password" asChild>
-                          <Link href="/settings">
-                            <KeySquare className="h-5 w-5" />
-                          </Link>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Change Password</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    <Hint text="Change Password">
+                      <Button variant="outline" size="sm" className={iconButton} aria-label="Change password" asChild>
+                        <Link href="/settings">
+                          <KeySquare className="h-5 w-5" />
+                        </Link>
+                      </Button>
+                    </Hint>
                   </span>
                   <RefreshButton onRefresh={() => void refreshAll()} />
                   <div className="relative xl:hidden" ref={moreRef}>
@@ -305,16 +290,11 @@ export default function AppShell({ view }: { view: View }) {
                       </div>
                     )}
                   </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="outline" size="sm" onClick={() => void logout()} aria-label="Logout" title="Sign out" className={iconButton} disabled={isLogoutPending}>
-                        <LogOut className="h-5 w-5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Sign out</p>
-                    </TooltipContent>
-                  </Tooltip>
+                  <Hint text="Sign out">
+                    <Button variant="outline" size="sm" onClick={() => void logout()} aria-label="Logout" title="Sign out" className={iconButton} disabled={isLogoutPending}>
+                      <LogOut className="h-5 w-5" />
+                    </Button>
+                  </Hint>
                 </div>
               </div>
               {!isPhone && <PageNav current={current} />}
@@ -366,6 +346,6 @@ export default function AppShell({ view }: { view: View }) {
           </Suspense>
         )}
       </div>
-    </TooltipProvider>
+    </>
   );
 }
