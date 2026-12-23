@@ -339,8 +339,10 @@ const _pm2ActionResponseSchema = z.object({ message: z.string() });
 export const pm2ActionResponseSchema = asClassic(_pm2ActionResponseSchema);
 
 const hostLogEntrySchema = z.object({
-  id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project"]),
+  id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project", "journal", "docker"]),
   size: num, mtime: z.string(), large: z.optional(z.boolean()), gz: z.optional(z.boolean()),
+  /** Why a journald unit or container can't be read. */
+  unreadable: z.optional(z.string()),
 });
 const _hostLogsResponseSchema = z.array(hostLogEntrySchema);
 export const hostLogsResponseSchema = asClassic(_hostLogsResponseSchema);

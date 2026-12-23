@@ -295,14 +295,16 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   };
 }
 
-export async function readSource(cfg: AgentLogConfig, id: string, lines: number, filter: string | undefined, { exec = execFileP }: Deps = {}): Promise<TailResult> {
-  lineFilter(filter); // validate before touching anything
+type RawTail = { src: { id: string; label: string; kind: SourceInfo["kind"] }; raw: string[]; truncated: boolean };
+
+/** The last lines of a configured source as they are: redact them before they go anywhere. */
+export async function readRaw(cfg: AgentLogConfig, id: string, lines: number, { exec = execFileP }: Deps = {}): Promise<RawTail> {
   const file = cfg.files.find((f) => f.id === id);
   if (file) {
     const info = await fileInfo(file);
     if (!info.readable || !info.file) throw new SourceError(409, info.hint ?? "Can't read this file.");
     const t = await tailFile(info.file, lines);
-    return finish(file, t.lines, filter, t.truncated);
+    return { src: file, raw: t.lines, truncated: t.truncated };
   }
   const j = cfg.journal.find((x) => x.id === id);
   if (j) {
@@ -311,7 +313,7 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     const { stdout } = await exec("journalctl", journalArgs(j, lines), { timeout: JOURNAL_TIMEOUT_MS, maxBuffer: 8 * MAX_ANSWER_BYTES });
     const all = stdout.split("\n");
     if (all.length && all[all.length - 1] === "") all.pop();
-    return finish(j, all.slice(-lines), filter, false);
+    return { src: j, raw: all.slice(-lines), truncated: false };
   }
   if (cfg.docker.enabled && id.startsWith("docker_")) {
     let containers: Container[];
@@ -325,7 +327,7 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     try {
       // Over the redactor's raw limit (at most 3 bytes per character), so that it cuts the line and says so.
       const r = await containerLogs(c.id, lines, { socketPath: cfg.docker.socketPath, maxLine: 3 * RAW_LINE_CHARS + 3 });
-      return finish({ id, label: c.name, kind: "docker" }, r.lines.map((l) => (l.stream === "stderr" ? `[stderr] ${l.text}` : l.text)), filter, r.truncated);
+      return { src: { id, label: c.name, kind: "docker" }, raw: r.lines.map((l) => (l.stream === "stderr" ? `[stderr] ${l.text}` : l.text)), truncated: r.truncated };
     } catch (e) {
       if (e instanceof ContainerGone) throw new SourceError(404, "container no longer exists");
       if (e instanceof DockerUnavailable) throw new SourceError(503, e.hint);
@@ -333,4 +335,10 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     }
   }
   throw new SourceError(404, "No such log source");
+}
+
+export async function readSource(cfg: AgentLogConfig, id: string, lines: number, filter: string | undefined, deps: Deps = {}): Promise<TailResult> {
+  lineFilter(filter); // validate before touching anything
+  const { src, raw, truncated } = await readRaw(cfg, id, lines, deps);
+  return finish(src, raw, filter, truncated);
 }

@@ -159,7 +159,7 @@ const stripAnsi = (line: string): string => line.replace(ANSI, "");
 const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 /** Longest key we look for: a 16384-bit RSA key has about 200 lines. */
-const MAX_PEM_LINES = 400;
+export const MAX_PEM_LINES = 400;
 /** Key material inside a BEGIN…END block (a line may carry a timestamp, unit or quotes around it). */
 const PEM_RUN = /[A-Za-z0-9+/=]{16,}/g;
 const PEM_LAST_WORD = /[A-Za-z0-9+/=]+(?=["',\\\s]*$)/;

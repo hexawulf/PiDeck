@@ -7,6 +7,7 @@ All notable changes to PiDeck will be documented in this file.
 ### Added
 - Logs on the hub: **Search all** looks through the whole file, not only the lines shown, and gives line numbers (up to 1,000 matches). The button next to it downloads the whole file. Both replace secrets first, so part of a password finds nothing.
 - Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
+- Logs on the hub: its own journald units and Docker containers, in the same list. Off by default; the settings are the ones agents already have (`PIDECK_AGENT_LOGS`, `PIDECK_AGENT_JOURNAL_UNITS`, `PIDECK_AGENT_DOCKER_LOGS`).
 
 ### Changed
 - Logs on the hub: **Follow** fetches only the lines written since the last time, not the whole end of the log every 3 seconds. It says when a log was rotated or emptied, and goes on after a short interruption.

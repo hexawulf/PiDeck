@@ -10,6 +10,7 @@ import { redactLines } from '../services/agent-logs/redact';
 import { cachedLogs, getLogById, validateReadableFile, type LogItem } from '../services/host-logs';
 import { followLog } from '../services/log-follow';
 import { DOWNLOAD_LIMITS, lastLines, LogReadError, logText, searchLog, takeReadSlot } from '../services/log-reader';
+import { hubSources, MAX_SOURCE_LINES } from '../services/hub-log-sources';
 import { clientKey } from '../middleware/rateLimitLogin';
 import { sanitizeLogValue } from '../services/log-sanitize';
 
@@ -30,7 +31,10 @@ async function openLog(id: string): Promise<OpenLog> {
   return { log, file: validated.path };
 }
 
-function audit(req: Request<Params>, action: 'read' | 'download' | 'search', log: LogItem): void {
+/** A journald unit or container of the hub itself; files come first, so they keep their ids. */
+const isSource = async (id: string) => hubSources.has(id) && !(await cachedLogs()).some((l) => l.id === id);
+
+function audit(req: Request<Params>, action: 'read' | 'download' | 'search', log: Pick<LogItem, 'id'>): void {
   const sessionUser = (req.session as { userId?: number } | undefined)?.userId ?? '?';
   console.log(
     `[audit] local-log action=${action} id=${sanitizeLogValue(log.id, 80)} user=${sessionUser} ip=${sanitizeLogValue(clientKey(req), 64)}`,
@@ -61,7 +65,8 @@ const route = (handler: (req: Request<Params>, res: Response) => Promise<void>) 
 // GET /api/hostlogs - List all available logs
 r.get('/', async (_req, res) => {
   try {
-    res.json(await cachedLogs());
+    const [files, sources] = await Promise.all([cachedLogs(), hubSources.list()]);
+    res.json([...files, ...sources.filter((s) => !files.some((f) => f.id === s.id))]);
   } catch (error) {
     console.error('Error getting log list:', error);
     res.status(500).json({ message: 'Failed to get log list' });
@@ -109,15 +114,21 @@ r.get('/:id/search', route(async (req, res) => {
 /** Lines to read from the end: 1..5000, 1000 when missing or not a number. */
 const tailParam = (raw: unknown) => Math.min(Math.max(parseInt(String(raw || 1000), 10) || 1000, 1), MAX_TAIL_LINES);
 
+async function follow(id: string, after: string | undefined, tail: number) {
+  if (await isSource(id)) return hubSources.follow(id, after, tail);
+  const { log, file } = await openLog(id);
+  if (log.gz) throw new LogReadError(400, "A packed log doesn't change any more");
+  return followLog(file, log.id, after, tail);
+}
+
 // GET /api/hostlogs/:id/follow?after=<cursor> - Only what is new since the last answer
 r.get('/:id/follow', route(async (req, res) => {
-  const { log, file } = await openLog(req.params.id);
-  if (log.gz) throw new LogReadError(400, "A packed log doesn't change any more");
+  const { id } = req.params;
   const keep = linesFilter(req.query.grep);
   const after = typeof req.query.after === 'string' ? req.query.after : undefined;
-  const { lines, pending, ...rest } = await followLog(file, log.id, after, tailParam(req.query.tail));
+  const { lines, pending, ...rest } = await follow(id, after, tailParam(req.query.tail));
   // One audit line per follow, not one every 3 seconds: a cursor only comes from an answer that has one.
-  if (after === undefined || rest.restarted) audit(req, 'read', log);
+  if (after === undefined || rest.restarted) audit(req, 'read', { id });
   const matches = keep?.(lines.map((l) => l.text)) ?? lines.map(() => true);
   const shown = (from: number, to: number) => lines.slice(from, to).filter((_, i) => matches[from + i]);
   const final = shown(0, lines.length - pending);
@@ -140,8 +151,20 @@ async function readTail({ log, file }: OpenLog, lines: number, signal: AbortSign
   }
 }
 
+async function sendSource(req: Request<Params>, res: Response): Promise<void> {
+  const { id } = req.params;
+  linesFilter(req.query.grep); // a bad pattern, also one given twice, is refused before anything is read
+  const wanted = tailParam(req.query.tail);
+  const tail = await hubSources.tail(id, wanted, req.query.grep as string | undefined);
+  audit(req, 'read', { id });
+  res.setHeader('X-PiDeck-Truncated', tail.truncated || wanted > MAX_SOURCE_LINES ? '1' : '0');
+  res.setHeader('X-PiDeck-Redacted', String(tail.redacted));
+  res.type('text/plain').send(tail.lines.join('\n'));
+}
+
 // GET /api/hostlogs/:id - Get log content
 r.get('/:id', route(async (req, res) => {
+  if (await isSource(req.params.id)) return sendSource(req, res);
   const open = await openLog(req.params.id);
   // Validate the filter before reading anything: substring by default,
   // /regex/ only when short and free of nested quantifiers, with a time limit.

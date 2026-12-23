@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { LogEntry } from "@/hooks/use-host-logs";
+import { isLogFile, type LogEntry } from "@/hooks/use-host-logs";
 import type { Pin as LogPin } from "@/prefs/prefs";
 import { LogListItem } from "@/components/logview/log-list-item";
 import { PinnedLogs } from "@/components/logview/pinned-logs";
@@ -7,12 +7,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Box,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
   Globe,
   HardDrive,
+  ScrollText,
   Search,
   Terminal,
 } from "lucide-react";
@@ -24,8 +26,10 @@ const CATEGORY_META: Record<string, { label: string; Icon: React.ElementType; ac
   pm2: { label: "PM2", Icon: Terminal, accent: "border-violet-500" },
   project: { label: "Project", Icon: FolderOpen, accent: "border-amber-500" },
   home: { label: "Home", Icon: HardDrive, accent: "border-emerald-500" },
+  journal: { label: "Journal", Icon: ScrollText, accent: "border-rose-500" },
+  docker: { label: "Docker", Icon: Box, accent: "border-sky-500" },
 };
-const CATEGORY_ORDER = ["nginx", "pm2", "project", "home"];
+const CATEGORY_ORDER = ["nginx", "pm2", "project", "home", "journal", "docker"];
 
 export function LogSidebar({
   logs,
@@ -68,7 +72,7 @@ export function LogSidebar({
         "30d": 30 * 24 * 3600000,
       };
       const cutoff = filterNow - cutoffs[dateFilter];
-      data = data.filter((l) => new Date(l.mtime).getTime() >= cutoff);
+      data = data.filter((l) => !isLogFile(l) || new Date(l.mtime).getTime() >= cutoff);
     }
 
     const groups: Record<string, LogEntry[]> = {};
@@ -80,7 +84,7 @@ export function LogSidebar({
       groups[cat].sort((a, b) =>
         sortBy === "name"
           ? a.name.localeCompare(b.name)
-          : new Date(b.mtime).getTime() - new Date(a.mtime).getTime(),
+          : (Date.parse(b.mtime) || 0) - (Date.parse(a.mtime) || 0),
       );
     }
     return groups;

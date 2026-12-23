@@ -73,3 +73,13 @@ for (const [width, colorScheme] of [[390, "dark"], [1440, "light"]] as const) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/whole-log-${width}-${colorScheme}.png` });
   });
 }
+
+test("units and containers of the hub: same list, no whole-file buttons", async ({ page }) => {
+  await page.goto("/demo/logs");
+  await page.getByRole("button", { name: /pideck · journal/ }).click();
+  await expect(page.getByTestId("log-line").first()).toBeVisible();
+  await expect(page.getByTestId("search-whole-log")).toHaveCount(0);
+  await expect(page.getByTestId("download-whole-log")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeEnabled();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hub-sources.png` });
+});

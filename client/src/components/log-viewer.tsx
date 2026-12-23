@@ -6,6 +6,7 @@ import { searchLines, searchSummary, useWholeSearch } from "@/components/logview
 import { WholeLogActions } from "@/components/logview/whole-log-actions";
 import { VirtualLogPane } from "@/components/logview/virtual-log-pane";
 import { useMemo } from "react";
+import { isLogFile } from "@/hooks/use-host-logs";
 import { useHostSummary } from "@/hosts/HostProvider";
 import { LOCAL_HOST } from "@/hosts/host-path";
 import { useLogPins } from "@/hooks/use-log-pins";
@@ -23,6 +24,12 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+
+function truncatedNotice(filtered: boolean, isFile: boolean): string {
+  const most = isFile ? "5,000" : "2,000";
+  if (!filtered) return `Older lines are not shown. Raise the number of lines (up to ${most}) to see more.`;
+  return `Only the end of this log was searched. Raise the number of lines (up to ${most})${isFile ? ", or search all of it" : ""}.`;
+}
 
 export default function LogViewer() {
   const { isPinned, pin, unpin } = useLogPins();
@@ -80,9 +87,7 @@ export default function LogViewer() {
       )}
       {!found && readInfo.truncated && (logContent.length > 0 || readInfo.filter !== "") && (
         <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">
-          {readInfo.filter
-            ? "Only the end of this file was searched. Raise the number of lines (up to 5,000), or search all of it."
-            : "Older lines are not shown. Raise the number of lines (up to 5,000) to see more."}
+          {truncatedNotice(readInfo.filter !== "", !selectedLog || isLogFile(selectedLog))}
         </p>
       )}
     </>
@@ -206,7 +211,7 @@ export default function LogViewer() {
                       <Search className="h-4 w-4 mr-1" aria-hidden="true" />
                       Apply
                     </Button>
-                    <WholeLogActions
+                    {isLogFile(selectedLog) && <WholeLogActions
                       log={selectedLog}
                       query={state.searchFilter}
                       searching={whole.running}
@@ -214,7 +219,7 @@ export default function LogViewer() {
                         state.stopFollowing();
                         void whole.run(selectedLog.id, state.searchFilter.trim());
                       }}
-                    />
+                    />}
                   </div>
                 </div>
               )}
