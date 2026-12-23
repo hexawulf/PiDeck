@@ -62,11 +62,17 @@ const webhookAdapter: NotificationAdapter = {
   },
 };
 
+/** HTTP headers hold Latin-1 only; ntfy decodes RFC 2047 words, so other text ("Büro", "書斎") goes as one. */
+function headerText(text: string): string {
+  const short = Array.from(text).slice(0, 140).join("");
+  return /^[\x20-\x7e]*$/.test(short) ? short : `=?UTF-8?B?${Buffer.from(short, "utf8").toString("base64")}?=`;
+}
+
 const ntfyAdapter: NotificationAdapter = {
   type: "ntfy",
   buildRequest(channel, payload) {
     const titlePrefix = payload.event === "resolved" ? "Resolved" : payload.event === "test" ? "Test" : "Alert";
-    const title = `[PiDeck] ${titlePrefix}: ${payload.hostLabel} (${payload.alertType})`.replace(/[\r\n]+/g, " ").slice(0, 140);
+    const title = `[PiDeck] ${titlePrefix}: ${payload.hostLabel} (${payload.alertType})`.replace(/[\r\n]+/g, " ");
     const priority = payload.event === "resolved" || payload.event === "test"
       ? "default"
       : payload.severity === "critical" ? "high" : "default";
@@ -78,7 +84,7 @@ const ntfyAdapter: NotificationAdapter = {
     const headers: Record<string, string> = {
       "Content-Type": "text/plain; charset=utf-8",
       "User-Agent": "PiDeck-Notifications/3.1",
-      Title: title,
+      Title: headerText(title),
       Priority: priority,
       Tags: tags,
     };

@@ -442,4 +442,16 @@ describe("notification hardening (audit 2026-12-23)", () => {
     }
     for (const ip of ["2001:4860:4860::8888", "2606:4700:4700::1111", "2a00:1450:4001::1"]) expect(isIpAllowed(ip).allowed, ip).toBe(true);
   });
+
+  it("sends an ntfy title that HTTP headers can carry, whatever the host label (WEB-003)", () => {
+    const channel = { id: 1, name: "n", type: "ntfy" as const, url: "https://ntfy.example.org/a", secret: null, enabled: true };
+    const title = (hostLabel: string) => getNotificationAdapter("ntfy").buildRequest(channel, {
+      event: "opened", alertId: 1, hostId: "nas", hostLabel, alertType: "disk", severity: "warning", message: "m", timestamp: "t" }).headers.Title;
+    expect(title("nas")).toBe("[PiDeck] Alert: nas (disk)");
+    const encoded = title("書斎 🖥".repeat(60));
+    expect(() => new Headers({ Title: encoded })).not.toThrow();
+    const text = Buffer.from(/^=\?UTF-8\?B\?(.+)\?=$/.exec(encoded)![1], "base64").toString("utf8");
+    expect(text.startsWith("[PiDeck] Alert: 書斎 🖥")).toBe(true);
+    expect(text).not.toContain("\ufffd");
+  });
 });
