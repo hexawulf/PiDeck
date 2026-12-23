@@ -1,0 +1,15 @@
+# Reviewed 2026-12-23: made-up values in tests, docs and the demo stack, no real credentials.
+3063d2a822092b19b5c956da121adaabc9cce90a:tests/unit/logs-proxy.test.ts:generic-api-key:59
+40bafbe5a210e425b31146ad579b915b552fb40b:tests/unit/hosts.test.ts:generic-api-key:5
+5063b9fe91cb49c7362840836ce758a4a267dcad:compose.demo.yaml:generic-api-key:118
+5063b9fe91cb49c7362840836ce758a4a267dcad:compose.demo.yaml:generic-api-key:142
+5063b9fe91cb49c7362840836ce758a4a267dcad:compose.demo.yaml:generic-api-key:94
+5f1f9251344a1f2b8ae77cd4db6843348c59b85b:tests/unit/redact.test.ts:generic-api-key:40
+5f1f9251344a1f2b8ae77cd4db6843348c59b85b:tests/unit/redact.test.ts:private-key:41
+5fa67e12cc2a226fe46772a89ade92e246d249a0:tests/unit/redact.test.ts:generic-api-key:23
+bad191c4d5765b24b1312fd0d3774aa82077eca3:tests/unit/fleet-routes.test.ts:generic-api-key:16
+c5b2cb51c1388c5dc3639246d9057c9343296652:tests/unit/redact.test.ts:private-key:103
+c5b2cb51c1388c5dc3639246d9057c9343296652:tests/unit/redact.test.ts:private-key:116
+e20542949938f1111bb7a16ca974dcb27abdd632:tests/unit/hub-sampler.test.ts:generic-api-key:14
+377b10ae3482d84bf29799346fd5383faabb20dd:tests/unit/error-sanitization.test.ts:generic-api-key:77
+6b954b00e2c9f532ef489d7095213db863bb6b49:tests/unit/redact.test.ts:generic-api-key:57

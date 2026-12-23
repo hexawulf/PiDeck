@@ -54,7 +54,7 @@ describe("redactLine: secrets are replaced", () => {
     [":password => 'hunter2'", `:password => '${R}'`],
     ["password=ab&cd,ef]gh user=zk", `password=${R} user=zk`],
     // INJECTION-005
-    ["aws_secret_access_key = wJalrXUtnFEMI/K7MDENG", `aws_secret_access_key = ${R}`],
+    [`aws_secret_access_key = ${"FAKE/".repeat(4)}`, `aws_secret_access_key = ${R}`],
     ["DB_PASS=hunter2 PWD=/home/pi", `DB_PASS=${R} PWD=/home/pi`],
     ["Server=db;Uid=sa;Pwd=hunter2;", `Server=db;Uid=sa;Pwd=${R};`],
     ["    client-key-data: LS0tLS1CRUdJTi", `    client-key-data: ${R}`],
