@@ -112,6 +112,12 @@ describe("GET /api/hosts (list)", () => {
 });
 
 describe("GET /api/hosts/:id/* (proxy)", () => {
+  it("strips control characters from the strings an agent reports (API-003)", async () => {
+    const { h } = hub(async () => json({ version: "4.0\u0000\n[audit] forged", platform: { os: "Linux\u001b[2J" } }));
+    const remote = (await h.list())[1];
+    expect(remote.version).toBe("4.0  [audit] forged");
+    expect(remote.platform!.os).toBe("Linux");
+  });
   it("forwards an allowlisted GET with only the bearer token", async () => {
     const { h, f } = hub(async () => json({ total: 1 }));
     expect(await h.proxy("pi-media", "/api/hosts/pi-media/metrics/ram")).toEqual({ status: 200, body: { total: 1 } });

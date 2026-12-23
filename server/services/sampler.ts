@@ -28,6 +28,7 @@ import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from ".
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
 import { hubNotifications } from "./notifications";
+import { sanitizeLogValue } from "./log-sanitize";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
@@ -58,6 +59,15 @@ export interface Sampler {
   readonly started: boolean;
 }
 
+/**
+ * One safe log line. Drizzle puts the SQL parameters (agent data) into its
+ * message and the reason into `cause`; agent text can hold line breaks.
+ */
+function errorText(err: unknown): string {
+  const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
+  return sanitizeLogValue(cause instanceof Error ? cause.message : cause, 500);
+}
+
 export function createSampler({
   tick,
   intervalMs = SAMPLE_INTERVAL_MS,
@@ -78,7 +88,7 @@ export function createSampler({
       }
       return ran ? "ran" : "locked";
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       if (msg !== lastError) logger.error("[sampler] tick failed:", msg);
       lastError = msg;
       return "failed";
@@ -332,7 +342,21 @@ export function createSampleTick({
     }
 
     return withLock(async () => {
-      await history.insert(points);
+      // One host's bad data must not cost the others their history or alerts:
+      // store and evaluate per host, and report the failures at the end.
+      const problems: string[] = [];
+      const attempt = async (what: string, fn: () => Promise<unknown>) => {
+        try {
+          await fn();
+          return true;
+        } catch (err) {
+          problems.push(`${what}: ${errorText(err)}`);
+          return false;
+        }
+      };
+      await history.insert(points).catch(async () => {
+        for (const p of points) await attempt(`history of ${p.hostId}`, () => history.insert([p]));
+      });
       if (!rollupsBackfilled) {
         await rollups.backfill();
         rollupsBackfilled = true;
@@ -345,13 +369,16 @@ export function createSampleTick({
       await rollups.prune(new Date(t - rollupKeepDays * 86_400_000));
       await alerts.pruneResolved(new Date(t - keepMs));
       await pruneQuietWindows(new Date(t));
-      await recordInventorySnapshots(inventory, inventoryStore, new Date(t));
+      await recordInventorySnapshots(inventory, inventoryStore, new Date(t)).catch(async () => {
+        for (const row of inventory) await attempt(`inventory of ${row.hostId}`, () => recordInventorySnapshots([row], inventoryStore, new Date(t)));
+      });
       await inventoryStore.prune(new Date(t - INVENTORY_RETENTION_MS));
-      for (const p of polls) await evaluateAlerts(p, t, policy);
+      for (const p of polls) await attempt(`alerts of ${p.id}`, () => evaluateAlerts(p, t, policy));
       // Inside the lock, so only one hub pushes; not awaited, so a slow Kuma never delays the tick.
       void pushAlertState(alerts.openAlerts(), (id) => byHost.get(id)?.label ?? id).catch((err: unknown) => {
         logger.warn(`[sampler] Kuma state push failed: ${err instanceof Error ? err.message : "unknown"}`);
       });
+      if (problems.length) throw new Error(problems.join("; "));
     });
   };
 }

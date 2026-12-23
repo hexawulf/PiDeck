@@ -62,6 +62,10 @@ describe("ratesBetween (one-minute averages from raw counters)", () => {
 });
 
 describe("isRawCounters (the hub trusts nothing an agent sends)", () => {
+  it("a rate that does not fit its integer column is no value (API-003)", () => {
+    const next = { ...base, sampledAt: new Date(Date.parse(base.sampledAt) + 60_000).toISOString(), net: { rxBytes: 1e18, txBytes: base.net!.txBytes } };
+    expect(ratesBetween(base, next)).toMatchObject({ rxKBs: null, txKBs: 0 });
+  });
   it("accepts a real sample", () => expect(isRawCounters(base)).toBe(true));
   it.each([
     ["null", null],
@@ -70,6 +74,9 @@ describe("isRawCounters (the hub trusts nothing an agent sends)", () => {
     ["string counter", { ...base, cpu: { total: "1", idle: 0 } }],
     ["bad memory", { ...base, memory: { percentage: "x" } }],
     ["bad boot id", { ...base, bootId: 42 }],
+    ["impossible temperature (API-003)", { ...base, temperature: 1e12 }],
+    ["memory above 100 % (API-003)", { ...base, memory: { totalMb: 1, usedMb: 1, percentage: 1e10 } }],
+    ["disk above 100 % (API-003)", { ...base, diskUsage: 1e10 }],
   ])("rejects %s", (_n, x) => expect(isRawCounters(x)).toBe(false));
 });
 

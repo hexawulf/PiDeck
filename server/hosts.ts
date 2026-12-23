@@ -11,6 +11,7 @@
 //              200 JSON  |  502 {offline} {auth} {badResponse}  (never the agent's text)
 import os from "node:os";
 import { hostName } from "./services/host-view";
+import { sanitizeLogValue } from "./services/log-sanitize";
 import { agentLogsPathFromHubUrl, agentPathFromHubUrl } from "./agent-api";
 import type { HostEntry } from "./config";
 import { PIDECK_VERSION } from "./version";
@@ -200,7 +201,7 @@ export function createHostHub({
     s.checkedAt = now();
     if (out.kind === "ok") {
       const body = out.body as { version?: unknown; fixture?: unknown; protocolVersion?: unknown; platform?: { os?: unknown; kernel?: unknown; architecture?: unknown }; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown; paths?: unknown } };
-      seen(host.id, typeof body?.version === "string" ? body.version.slice(0, 32) : null);
+      seen(host.id, typeof body?.version === "string" ? sanitizeLogValue(body.version, 32) : null);
       s.history = body?.capabilities?.sample === true ? "ok" : "unsupported";
       s.logs = body?.capabilities?.logs === true;
       s.services = body?.capabilities?.services === true;
@@ -208,9 +209,9 @@ export function createHostHub({
       s.protocolVersion = body?.protocolVersion === 1 ? 1 : null;
       s.paths = Array.isArray(body?.capabilities?.paths) && body.capabilities.paths.some((p) => typeof p === "string");
       s.platform = {
-        os: typeof body?.platform?.os === "string" ? body.platform.os.slice(0, 80) : null,
-        kernel: typeof body?.platform?.kernel === "string" ? body.platform.kernel.slice(0, 120) : null,
-        architecture: typeof body?.platform?.architecture === "string" ? body.platform.architecture.slice(0, 40) : null,
+        os: typeof body?.platform?.os === "string" ? sanitizeLogValue(body.platform.os, 80) : null,
+        kernel: typeof body?.platform?.kernel === "string" ? sanitizeLogValue(body.platform.kernel, 120) : null,
+        architecture: typeof body?.platform?.architecture === "string" ? sanitizeLogValue(body.platform.architecture, 40) : null,
       };
     } else {
       // The status check is the authority: a timeout here does mean offline.

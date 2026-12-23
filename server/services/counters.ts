@@ -117,7 +117,11 @@ export function ratesBetween(prev: RawCounters | null, cur: RawCounters): Rates 
     x === null || y === null || x < 0 || y < 0 ? [null, null] : [x, y];
   const [dRead, dWrite] = pair(d(prev.disk?.readSectors, cur.disk?.readSectors), d(prev.disk?.writeSectors, cur.disk?.writeSectors));
   const [dRx, dTx] = pair(d(prev.net?.rxBytes, cur.net?.rxBytes), d(prev.net?.txBytes, cur.net?.txBytes));
-  const per = (x: number | null, scale: number) => (x === null ? null : Math.round((x * scale) / seconds));
+  // A rate the column cannot hold is not a real one: no value, instead of a failed insert.
+  const per = (x: number | null, scale: number) => {
+    const rate = x === null ? null : Math.round((x * scale) / seconds);
+    return rate !== null && rate <= INT4_MAX ? rate : null;
+  };
   return {
     cpu: prev.cpu && cur.cpu ? cpuPercentBetween(prev.cpu, cur.cpu) : null,
     diskReadKBs: per(dRead, 512 / 1024),
@@ -130,6 +134,9 @@ export function ratesBetween(prev: RawCounters | null, cur: RawCounters): Rates 
   };
 }
 
+/** Largest value of the integer columns the rates are stored in. */
+const INT4_MAX = 2_147_483_647;
+
 /** Structural check for an agent's sample (the hub trusts nothing it receives). */
 export function isRawCounters(x: unknown): x is RawCounters {
   if (!x || typeof x !== "object") return false;
@@ -141,8 +148,8 @@ export function isRawCounters(x: unknown): x is RawCounters {
     typeof o.sampledAt === "string" && Number.isFinite(Date.parse(o.sampledAt)) &&
     (o.bootId === null || typeof o.bootId === "string") &&
     pair(o.cpu, "total", "idle") && pair(o.disk, "readSectors", "writeSectors") && pair(o.net, "rxBytes", "txBytes") &&
-    (o.memory === null || (typeof o.memory === "object" && num((o.memory as Record<string, unknown>).percentage))) &&
-    (o.temperature === null || typeof o.temperature === "number") &&
-    (o.diskUsage === null || num(o.diskUsage))
+    (o.memory === null || (typeof o.memory === "object" && num((o.memory as Record<string, unknown>).percentage) && ((o.memory as { percentage: number }).percentage <= 100))) &&
+    (o.temperature === null || (typeof o.temperature === "number" && o.temperature >= -100 && o.temperature <= 250)) &&
+    (o.diskUsage === null || (num(o.diskUsage) && (o.diskUsage as number) <= 100))
   );
 }
