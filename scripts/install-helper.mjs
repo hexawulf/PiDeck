@@ -15,6 +15,7 @@
 //   login-body <pwfile> <out>    → writes {"password":…} to <out> with mode 0600
 //   db-dump <out>                → pg_dump -Fc of DATABASE_URL into <out> (mode 0600);
 //                                   the password goes to pg_dump in PGPASSWORD, never argv
+//   db-restore <dump>            → pg_restore --clean of such a dump into DATABASE_URL, same way
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -96,6 +97,53 @@ export async function setAdminPassword(client, pw, { force = false } = {}) {
   return "set";
 }
 
+// Query parameters of DATABASE_URL → libpq environment variables.
+const PG_PARAMS = {
+  host: "PGHOST", port: "PGPORT", options: "PGOPTIONS", application_name: "PGAPPNAME", connect_timeout: "PGCONNECT_TIMEOUT",
+  sslmode: "PGSSLMODE", sslrootcert: "PGSSLROOTCERT", sslcert: "PGSSLCERT", sslkey: "PGSSLKEY", sslcrl: "PGSSLCRL",
+  channel_binding: "PGCHANNELBINDING", target_session_attrs: "PGTARGETSESSIONATTRS",
+};
+
+/**
+ * DATABASE_URL as PG* variables for pg_dump and pg_restore, TLS settings
+ * included (dropping them would fall back to an unverified or plain connection).
+ * Throws on a TLS setting that has no counterpart.
+ */
+export function pgEnv(databaseUrl, base = process.env) {
+  const u = new URL(databaseUrl);
+  const env = {
+    ...base,
+    PGHOST: u.hostname.replace(/^\[|\]$/g, "") || "localhost",
+    PGPORT: u.port || "5432",
+    PGUSER: decodeURIComponent(u.username),
+    PGPASSWORD: decodeURIComponent(u.password),
+    PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, "")),
+  };
+  delete env.DATABASE_URL;
+  for (const [key, value] of u.searchParams) {
+    if (key === "ssl") env.PGSSLMODE ??= /^(true|1)$/.test(value) ? "require" : "disable";
+    else if (key === "sslmode") env.PGSSLMODE = value === "no-verify" ? "require" : value; // no-verify exists in node-postgres only
+    else if (PG_PARAMS[key]) env[PG_PARAMS[key]] = value;
+    else if (/^(ssl|gss|channel|require)/.test(key)) throw new Error(`DATABASE_URL parameter "${key}" cannot be passed to the PostgreSQL tools`);
+  }
+  return env;
+}
+
+function runPgTool(tool, args, env) {
+  const r = spawnSync(tool, args, { env, stdio: ["ignore", "inherit", "pipe"] });
+  if (r.error) fail(`${tool}: ${r.error.message} (install postgresql-client)`);
+  if (r.status !== 0) fail(`${tool} failed: ${String(r.stderr).trim().split("\n").pop()}`);
+}
+
+function toolEnv() {
+  if (!process.env.DATABASE_URL) fail("DATABASE_URL is not set");
+  try {
+    return pgEnv(process.env.DATABASE_URL);
+  } catch (e) {
+    return fail(e instanceof TypeError ? "DATABASE_URL is not a valid URL" : e.message);
+  }
+}
+
 async function main() {
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {
@@ -140,24 +188,22 @@ switch (cmd) {
   case "db-dump": {
     const out = args[0];
     if (!out) fail("usage: db-dump <out>");
-    if (!process.env.DATABASE_URL) fail("DATABASE_URL is not set");
-    const u = new URL(process.env.DATABASE_URL);
-    const env = {
-      ...process.env,
-      PGHOST: u.hostname || "localhost",
-      PGPORT: u.port || "5432",
-      PGUSER: decodeURIComponent(u.username),
-      PGPASSWORD: decodeURIComponent(u.password),
-      PGDATABASE: decodeURIComponent(u.pathname.replace(/^\//, "")),
-    };
-    delete env.DATABASE_URL;
+    const env = toolEnv();
     const fd = fs.openSync(out, "w", 0o600);
     fs.closeSync(fd);
-    const r = spawnSync("pg_dump", ["-Fc", "--no-owner", "-f", out], { env, stdio: ["ignore", "inherit", "pipe"] });
-    if (r.error) fail(`pg_dump: ${r.error.message} (install postgresql-client)`);
-    if (r.status !== 0) fail(`pg_dump failed: ${String(r.stderr).trim().split("\n").pop()}`);
+    runPgTool("pg_dump", ["-Fc", "--no-owner", "-f", out], env);
     fs.chmodSync(out, 0o600);
     console.log(`${fs.statSync(out).size}`);
+    break;
+  }
+  case "db-restore": {
+    const [dump] = args;
+    if (!dump || !fs.existsSync(dump)) fail("usage: db-restore <dump file>");
+    const env = toolEnv();
+    // A database name with "=" or "://" would be read as a connection string.
+    if (/=|:\/\//.test(env.PGDATABASE)) fail("unsupported database name");
+    runPgTool("pg_restore", ["--clean", "--if-exists", "--no-owner", "--dbname", env.PGDATABASE, dump], env);
+    console.log("restored");
     break;
   }
   default:
