@@ -105,7 +105,7 @@ services:
       PIDECK_BIND: "0.0.0.0"
       DATABASE_URL: postgres://pideck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/pideck
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (32+ chars)}
-      TRUST_PROXY: "1"                     # behind one reverse proxy
+      # TRUST_PROXY: "1"                   # default: one reverse proxy; with PIDECK_INSECURE_HTTP the default is none
       # PIDECK_INSECURE_HTTP: "1"          # plain-HTTP login on a trusted LAN only
       # PIDECK_HOSTS: pi5=http://192.0.2.10:5016,nas=http://192.0.2.20:5016
       # PIDECK_HOST_TOKEN_PI5: <token printed by the agent installer>

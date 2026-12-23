@@ -14,6 +14,7 @@
 //     (logout and password change end it at once).
 // No Express and no database here: the route passes both in.
 import { LIVE_PING_MS, liveTopicSpec, type LiveTopic } from "@shared/live-topics";
+import { sanitizeLogValue } from "./log-sanitize";
 
 export type LiveAnswer = { status: number; body: unknown };
 export type LiveSink = {
@@ -89,8 +90,17 @@ export function createLiveChannel({
     const backoff = feed.offline ? Math.min(OFFLINE_MAX_MS, liveTopicSpec(feed.topic).ms * 2 ** feed.offline) : 0;
     // due 0 = a tab that has no value yet: it doesn't wait out the backoff.
     const at = due === 0 ? 0 : Math.max(due, backoff ? (feed.last?.at ?? 0) + backoff : 0);
-    feed.timer = setTimeout(() => (feed.subs.size ? void run(feed) : drop(feed)), Math.max(0, at - now()));
+    feed.timer = setTimeout(() => (feed.subs.size ? start(feed) : drop(feed)), Math.max(0, at - now()));
     feed.timer.unref?.();
+  }
+
+  /** run() must never reject: an unhandled rejection ends the process. */
+  function start(feed: Feed) {
+    run(feed).catch((error: unknown) => {
+      log(`[live] ${feed.topic} stopped: ${sanitizeLogValue(error instanceof Error ? error.message : "unknown", 200)}`);
+      feed.reading = false;
+      drop(feed);
+    });
   }
 
   async function run(feed: Feed) {
@@ -101,6 +111,8 @@ export function createLiveChannel({
     const at = now();
     let guard: ReturnType<typeof setTimeout> | undefined;
     let answer: LiveAnswer;
+    let data: string;
+    const encode = (a: LiveAnswer) => JSON.stringify({ t: feed.topic, s: a.status, b: a.body ?? null });
     try {
       answer = await Promise.race([
         read(feed.host, feed.topic),
@@ -109,13 +121,14 @@ export function createLiveChannel({
           guard.unref?.();
         }),
       ]);
+      data = encode(answer); // inside the try: a body nested too deeply to encode throws
     } catch (error) {
-      log(`[live] ${feed.topic} failed: ${error instanceof Error ? error.message : "unknown"}`);
+      log(`[live] ${feed.topic} failed: ${sanitizeLogValue(error instanceof Error ? error.message : "unknown", 200)}`);
       answer = { status: 500, body: { message: "Failed to read this metric" } };
+      data = encode(answer);
     } finally {
       clearTimeout(guard);
     }
-    const data = JSON.stringify({ t: feed.topic, s: answer.status, b: answer.body ?? null });
     feed.last = { at, data, version: (feed.last?.version ?? 0) + (feed.last?.data === data ? 0 : 1) };
     const offline = answer.status === 502 && (answer.body as { offline?: unknown } | null)?.offline === true;
     feed.offline = offline ? Math.min(feed.offline + 1, 5) : 0;
@@ -123,7 +136,7 @@ export function createLiveChannel({
     // Half a second of slack, so a tab whose turn is "now" doesn't wait a whole extra tick.
     for (const sub of [...feed.subs]) if (sub.due <= now() + 500) deliver(feed, sub);
     if (answer.status === 200) {
-      for (const other of feeds.values()) if (other.host === feed.host && other.offline && other.subs.size) void run(other);
+      for (const other of feeds.values()) if (other.host === feed.host && other.offline && other.subs.size) start(other);
     }
     schedule(feed);
   }

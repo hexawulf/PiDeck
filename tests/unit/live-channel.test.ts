@@ -38,6 +38,17 @@ describe("live channel feeds", () => {
     return { ...f, leave };
   };
 
+  it("a body that cannot be encoded is an error answer, not an unhandled rejection (API-002)", async () => {
+    const body = { toJSON() { throw new RangeError("Maximum call stack size exceeded"); } };
+    const log = vi.fn();
+    const ch = createLiveChannel({ read: async () => ({ status: 200, body }), log });
+    const a = open(ch);
+    await settle();
+    expect(a.of("system/info")[0].data).toMatchObject({ t: "system/info", s: 500 });
+    expect(log).toHaveBeenCalledTimes(1);
+    a.leave();
+  });
+
   it("reads once per tick for any number of viewers, says 'same' when nothing changed, and stops without viewers", async () => {
     let v = 1;
     const read = vi.fn(async (): Promise<LiveAnswer> => ({ status: 200, body: { v } }));

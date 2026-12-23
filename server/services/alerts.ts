@@ -24,12 +24,15 @@ export type Alert = {
 };
 export type NewAlert = Omit<Alert, "id" | "resolvedAt">;
 
+/** Answer size of listRecent(): an agent with flapping services can make thousands of rows. */
+const MAX_RECENT = 1000;
+
 export interface AlertStore {
   listOpen(): Promise<Alert[]>;
   open(a: NewAlert): Promise<Alert>;
   update(id: number, message: string): Promise<void>;
   resolve(id: number, at: Date): Promise<void>;
-  /** Open alerts plus those resolved at or after `since`. */
+  /** Open alerts plus those resolved at or after `since`, oldest first, at most the newest MAX_RECENT. */
   listRecent(since: Date): Promise<Alert[]>;
   pruneResolved(before: Date): Promise<void>;
 }
@@ -74,8 +77,8 @@ export function diskMessage(value: number, threshold: number) {
 }
 
 async function lazy() {
-  const [{ alerts }, { and, eq, gte, isNull, isNotNull, lt, or, asc }] = await Promise.all([import("@shared/schema"), import("drizzle-orm")]);
-  return { db: getDb(), t: alerts, and, eq, gte, isNull, isNotNull, lt, or, asc };
+  const [{ alerts }, { and, eq, gte, isNull, isNotNull, lt, or, asc, desc }] = await Promise.all([import("@shared/schema"), import("drizzle-orm")]);
+  return { db: getDb(), t: alerts, and, eq, gte, isNull, isNotNull, lt, or, asc, desc };
 }
 const fromRow = (r: { id: number; hostId: string; type: string; severity: string; message: string; startedAt: Date; resolvedAt: Date | null }): Alert =>
   ({ ...r, type: r.type as AlertType, severity: r.severity as Severity });
@@ -99,8 +102,8 @@ export const pgAlertStore: AlertStore = {
     await db.update(t).set({ resolvedAt: at }).where(eq(t.id, id));
   },
   async listRecent(since) {
-    const { db, t, or, isNull, gte, asc } = await lazy();
-    return (await db.select().from(t).where(or(isNull(t.resolvedAt), gte(t.resolvedAt, since))).orderBy(asc(t.startedAt))).map(fromRow);
+    const { db, t, or, isNull, gte, desc } = await lazy();
+    return (await db.select().from(t).where(or(isNull(t.resolvedAt), gte(t.resolvedAt, since))).orderBy(desc(t.startedAt)).limit(MAX_RECENT)).map(fromRow).reverse();
   },
   async pruneResolved(before) {
     const { db, t, and, isNotNull, lt } = await lazy();

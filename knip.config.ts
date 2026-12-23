@@ -28,7 +28,6 @@ const config: KnipConfig = {
     "scripts/prune-dist.d.mts",
   ],
   ignoreBinaries: [
-    "pg_dump", // external system binary used by scripts/install-helper.mjs
     "shellcheck", // external linter invoked by the check:shell npm script
   ],
   // shadcn-generated components (client/src/components/ui/**) are never edited

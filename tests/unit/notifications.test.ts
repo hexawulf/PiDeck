@@ -350,3 +350,108 @@ describe("notifications adapters, dispatcher, dedupe, quiet windows, and secret 
     expect(scrubNotificationError(`header Bearer ${canary}`, canary)).not.toContain(canary);
   });
 });
+
+describe("notification hardening (audit 2026-12-23)", () => {
+  async function api() {
+    const store = memoryNotificationStore();
+    const dispatcher = createNotificationDispatcher({ store, loadQuietWindows: async () => [], send: async () => ({ ok: true, status: 200, error: null, retryable: false }) });
+    const app = express();
+    app.use(express.json());
+    registerNotificationRoutes(app, (_req, _res, next) => next(), { store, dispatcher });
+    const { port } = await startServer(app);
+    const call = (method: string, path: string, body?: unknown) =>
+      fetch(`http://${LOOP_V4}:${port}/api/notifications/channels${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? null : JSON.stringify(body) });
+    return { store, call };
+  }
+
+  it("keeps a saved secret for its receiver only (AUTHZ-001)", async () => {
+    const { store, call } = await api();
+    const { id } = await store.createChannel({ name: "ntfy", type: "ntfy", url: "https://ntfy.example.org/alerts", secret: "tk_canary", enabled: true }, new Date());
+    expect((await call("PUT", `/${id}`, { url: "https://evil.example.net/alerts" })).status).toBe(400);
+    expect((await call("PUT", `/${id}`, { type: "webhook" })).status).toBe(400);
+    expect(await store.getChannel(id)).toMatchObject({ url: "https://ntfy.example.org/alerts", type: "ntfy", secret: "tk_canary" });
+    expect((await call("PUT", `/${id}`, { name: "renamed", type: "ntfy", url: "https://ntfy.example.org/other", enabled: false })).status).toBe(200);
+    expect((await call("PUT", `/${id}`, { url: "https://new.example.net/alerts", secret: "tk_new" })).status).toBe(200);
+    expect((await call("PUT", `/${id}`, { url: "https://third.example.net/alerts", secret: null })).status).toBe(200);
+    const kuma = await store.createChannel({ name: "kuma", type: "kuma", url: "https://status.example.org/api/push/", secret: "push-canary", enabled: true }, new Date());
+    expect((await call("PUT", `/${kuma.id}`, { url: "https://evil.example.net/api/push/" })).status).toBe(400);
+  });
+
+  it("leaves an audit line for every channel change, without URL or secret (LOGGING-001)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { call } = await api();
+    const { channel } = (await (await call("POST", "", { name: "hook", type: "webhook", url: "https://hooks.example.org/T0KEN", secret: "canary" })).json()) as { channel: { id: number } };
+    await call("PUT", `/${channel.id}`, { enabled: false });
+    await call("POST", `/${channel.id}/test`);
+    await call("DELETE", `/${channel.id}`);
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[audit]"));
+    log.mockRestore();
+    expect(lines.map((l) => /action=(\w+)/.exec(l)?.[1])).toEqual(["create", "update", "test", "delete"]);
+    expect(lines[1]).toContain("fields=enabled");
+    expect(lines.join("\n")).not.toMatch(/T0KEN|canary/);
+  });
+
+  const alertOf = (id: number, hostId: string, severity: "warning" | "critical" = "warning") =>
+    ({ id, hostId, type: "service:x.service" as const, severity, message: "down", startedAt: new Date(), resolvedAt: null });
+
+  it("a flooding host cannot use up another host's notifications; what waited is sent later (LOGIC-002)", async () => {
+    let t = Date.parse("2026-12-23T10:00:00Z");
+    const store = memoryNotificationStore();
+    await store.createChannel({ name: "hook", type: "webhook", url: "https://hooks.example.org/a", secret: null, enabled: true }, new Date(t));
+    const got: string[] = [];
+    const d = createNotificationDispatcher({
+      store, now: () => new Date(t), loadQuietWindows: async () => [],
+      send: async (_u, i) => { got.push((JSON.parse(i.body) as { hostId: string }).hostId); return { ok: true, status: 200, error: null, retryable: false }; },
+    });
+    const flood = Array.from({ length: 60 }, (_, i) => alertOf(i + 1, "noisy"));
+    for (const a of flood) await d.dispatchAlert("opened", a);
+    await d.dispatchAlert("opened", alertOf(100, "nas", "critical"));
+    expect(got.filter((h) => h === "noisy")).toHaveLength(10);
+    expect(got).toContain("nas");
+    t += 61_000;
+    expect(await d.retryUndelivered(flood)).toBe(10); // its share for the next minute, no more
+    expect(await d.retryUndelivered([])).toBe(0); // resolved meanwhile: not worth a message
+    t += 61_000;
+    expect(await d.retryUndelivered(flood)).toBe(0);
+  });
+
+  it("an alert that could not be delivered is sent when the receiver is back (LOGIC-003)", async () => {
+    let up = false;
+    let calls = 0;
+    const store = memoryNotificationStore();
+    await store.createChannel({ name: "hook", type: "webhook", url: "https://hooks.example.org/a", secret: null, enabled: true }, new Date());
+    const d = createNotificationDispatcher({
+      store, loadQuietWindows: async () => [], logger: { info: () => {}, warn: () => {}, error: () => {} },
+      send: async () => { calls++; return { ok: up, status: up ? 200 : 400, error: up ? null : "down", retryable: false }; },
+    });
+    const open = [alertOf(1, "nas", "critical"), alertOf(2, "nas")];
+    for (const a of open) await d.dispatchAlert("opened", a);
+    calls = 0;
+    expect(await d.retryUndelivered(open)).toBe(0);
+    expect(calls).toBe(1); // a receiver that is down gets one attempt per round
+    up = true;
+    expect(await d.retryUndelivered(open)).toBe(2);
+    expect(await d.retryUndelivered(open)).toBe(0);
+    expect(store.deliveries.map((x) => x.status)).toEqual(["failed", "failed", "sent", "sent"]);
+  });
+
+  it("only global unicast IPv6 is public, and hidden IPv4 addresses are found (WEB-004)", () => {
+    expect(classifyIp(`::ffff:0:${LOOP_V4}`)).toBe("loopback");
+    for (const ip of ["64:ff9b:1::a00:1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:db8::1", "3fff::1", "100::1", "fec0::1", "4000::1", "5f00::1"]) {
+      expect(isIpAllowed(ip, { allowPrivate: true, allowLoopback: true }).allowed, ip).toBe(false);
+    }
+    for (const ip of ["2001:4860:4860::8888", "2606:4700:4700::1111", "2a00:1450:4001::1"]) expect(isIpAllowed(ip).allowed, ip).toBe(true);
+  });
+
+  it("sends an ntfy title that HTTP headers can carry, whatever the host label (WEB-003)", () => {
+    const channel = { id: 1, name: "n", type: "ntfy" as const, url: "https://ntfy.example.org/a", secret: null, enabled: true };
+    const title = (hostLabel: string) => getNotificationAdapter("ntfy").buildRequest(channel, {
+      event: "opened", alertId: 1, hostId: "nas", hostLabel, alertType: "disk", severity: "warning", message: "m", timestamp: "t" }).headers.Title;
+    expect(title("nas")).toBe("[PiDeck] Alert: nas (disk)");
+    const encoded = title("書斎 🖥".repeat(60));
+    expect(() => new Headers({ Title: encoded })).not.toThrow();
+    const text = Buffer.from(/^=\?UTF-8\?B\?(.+)\?=$/.exec(encoded)![1], "base64").toString("utf8");
+    expect(text.startsWith("[PiDeck] Alert: 書斎 🖥")).toBe(true);
+    expect(text).not.toContain("\ufffd");
+  });
+});

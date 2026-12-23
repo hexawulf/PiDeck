@@ -111,6 +111,7 @@ packages() {
 DATABASE_URL_VALUE=""
 write_env() {
   step ".env"
+  tighten_env
   local tmp="$TMP_DIR/env" added=() k v
   if [ -f "$ENV_FILE" ]; then cp "$ENV_FILE" "$tmp"
   elif [ -f "$APP_DIR/.env.example" ]; then
@@ -157,7 +158,15 @@ write_env() {
 # ── 6a. dependencies (npm ci before schema/password: they use node_modules) ──
 deps() {
   step "Dependencies"
-  qrun "npm ci" npm ci --no-audit --no-fund
+  # No package may run its own install script here (CI and the image do the same).
+  qrun "npm ci" npm ci --ignore-scripts --no-audit --no-fund
+  if [ "$DRY_RUN" = 1 ]; then return; fi
+  # bcrypt ships prebuilt binaries; on a platform without one, build only that package.
+  if ! node -e 'require("bcrypt")' 2>/dev/null; then
+    warn "no prebuilt bcrypt for this platform: building it"
+    qrun "npm rebuild bcrypt" npm rebuild bcrypt
+    node -e 'require("bcrypt")' || die "bcrypt does not load (see above)"
+  fi
 }
 
 # ── 6b. build ──────────────────────────────────────────────────────────
@@ -222,7 +231,7 @@ sudoers() {
     return
   fi
   local smart ufw apt nvme tmp="$TMP_DIR/pideck.sudoers" dest="$ETC/sudoers.d/pideck"
-  smart="$(tool_path smartctl)"; ufw="$(tool_path ufw)"; apt="$(tool_path apt-get)"; nvme="$(detect_nvme || true)"
+  smart="$(root_tool smartctl)"; ufw="$(root_tool ufw)"; apt="$(root_tool apt-get)"; nvme="$(detect_nvme || true)"
   [ -n "$apt" ] || apt=/usr/bin/apt-get
   local smart_line="# (no NVMe device or smartctl: no smartctl rule)" ufw_line="# (ufw not installed: no ufw rule)"
   [ -n "$smart" ] && [ -n "$nvme" ] && smart_line="$RUN_USER ALL=(root) NOPASSWD: $smart -a $nvme"

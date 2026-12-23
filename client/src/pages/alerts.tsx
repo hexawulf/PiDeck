@@ -2,10 +2,10 @@
 // windows, and the alert policy. One /api/alerts?host=all feed (live channel
 // topic "alerts"), the same data the toasts use.
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { Bell, CheckCircle2 } from "lucide-react";
-import { getQueryFn } from "@/lib/queryClient";
+import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
 import { useAllAlerts, alertText } from "@/hooks/use-alerts";
 import { useLive } from "@/live/use-live";
 import { useRefetch } from "@/hooks/useRefetch";
@@ -33,6 +33,10 @@ export default function AlertsPage() {
   const { data: alerts } = useAllAlerts();
   const overview = useOverview();
   const quiet = useQuietWindows();
+  const endQuiet = useMutation({
+    mutationFn: async (id: number) => apiRequest("DELETE", `/api/quiet-windows/${id}`),
+    onSettled: () => Promise.all(["/api/quiet-windows", "/api/overview", "/api/alerts?host=all"].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+  });
   // All locale/date formatting happens inside useMemo (render stays pure).
   const { open, recent, activeQuiet, labelOf, stateOf } = useMemo(() => {
     const fmt = (iso: string) =>
@@ -102,10 +106,20 @@ export default function AlertsPage() {
               <li key={w.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <span className="font-medium text-pi-text">{labelOf(w.hostId)}</span>
                 <span className="text-pi-text-muted">until {until}</span>
+                <button
+                  type="button"
+                  className="ml-auto rounded-md border border-pi-border px-3 py-1.5 text-xs font-medium text-pi-text hover:bg-pi-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent disabled:opacity-60"
+                  aria-label={`End the quiet window for ${labelOf(w.hostId)} now`}
+                  disabled={endQuiet.isPending}
+                  onClick={() => endQuiet.mutate(w.id)}
+                >
+                  End now
+                </button>
               </li>
             ))}
           </ul>
         )}
+        {endQuiet.isError && <p role="alert" className="mt-2 text-sm text-pi-error">Could not end the quiet window.</p>}
       </div>
 
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">

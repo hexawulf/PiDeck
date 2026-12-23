@@ -10,7 +10,7 @@ import fs from "fs";
 import path from "path";
 import express, { type Express, type Request, type Response } from "express";
 import helmet from "helmet";
-import { clientKey } from "./middleware/rateLimitLogin";
+import { clientKey, limitKey } from "./middleware/rateLimitLogin";
 import { sanitizeLogValue } from "./services/log-sanitize";
 
 const INLINE_SCRIPT_RE = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -170,7 +170,7 @@ export function createCspReportHandler(opts: CspReportHandlerOptions = {}) {
     }
     globalWindow.count += 1;
 
-    const ip = clientKey(req);
+    const ip = limitKey(clientKey(req));
     const existing = perIp.get(ip);
     const entry = existing && t <= existing.reset ? existing : { count: 0, reset: t + windowMs };
     entry.count += 1;

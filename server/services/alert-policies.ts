@@ -62,6 +62,12 @@ export async function createQuietWindow(input: { hostId?: string | undefined; du
   return row;
 }
 
+/** End a window now. False when there is none with this id. */
+export async function deleteQuietWindow(id: number): Promise<boolean> {
+  const { db, windows, eq } = await tables();
+  return (await db.delete(windows).where(eq(windows.id, id)).returning({ id: windows.id })).length > 0;
+}
+
 export async function pruneExpiredQuietWindows(at: Date): Promise<void> {
   const { db, windows, lte } = await tables();
   await db.delete(windows).where(lte(windows.endsAt, at));

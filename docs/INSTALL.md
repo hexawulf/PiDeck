@@ -80,7 +80,7 @@ Missing optional pieces don't break anything: their widgets show a calm
    only **append missing keys** and never change a value you set. Whenever
    the file changes, a timestamped `.env.bak.<ts>` is kept and a one-line
    `+added / -removed` summary is printed.
-6. **Dependencies**: `npm ci`.
+6. **Dependencies**: `npm ci --ignore-scripts` (no package runs its own install script on your host).
 7. **Schema**: `npm run db:migrate` ([migrations](#database-migrations-and-backups)).
    A fresh database gets every migration; a database from PiDeck ≤ 2.4 is
    recognised, its baseline is recorded without running any DDL, and only the
@@ -173,7 +173,11 @@ right for both examples.
 the login rate limit counts the real client address from
 `CF-Connecting-IP`. Leave it unset otherwise: without Cloudflare in front,
 that header is whatever the client sends, and trusting it would let anyone
-dodge the rate limit.
+dodge the rate limit. PiDeck therefore uses the header only when the request
+reached your proxy from a Cloudflare address, or from a Cloudflare Tunnel on
+the local network. Also let your origin accept web traffic from Cloudflare
+only (firewall allowlist, authenticated origin pulls or a tunnel): otherwise
+anyone who finds the origin address can go around Cloudflare's own protection.
 
 ### Plain LAN HTTP (`--lan-http`)
 
@@ -250,7 +254,10 @@ their full paths), for your user only:
 ```
 
 The file is checked with `visudo -cf` before it is installed (mode 0440,
-owned by root). Re-run with `--sudoers` after adding an NVMe drive or ufw.
+owned by root, and only tools in the system directories that root alone can
+change get a rule). The `apt-get upgrade` rule is close to full root access,
+because package scripts run as root: delete its two lines if you do not use
+Update System. Re-run with `--sudoers` after adding an NVMe drive or ufw.
 Use `--nvme-device /dev/nvme1` to pick another drive. The Update System
 button always asks for confirmation in the UI.
 
@@ -303,12 +310,15 @@ After editing `.env`, restart PiDeck (`pm2 restart pideck` or
 
 The update refuses to run on a checkout with local changes. It copies
 `dist/` to `~/backups/pideck-dist-<timestamp>`, then runs
-`git pull --ff-only` and `npm ci`. On a hub it then backs up and migrates
+`git pull --ff-only` and `npm ci --ignore-scripts`. It follows the branch the
+checkout is on, normally `main`, and does not check a release tag or a
+signature; for a fixed version, check out a tag, compare it with
+`git verify-tag`, and run the installer without `--update`. On a hub it then backs up and migrates
 the database ([below](#database-migrations-and-backups)), builds, restarts the
 service, runs the health check and prints the exact rollback command, like:
 
 ```bash
-cd ~/PiDeck && git reset --keep <previous> && npm ci && rm -rf dist \
+cd ~/PiDeck && git reset --keep <previous> && npm ci --ignore-scripts && rm -rf dist \
   && cp -a ~/backups/pideck-dist-<ts>/dist dist && pm2 restart pideck
 ```
 
@@ -336,8 +346,8 @@ recorded in `public.__drizzle_migrations`. The session table
    current build, and the installer prints the restore command, like:
 
 ```bash
-pg_restore --clean --if-exists --no-owner \
-  --dbname "$(sed -n 's/^DATABASE_URL=//p' .env)" ~/backups/pideck-db-<ts>.dump
+DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env)" \
+  node scripts/install-helper.mjs db-restore ~/backups/pideck-db-<ts>.dump
 ```
 
 The first 2.5 update of a 2.x database records its baseline (logged as
@@ -353,7 +363,7 @@ the hub starts while migrations are pending, it keeps serving, logs
 ./scripts/uninstall.sh --dry-run
 ./scripts/uninstall.sh            # remove the pm2 app / systemd unit and the sudoers file
 ./scripts/uninstall.sh --purge    # also drop the DB + role the installer created, delete .env and the password file
-./scripts/uninstall.sh --purge --purge-backups   # …and delete ~/backups/pideck-dist-*
+./scripts/uninstall.sh --purge --purge-backups   # …and delete ~/backups/pideck-dist-* and pideck-db-*.dump
 ```
 
 A plain uninstall keeps your data (database, `.env`, password file and
@@ -362,7 +372,9 @@ backups). `--purge` always asks you to type `purge`, even with `--yes`
 the database and role that `install.sh` itself created, as recorded in
 `~/.config/pideck/install-db`. A database or role that already existed, a
 `DATABASE_URL` you configured yourself, or a remote database is left alone.
-Backups are kept unless you add `--purge-backups`. The checkout itself is
+`--purge` also deletes the installer's copies of `.env` (`.env.bak.*`).
+Backups are kept unless you add `--purge-backups`; database dumps hold the
+password hashes and sessions, so delete them when you no longer need them. The checkout itself is
 never deleted.
 
 ## Add another machine (agent)
@@ -664,8 +676,11 @@ How it behaves:
 - **Redaction** happens on the agent, before anything leaves the host and
   before the filter runs: `Authorization:` header values, `Bearer …`
   tokens, values of keys ending in `password`, `passwd`, `passphrase`,
-  `token`, `secret` or `api_key`/`apikey` (after `=` or `:`, quoted values
-  whole), and the password in `scheme://user:password@host`. They show as
+  `token`, `secret`, `api_key`/`apikey`, `access_key`, `private_key`, `_pass`
+  or `pwd` (after `=`, `:` or `=>`, quoted values whole), `Cookie:` headers,
+  the password in `scheme://user:password@host`, private keys, and common
+  token shapes (GitHub, GitLab, Slack, AWS, JWT, Telegram bot and webhook
+  addresses). They show as
   `[REDACTED]` (highlighted in the UI, with a count). It is a safety net,
   not a guarantee: keep secrets out of logs where you can.
 - **Limits**: 200 lines by default, at most 2,000 lines and 1 MB per
@@ -838,7 +853,7 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose -f compose.demo.yaml logs hub | grep "admin password"
    ```
 
-   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a one-time generated admin password to container logs (never persisted in plaintext). Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
+   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a generated admin password once. It stays in the container log until the container is recreated (`docker compose up -d --force-recreate hub`), so change it under **Settings** after the first sign-in. Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
 
 2. **Standard hub + Postgres stack (`compose.yaml`):**
 
@@ -848,7 +863,7 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose up -d
    ```
 
-   Wait for `GET http://127.0.0.1:5006/healthz` to return `204`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `PIDECK_INSECURE_HTTP=1`. The PostgreSQL volume is mounted at `/var/lib/postgresql` (PostgreSQL 18+ images refuse a mount at `/var/lib/postgresql/data`).
+   Wait for `GET http://127.0.0.1:5006/healthz` to return `204`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `PIDECK_INSECURE_HTTP=1` and leave `TRUST_PROXY` unset (it is then off, so a client cannot choose its own address for the login limits). The PostgreSQL volume is mounted at `/var/lib/postgresql` (PostgreSQL 18+ images refuse a mount at `/var/lib/postgresql/data`).
 
 3. **Host telemetry overlay (`compose.host.yaml`):**
 

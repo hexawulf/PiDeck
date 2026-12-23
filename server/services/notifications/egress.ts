@@ -112,9 +112,11 @@ export function classifyIp(ip: string): IpClass {
     // IPv4-mapped ::ffff:a.b.c.d or IPv4-compatible ::a.b.c.d
     const isV4Mapped = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff;
     const isV4Compat = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0 && (g[6] !== 0 || g[7] > 1);
+    // IPv4-translated ::ffff:0:a.b.c.d (SIIT)
+    const isV4Translated = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0xffff && g[5] === 0;
     // NAT64 well-known prefix 64:ff9b::/96
     const isNat64 = g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
-    if (isV4Mapped || isV4Compat || isNat64) {
+    if (isV4Mapped || isV4Compat || isV4Translated || isNat64) {
       return classifyIpv4Parts((g[6] >> 8) & 0xff, g[6] & 0xff, (g[7] >> 8) & 0xff, g[7] & 0xff);
     }
     // 6to4 2002::/16 embeds IPv4 in g[1], g[2]
@@ -127,7 +129,11 @@ export function classifyIp(ip: string): IpClass {
     if ((g[0] & 0xfe00) === 0xfc00) return "private";
     // ff00::/8 multicast
     if ((g[0] & 0xff00) === 0xff00) return "multicast";
-    return "public";
+    // Teredo 2001::/32 hides an IPv4 address; 2001:db8::/32 and 3fff::/20 are documentation.
+    if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0x0db8)) return "reserved";
+    if (g[0] === 0x3fff && g[1] < 0x1000) return "reserved";
+    // Only 2000::/3 is global unicast; the rest (64:ff9b:1::/48, 100::/64, fec0::/10, …) is not public.
+    return (g[0] & 0xe000) === 0x2000 ? "public" : "reserved";
   }
   return "reserved";
 }

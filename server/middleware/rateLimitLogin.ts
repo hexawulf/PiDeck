@@ -1,4 +1,5 @@
 import net from 'net';
+import { isCloudflareEdge } from './cloudflare';
 import type { Request, Response, NextFunction } from 'express';
 import { trustCloudflare } from '../config';
 import { sanitizeLogValue } from '../services/log-sanitize';
@@ -11,19 +12,40 @@ const MAX_RATE_LIMIT_ENTRIES = 10_000;
  * The address the limit is counted against. CF-Connecting-IP only counts
  * with PIDECK_CLOUDFLARE=1 (see server/config.ts) and only when it parses as
  * a valid IP address; otherwise it's ignored and req.ip is used (which
- * honours TRUST_PROXY for X-Forwarded-For).
+ * honours TRUST_PROXY for X-Forwarded-For). The header also needs the right
+ * sender: a client that reaches the origin directly could put anything in it.
  */
 export function clientKey(
   req: Pick<Request, 'headers' | 'ip'>,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  if (trustCloudflare(env)) {
+  if (trustCloudflare(env) && isCloudflareEdge(req.ip)) {
     const cf = req.headers['cf-connecting-ip'];
     const value = Array.isArray(cf) ? cf[0] : cf;
     const trimmed = value?.trim();
     if (trimmed && net.isIP(trimmed) !== 0) return trimmed;
   }
   return req.ip || 'unknown';
+}
+
+/**
+ * What the limits count: the address, or for IPv6 its /64 network, because one
+ * customer usually has at least a whole /64 to pick addresses from. Logs keep
+ * the full address (clientKey).
+ */
+export function limitKey(address: string): string {
+  if (net.isIPv4(address) || !net.isIPv6(address)) return address;
+  const plain = address.split('%')[0];
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(plain);
+  if (mapped) return mapped[1];
+  const [head, tail] = plain.split('::');
+  const left = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const right = tail ? tail.split(':') : [];
+    const width = (groups: string[]) => groups.reduce((n, g) => n + (g.includes('.') ? 2 : 1), 0);
+    left.push(...Array<string>(Math.max(0, 8 - width(left) - width(right))).fill('0'), ...right);
+  }
+  return `${left.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
 }
 
 export function createRateLimitLogin(opts?: {
@@ -49,8 +71,9 @@ export function createRateLimitLogin(opts?: {
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
     const ip = clientKey(req);
+    const key = limitKey(ip);
     const now = nowFn();
-    const existing = bucket.get(ip);
+    const existing = bucket.get(key);
     const entry = existing ?? { count: 0, reset: now + windowMs };
     if (now > entry.reset) {
       entry.count = 0;
@@ -58,12 +81,12 @@ export function createRateLimitLogin(opts?: {
     }
     entry.count += 1;
     if (existing) {
-      bucket.delete(ip);
+      bucket.delete(key);
     } else if (bucket.size >= maxEntries) {
       const oldest = bucket.keys().next().value;
       if (oldest !== undefined) bucket.delete(oldest);
     }
-    bucket.set(ip, entry);
+    bucket.set(key, entry);
     if (entry.count > maxAttempts) {
       warn(
         `[audit] rate-limit result=429 ip=${sanitizeLogValue(ip, 64)} path=${sanitizeLogValue((req.originalUrl || req.path || '').split('?')[0], 120)}`,

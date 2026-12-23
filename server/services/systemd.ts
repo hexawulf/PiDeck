@@ -16,6 +16,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import { intSetting } from "../config";
+import { sanitizeLogValue } from "./log-sanitize";
 import { isUnitName, parseUnitRef } from "./unit-name";
 
 const SERVICE_PROPS = [
@@ -317,8 +318,8 @@ export function parseCompactServices(x: unknown): CompactService[] | null {
     if (typeof o.unit !== "string" || !isUnitName(o.unit) || typeof o.health !== "string" || !HEALTHS.has(o.health)) continue;
     out.push({
       unit: o.unit, user: o.user === true, health: o.health as Health, listed: o.listed === true,
-      state: typeof o.state === "string" ? o.state.slice(0, 32) : null,
-      since: typeof o.since === "string" && Number.isFinite(Date.parse(o.since)) ? o.since : null,
+      state: typeof o.state === "string" ? sanitizeLogValue(o.state, 32) : null,
+      since: typeof o.since === "string" && Date.parse(o.since) >= 0 && Date.parse(o.since) <= Date.now() + 86_400_000 ? o.since : null,
     });
   }
   return out;

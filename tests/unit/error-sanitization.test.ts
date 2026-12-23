@@ -69,3 +69,26 @@ describe("error handling hygiene (LOGGING-002)", () => {
     expect(logged).toHaveLength(1);
   });
 });
+
+describe("4xx logging (API-001)", () => {
+  const send = (handler: ReturnType<typeof createErrorHandler>, err: unknown) =>
+    handler(err, { path: "/api/auth/login", method: "POST", ip: "203.0.113.9", headers: {} } as unknown as Request, makeRes() as unknown as Response, () => {});
+  const parseError = () =>
+    Object.assign(new SyntaxError("Unexpected token"), { status: 400, type: "entity.parse.failed", body: `{"password":"${"hunter2"}-plain"` });
+
+  it("never logs the request body of a malformed request", () => {
+    const logged: unknown[] = [];
+    send(createErrorHandler((e) => logged.push(e)), parseError());
+    expect(logged).toEqual(["[http] 400 POST /api/auth/login type=entity.parse.failed ip=203.0.113.9"]);
+  });
+
+  it("stops logging a client that keeps sending them, but still logs server errors", () => {
+    const logged: unknown[] = [];
+    const handler = createErrorHandler((e) => logged.push(e));
+    for (let i = 0; i < 500; i++) send(handler, parseError());
+    expect(logged.length).toBeLessThanOrEqual(10);
+    const before = logged.length;
+    send(handler, new Error("db down"));
+    expect(logged).toHaveLength(before + 1);
+  });
+});

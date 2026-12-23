@@ -1,6 +1,7 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "@shared/zod";
 import { LOG_SOURCE_ID_RE } from "../agent-api";
+import { auditActor } from "./auth";
 import type { HostHub } from "../hosts";
 import type { AlertManager } from "../services/alerts";
 import type { LastSample } from "../runtime";
@@ -52,6 +53,7 @@ export function registerDiagnosticRoutes(
       const sample = runtime.lastSample.get(hostId) ?? null;
       const { text } = createDiagnosticBundle({ host, alerts, sample, generatedAt: new Date(nowMs), hours, logLines: rawLogs?.lines, logSource: rawLogs?.source, logsTruncated: rawLogs?.truncated });
       if (Buffer.byteLength(text, "utf8") > DIAGNOSTIC_MAX_BYTES) return res.status(413).json({ message: "Diagnostic bundle exceeds the byte limit" });
+      console.log(`[audit] diagnostic-bundle host=${hostId} logs=${includeLogs} result=ok ${auditActor(req)}`);
       res.setHeader("Content-Disposition", `attachment; filename="pideck-diagnostic-${hostId}.json"`);
       res.type("application/json").send(text);
     } catch (error) {

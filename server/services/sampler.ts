@@ -28,6 +28,7 @@ import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from ".
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
 import { hubNotifications } from "./notifications";
+import { errorText } from "./log-sanitize";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
@@ -78,7 +79,7 @@ export function createSampler({
       }
       return ran ? "ran" : "locked";
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       if (msg !== lastError) logger.error("[sampler] tick failed:", msg);
       lastError = msg;
       return "failed";
@@ -132,6 +133,9 @@ const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
     p.then((v) => resolve(v), () => resolve(fallback)).finally(() => clearTimeout(t));
   });
 
+/** Service alerts per host (PIDECK_SERVICES lists a handful): caps what one agent can create. */
+const MAX_LISTED_SERVICES = 100;
+
 export type TickDeps = {
   runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays">>;
   history?: Pick<HistoryStore, "insert" | "prune" | "latestPerHost">;
@@ -146,7 +150,7 @@ export type TickDeps = {
   loadAlertPolicy?: typeof getAlertPolicy;
   pruneQuietWindows?: typeof pruneExpiredQuietWindows;
   inventoryStore?: InventoryStore;
-  /** 3.2: mirror the open-alert state to Uptime Kuma push channels once per tick. */
+  /** Once per tick: mirror the open alerts to Uptime Kuma push channels (3.2) and send what could not be sent before. */
   pushAlertState?: (open: Alert[], labelOf: (hostId: string) => string) => Promise<unknown>;
 };
 
@@ -165,7 +169,10 @@ export function createSampleTick({
   loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
   pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
   inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
-  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : (open, labelOf) => hubNotifications().pushState(open, labelOf),
+  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : async (open, labelOf) => {
+    const notifications = hubNotifications();
+    await Promise.all([notifications.pushState(open, labelOf), notifications.retryUndelivered(open)]);
+  },
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
@@ -245,6 +252,7 @@ export function createSampleTick({
     for (const s of services) {
       if (!s.listed) continue;
       const type = serviceAlertType(s.unit, s.user);
+      if (listedTypes.size >= MAX_LISTED_SERVICES) break;
       listedTypes.add(type);
       const key = `${p.id}\u0000${type}`;
       if (s.health === "ok") {
@@ -259,10 +267,14 @@ export function createSampleTick({
       const startedAt = s.since && Date.parse(s.since) <= since ? new Date(s.since) : new Date(since);
       await alerts.evaluate(p.id, type, overdue ? true : null, { severity: s.health === "fail" ? "critical" : "warning", message: serviceMessage(s), startedAt });
     }
-    // A unit taken off the list: its open alert resolves.
+    // A unit taken off the list: forget since when it was down…
+    const prefix = `${p.id}\u0000`;
+    for (const key of serviceDownSince.keys()) {
+      if (key.startsWith(prefix) && !listedTypes.has(key.slice(prefix.length))) serviceDownSince.delete(key);
+    }
+    // …and resolve its open alert.
     for (const a of alerts.openAlerts(p.id)) {
       if (a.type.startsWith("service:") && !listedTypes.has(a.type)) {
-        serviceDownSince.delete(`${p.id}\u0000${a.type}`);
         await alerts.evaluate(p.id, a.type, false, { severity: a.severity, message: "" });
       }
     }
@@ -332,7 +344,21 @@ export function createSampleTick({
     }
 
     return withLock(async () => {
-      await history.insert(points);
+      // One host's bad data must not cost the others their history or alerts:
+      // store and evaluate per host, and report the failures at the end.
+      const problems: string[] = [];
+      const attempt = async (what: string, fn: () => Promise<unknown>) => {
+        try {
+          await fn();
+          return true;
+        } catch (err) {
+          problems.push(`${what}: ${errorText(err)}`);
+          return false;
+        }
+      };
+      await history.insert(points).catch(async () => {
+        for (const p of points) await attempt(`history of ${p.hostId}`, () => history.insert([p]));
+      });
       if (!rollupsBackfilled) {
         await rollups.backfill();
         rollupsBackfilled = true;
@@ -345,13 +371,16 @@ export function createSampleTick({
       await rollups.prune(new Date(t - rollupKeepDays * 86_400_000));
       await alerts.pruneResolved(new Date(t - keepMs));
       await pruneQuietWindows(new Date(t));
-      await recordInventorySnapshots(inventory, inventoryStore, new Date(t));
+      await recordInventorySnapshots(inventory, inventoryStore, new Date(t)).catch(async () => {
+        for (const row of inventory) await attempt(`inventory of ${row.hostId}`, () => recordInventorySnapshots([row], inventoryStore, new Date(t)));
+      });
       await inventoryStore.prune(new Date(t - INVENTORY_RETENTION_MS));
-      for (const p of polls) await evaluateAlerts(p, t, policy);
+      for (const p of polls) await attempt(`alerts of ${p.id}`, () => evaluateAlerts(p, t, policy));
       // Inside the lock, so only one hub pushes; not awaited, so a slow Kuma never delays the tick.
       void pushAlertState(alerts.openAlerts(), (id) => byHost.get(id)?.label ?? id).catch((err: unknown) => {
         logger.warn(`[sampler] Kuma state push failed: ${err instanceof Error ? err.message : "unknown"}`);
       });
+      if (problems.length) throw new Error(problems.join("; "));
     });
   };
 }

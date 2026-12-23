@@ -25,7 +25,7 @@ per the homelab standard. No cloud session needed.
 2. **Logs for cloud hosts:** not in 2.7.0 — metrics, history and alerts only;
    remote logs opt-in per host later (TODOS.md).
 3. ~~51821/udp open to any address?~~ **Decided 2026-09-30: pinned.** The
-   Taipei WAN IP is a static Chunghwa Telecom address, `122.116.150.249`:
+   hub site has a static address:
    VPS ufw (and any provider firewall) allows `51821/udp` from it only.
 4. pi-media and the NAS stay on the LAN (decided 2026-09-29).
 
@@ -83,7 +83,7 @@ per the homelab standard. No cloud session needed.
 - [x] `wg-quick@wg-pideck` enabled; no inbound ufw rule.
 
 ### 3. Per VPS — done (vps-west, vps-edge, vps-web in that order)
-- [x] `wireguard-tools`; key pair; `wg-pideck.conf`; ufw `51821/udp` from `122.116.150.249` only.
+- [x] `wireguard-tools`; key pair; `wg-pideck.conf`; ufw `51821/udp` from the hub site only.
 - [x] `wg-quick@wg-pideck` up + enabled; ping both ways (vps-west ~257 ms, vps-edge ~60, vps-web ~64).
 - [x] vps-west: `wg0` unchanged (config checksum, port, handshake, remote-site ping).
 - [x] Agents on `10.20.0.x:5016`, `--after`, `--memory-max` (vps-west 160M built locally;

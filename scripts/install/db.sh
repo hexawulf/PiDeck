@@ -106,8 +106,8 @@ db_backup() {
 
 restore_hint() {
   [ -n "$DB_DUMP" ] || return 0
-  info "Restore the database from before this update, if needed:"
-  info "  cd $APP_DIR && pg_restore --clean --if-exists --no-owner --dbname \"\$(sed -n 's/^DATABASE_URL=//p' .env)\" $DB_DUMP"
+  info "Restore the database from before this update, if needed (before any git reset, with PiDeck stopped):"
+  info "  cd $APP_DIR && DATABASE_URL=\"\$(sed -n 's/^DATABASE_URL=//p' .env)\" node scripts/install-helper.mjs db-restore $DB_DUMP"
 }
 
 # ── 5. admin password ──────────────────────────────────────────────────

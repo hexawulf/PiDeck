@@ -35,7 +35,7 @@ PiDeck uninstaller — scripts/uninstall.sh [options]
               existed is left alone), delete .env and any legacy admin password file.
               Always asks you to type "purge"; for scripts, set
               PIDECK_PURGE_CONFIRM=purge instead.
-  --purge-backups  with --purge: also delete ~/backups/pideck-dist-*
+  --purge-backups  with --purge: also delete ~/backups/pideck-dist-* and the database dumps (pideck-db-*.dump)
   -h, --help  this help
 EOF
 }
@@ -154,7 +154,7 @@ if [ "$PURGE" = 1 ]; then
   info "- PURGE: drop only the database/role install.sh created (per $DB_MARKER; sudo -u postgres)"
   info "- PURGE: delete $ENV_FILE, $CONFIG_DIR"
   if [ "$PURGE_BACKUPS" = 1 ]; then info "- PURGE: delete $HOME/backups/pideck-dist-*"
-  else info "- keep: $HOME/backups (add --purge-backups to delete pideck-dist-*)"; fi
+  else info "- keep: $HOME/backups (add --purge-backups to delete pideck-dist-* and pideck-db-*.dump)"; fi
 else
   info "- keep: database, $ENV_FILE, $CONFIG_DIR, $HOME/backups (use --purge to remove)"
 fi
@@ -260,14 +260,20 @@ if [ "$PURGE" = 1 ]; then
       (cd /tmp && printf '%s' "$sql" | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 >/dev/null)
     fi
   fi
-  [ -e "$ENV_FILE" ] && run "delete $ENV_FILE" rm -f "$ENV_FILE"
+  # The installer's own copies hold the same secrets.
+  for f in "$ENV_FILE" "$ENV_FILE".bak.*; do
+    if [ -e "$f" ]; then run "delete $f" rm -f "$f"; fi
+  done
   [ -e "$CONFIG_DIR" ] && run "delete $CONFIG_DIR" rm -rf "$CONFIG_DIR"
   if [ "$PURGE_BACKUPS" = 1 ]; then
-    for d in "$HOME"/backups/pideck-dist-*; do
+    for d in "$HOME"/backups/pideck-dist-* "$HOME"/backups/pideck-db-*.dump; do
       if [ -e "$d" ]; then run "delete $d" rm -rf "$d"; fi
     done
   else
     info "kept $HOME/backups/pideck-dist-* (use --purge-backups to delete them)"
+    for d in "$HOME"/backups/pideck-db-*.dump; do
+      if [ -e "$d" ]; then warn "kept $d: a database dump with password hashes and sessions"; fi
+    done
   fi
 fi
 

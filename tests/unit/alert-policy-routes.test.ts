@@ -7,12 +7,13 @@ vi.mock("../../server/services/alert-policies", () => ({
   getAlertPolicy: vi.fn(async () => ({ temperatureThreshold: 70, temperatureResolveAt: 67, temperatureOpenSamples: 2, diskThreshold: 90, diskResolveAt: 85, diskOpenSamples: 2 })),
   saveAlertPolicy: vi.fn(async (value) => value),
   activeQuietWindows: vi.fn(async () => []),
+  deleteQuietWindow: vi.fn(async (id: number) => id === 7),
   createQuietWindow: vi.fn(async ({ hostId, durationMinutes }, at) => ({ id: 1, hostId: hostId ?? null, startsAt: at, endsAt: new Date(at.getTime() + durationMinutes * 60_000) })),
 }));
 
 import { requireSameOrigin } from "../../server/middleware/sameOrigin";
 import { registerAlertPolicyRoutes } from "../../server/routes/alert-policies";
-import { createQuietWindow, saveAlertPolicy } from "../../server/services/alert-policies";
+import { createQuietWindow, deleteQuietWindow, saveAlertPolicy } from "../../server/services/alert-policies";
 
 let server: Server;
 let base = "";
@@ -48,6 +49,15 @@ describe("alert policy and quiet-window routes", () => {
     expect(valid.status).toBe(200);
     expect(await valid.json()).toEqual(validBody);
     expect(saveAlertPolicy).toHaveBeenCalledWith(validBody);
+  });
+
+  it("ends a quiet window early (LOGIC-004)", async () => {
+    expect((await send("/api/quiet-windows/7", "DELETE", undefined, base, false)).status).toBe(401);
+    expect((await send("/api/quiet-windows/7", "DELETE", undefined, "https://attacker.example")).status).toBe(403);
+    expect((await send("/api/quiet-windows/7x", "DELETE")).status).toBe(400);
+    expect(deleteQuietWindow).not.toHaveBeenCalled();
+    expect((await send("/api/quiet-windows/8", "DELETE")).status).toBe(404);
+    expect((await send("/api/quiet-windows/7", "DELETE")).status).toBe(200);
   });
 
   it("bounds quiet-window duration and accepts only configured hosts", async () => {

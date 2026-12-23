@@ -271,5 +271,8 @@ describe("compact form (sample)", () => {
     expect(parseCompactServices([{ unit: "a b", health: "ok" }, { unit: "x", health: "weird" }, null, { unit: "ok", health: "warn", since: "nope" }]))
       .toEqual([{ unit: "ok", user: false, health: "warn", listed: false, state: null, since: null }]);
     expect(parseCompactServices(undefined)).toBeNull();
+    // Text and dates PostgreSQL refuses (API-003).
+    expect(parseCompactServices([{ unit: "x.service", health: "fail", state: "a\u0000b", since: "-271821-04-20T00:00:00.000Z" }]))
+      .toMatchObject([{ state: "a b", since: null }]);
   });
 });

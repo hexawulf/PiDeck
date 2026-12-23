@@ -8,7 +8,13 @@ import { notifyEgressOptions, sendPinnedNotificationRequest, type EgressPolicyOp
 import { pgNotificationStore, scrubNotificationError, type NotificationStore } from "./store";
 
 export const MAX_ATTEMPTS = 3;
+/** Messages per minute and channel for one host; all hosts together get CHANNEL_FACTOR times that. */
 export const DEFAULT_RATE_LIMIT_PER_MIN = 10;
+const CHANNEL_FACTOR = 3;
+/** Messages that could not be sent are tried again this often (one try per sampler tick), then given up. */
+const MAX_RETRY_TICKS = 30;
+const MAX_WAITING = 200;
+const MAX_WAITING_PER_HOST = 20;
 const DEFAULT_RETRY_DELAYS_MS = [300, 900];
 
 export type DispatcherOptions = {
@@ -38,19 +44,29 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
   const maxPerMinute = opts.maxPerMinute ?? DEFAULT_RATE_LIMIT_PER_MIN;
   const logger = opts.logger ?? console;
 
-  // Per-channel sliding window of delivery timestamps (ms) for rate limiting.
-  const recentSends = new Map<number, number[]>();
+  // Per-channel sliding window of deliveries for rate limiting. Each host has
+  // its own share, so one noisy host cannot use up the budget of the others.
+  const recentSends = new Map<number, { at: number; hostId: string }[]>();
 
-  function allowChannelSend(channelId: number, t: number): boolean {
-    const cutoff = t - 60_000;
-    const list = (recentSends.get(channelId) ?? []).filter((ts) => ts > cutoff);
-    if (list.length >= maxPerMinute) {
-      recentSends.set(channelId, list);
-      return false;
-    }
-    list.push(t);
+  function allowChannelSend(channelId: number, hostId: string, t: number): boolean {
+    const list = (recentSends.get(channelId) ?? []).filter((s) => s.at > t - 60_000);
     recentSends.set(channelId, list);
+    if (list.length >= maxPerMinute * CHANNEL_FACTOR || list.filter((s) => s.hostId === hostId).length >= maxPerMinute) return false;
+    list.push({ at: t, hostId });
     return true;
+  }
+
+  // Alert messages that were rate limited or failed, until they are sent.
+  type Waiting = { channelId: number; payload: NotificationPayload; tries: number };
+  const waiting = new Map<string, Waiting>();
+  let retrying = false;
+  const waitingKey = (channelId: number, p: NotificationPayload) => `${channelId}|${p.alertId}|${p.event}`;
+
+  function keepForRetry(channelId: number, payload: NotificationPayload) {
+    const key = waitingKey(channelId, payload);
+    if (waiting.has(key)) return;
+    const ofHost = [...waiting.values()].filter((w) => w.payload.hostId === payload.hostId).length;
+    if (waiting.size < MAX_WAITING && ofHost < MAX_WAITING_PER_HOST) waiting.set(key, { channelId, payload, tries: 0 });
   }
 
   type DeliverOptions = {
@@ -73,7 +89,7 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
     channel: NotificationChannelRow,
     payload: NotificationPayload,
     options: DeliverOptions = {},
-  ): Promise<{ row: NotificationDeliveryRow | null; ok: boolean }> {
+  ): Promise<{ row: NotificationDeliveryRow | null; ok: boolean; limited?: boolean }> {
     const at = now();
 
     if (!options.skipDedupe && payload.alertId !== null && (payload.event === "opened" || payload.event === "resolved")) {
@@ -100,7 +116,8 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       }
     }
 
-    if (!options.skipRateLimit && !allowChannelSend(channel.id, at.getTime())) {
+    if (!options.skipRateLimit && !allowChannelSend(channel.id, payload.hostId, at.getTime())) {
+      if (options.shouldRecord && !options.shouldRecord(false)) return { row: null, ok: false, limited: true };
       const row = await store.recordDelivery({
         channelId: channel.id,
         alertId: payload.alertId,
@@ -110,7 +127,7 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
         status: "rate_limited",
         httpStatus: null,
         attempts: 0,
-        error: `Rate limit exceeded (max ${maxPerMinute}/min per channel)`,
+        error: `Rate limit exceeded (max ${maxPerMinute}/min per host and channel)`,
         createdAt: at,
       });
       return { row, ok: false };
@@ -162,6 +179,27 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
     return { row, ok: lastResult.ok };
   }
 
+  async function retryRound(openIds: ReadonlySet<number>): Promise<number> {
+    const channels = new Map((await store.listChannels()).filter((c) => c.enabled).map((c) => [c.id, c]));
+    const order = [...waiting].sort(([, a], [, b]) => Number(b.payload.severity === "critical") - Number(a.payload.severity === "critical"));
+    const down = new Set<number>();
+    let sent = 0;
+    for (const [key, w] of order) {
+      const channel = channels.get(w.channelId);
+      const stale = w.payload.event === "opened" && !openIds.has(w.payload.alertId ?? -1);
+      if (!channel || stale || ++w.tries > MAX_RETRY_TICKS) {
+        waiting.delete(key);
+        continue;
+      }
+      if (down.has(w.channelId)) continue;
+      const { row, ok, limited } = await deliver(channel, w.payload, { shouldRecord: (success) => success });
+      if (ok || row?.status === "suppressed") waiting.delete(key);
+      else if (!limited) down.add(w.channelId); // this receiver is down: one attempt per round is enough
+      if (ok) sent += 1;
+    }
+    return sent;
+  }
+
   // Kuma channels: last pushed state per channel, to record history only on a change.
   const kumaLast = new Map<number, { status: "up" | "down"; alertKeys: string; ok: boolean }>();
 
@@ -182,13 +220,31 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       };
       const results = await Promise.all(
         channels.map((ch) =>
-          deliverToChannel(ch, payload).catch((err) => {
+          deliver(ch, payload).then(({ row }) => {
+            if (row?.status === "rate_limited" || row?.status === "failed") keepForRetry(ch.id, payload);
+            return row;
+          }).catch((err) => {
             logger.error(`[notifications] channel=${ch.id} unexpected error:`, scrubNotificationError(err instanceof Error ? err.message : "unknown", ch.secret));
             return null;
           }),
         ),
       );
       return results.filter((r): r is NotificationDeliveryRow => r !== null);
+    },
+
+    /**
+     * Send what could not be sent before (called once per sampler tick), critical
+     * alerts first. An "opened" message whose alert is no longer open is dropped.
+     * Only a success adds a delivery row; the first failure already has one.
+     */
+    async retryUndelivered(open: readonly Pick<Alert, "id">[]): Promise<number> {
+      if (waiting.size === 0 || retrying) return 0;
+      retrying = true;
+      try {
+        return await retryRound(new Set(open.map((a) => a.id)));
+      } finally {
+        retrying = false;
+      }
     },
 
     async sendTest(channelId: number): Promise<NotificationDeliveryRow | null> {

@@ -32,7 +32,7 @@ can join later with the same LAN agent pattern.
 | pi-media | agent 2.5.0, LAN `192.0.2.20:5016`, ufw 5016 only from `.102`. Node 24.21, 8 GB (3.8 GB avail), agent RSS ~95 MB. pi in `adm`, `docker` (not `systemd-journal`). Docker/podman nets `10.88.0–6.0/24` |
 | vps-edge | DO SGP1 `198.51.100.13`, **x86_64, Ubuntu 24.04.5**, Node 24.21, **2 GB with only ~590 MB available** (RELAY, Mastodon poster). No docker, no WireGuard. ufw: 22/80/443 only. pi only in `sudo`, `users`. DO nets `10.201.0.0/20`, `10.202.0.0/16` |
 | vps-west | Hetzner FSN1 `198.51.100.14`, x86_64, Ubuntu 26.04.1, Node 24.21, 4 GB (2.1 GB avail). **`wg0` = remote-site tunnel `10.30.0.2/24`** (must stay untouched). No docker. ufw: 22 only. pi only in `sudo`, `users` |
-| nas | Synology NAS `192.0.2.30`, x86_64 (J4125), **DSM 7.4.1-90080** (vault notes say 7.3: stale), 20 GB (17 GB avail). **Node.js v22.22.3 package** (`/var/packages/Node.js_v22/target/usr/local/bin/{node,npm}`), no git, no ufw (DSM firewall / iptables), no systemd services for us (DSM Task Scheduler). Docker via Container Manager (`/usr/local/bin/docker`, root). CPU temp only in **hwmon** (`/sys/class/hwmon/hwmon0`, `coretemp`, `temp1_input` = package), **no `thermal_zone0`**. Logs: `/var/log/messages`; Dozzle `:9816` and cAdvisor `:9818` already run. SSH: root, port 60535, key `id_ed25519_hex` (`sshmr` alias) |
+| nas | Synology NAS `192.0.2.30`, x86_64 (J4125), **DSM 7.4.1-90080** (vault notes say 7.3: stale), 20 GB (17 GB avail). **Node.js v22.22.3 package** (`/var/packages/Node.js_v22/target/usr/local/bin/{node,npm}`), no git, no ufw (DSM firewall / iptables), no systemd services for us (DSM Task Scheduler). Docker via Container Manager (`/usr/local/bin/docker`, root). CPU temp only in **hwmon** (`/sys/class/hwmon/hwmon0`, `coretemp`, `temp1_input` = package), **no `thermal_zone0`**. Logs: `/var/log/messages`; Dozzle `:9816` and cAdvisor `:9818` already run. |
 | Code | Temperature: `thermal_zone0` → vcgencmd → `sensors` (none works on DSM). Agent `capabilities.logs: false`; local logs: `server/routes/hostLogs.ts` (`/`, `/:id`, `/:id/follow`), `server/routes/rasplogs.ts`, filters in `server/services/log-filter.ts` (plain text default, `/…/` regex, ReDoS-guarded). Server build is `--packages=external` (agent needs `node_modules`, `npm ci --omit=dev` works without dev deps) |
 
 ## Track A — NAS as a host
@@ -42,14 +42,13 @@ can join later with the same LAN agent pattern.
   with the NAS's Node 22 npm (x86_64 native deps build there).
 - Run as **user `pi`** (decided): DSM admin, member of `docker`
   (socket `root:docker 660`), so Docker widgets and Docker logs work without
-  root. Checked 2026-09-29 as `zk` (via `su` from the root session): `docker
+  root. Checked 2026-09-29 as that user: `docker
   ps` lists all 11 containers, `docker logs` works, hwmon temperature and the
   NAS's Node 22 work; `/var/log/messages` (`system:log 660`) is **not**
   readable (see Decisions). SMART/NVMe need root → "not available" (the NAS
   report covers them). Being in `docker` is root-equivalent on the NAS, so the
   agent code must only ever issue read-only Docker API calls.
-- SSH to the NAS: root key only (`PasswordAuthentication no`, `zk` has no
-  `~/.ssh`). Nothing about that changes in this phase; the agent needs no SSH.
+- The agent needs no SSH access to the NAS.
 - Start at boot: DSM **Task Scheduler → Triggered task → Boot-up** running a
   small start script (operator creates it in the GUI; CLI can't). Script:
   `set -euo pipefail`, env from a 0600 file (`PIDECK_MODE=agent`,

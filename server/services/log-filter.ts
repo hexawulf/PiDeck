@@ -3,8 +3,10 @@
 //   "text"   → literal, never an option or a regex
 //   "/re/"   → JS RegExp, case-insensitive
 //
-// hostLogs runs the filter on the event loop, so regexes are length-capped
-// and screened for nested quantifiers (catastrophic backtracking).
+// The filter runs on the event loop, so regexes are length-capped, screened for
+// nested quantifiers (catastrophic backtracking) and, because no screening
+// catches every slow pattern, stopped after REGEX_BUDGET_MS (see linesFilter).
+import vm from "node:vm";
 
 const MAX_PATTERN_LENGTH = 200;
 const MAX_REGEX_LENGTH = 100;
@@ -149,8 +151,32 @@ export function hasNestedQuantifier(source: string): boolean {
   return false;
 }
 
+/** Time one regex may spend on all lines of one read. */
+const REGEX_BUDGET_MS = 250;
+// V8 can only interrupt a running regex from outside its script: hence vm.
+const MATCH_ALL = new vm.Script("(() => { const rx = new RegExp(source, 'i'); return lines.map((l) => rx.test(l)); })()");
+
 /**
- * Line predicate for hostLogs: case-insensitive substring by default,
+ * The filter for one read: which of these lines match. Throws LogFilterError
+ * for a bad pattern (at once) and for a regex that runs out of time.
+ */
+export function linesFilter(raw: unknown): ((lines: readonly string[]) => boolean[]) | null {
+  const keep = lineFilter(raw);
+  const p = parsePattern(raw);
+  if (!keep || !p) return null;
+  if (p.kind === "literal") return (lines) => lines.map(keep);
+  return (lines) => {
+    try {
+      return Array.from(MATCH_ALL.runInNewContext({ source: p.source, lines }, { timeout: REGEX_BUDGET_MS }) as boolean[]);
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new LogFilterError("regex too slow for this log");
+      throw err;
+    }
+  };
+}
+
+/**
+ * Line predicate, validation only for a regex (run it through linesFilter): case-insensitive substring by default,
  * RegExp only for /…/ (≤100 chars, no nested quantifiers, must compile).
  */
 export function lineFilter(raw: unknown): ((line: string) => boolean) | null {

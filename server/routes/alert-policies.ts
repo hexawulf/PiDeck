@@ -1,7 +1,8 @@
 import type { Express, RequestHandler } from "express";
 import { alertPolicySchema, quietWindowCreateSchema } from "@shared/schema";
 import type { HostHub } from "../hosts";
-import { activeQuietWindows, createQuietWindow, getAlertPolicy, saveAlertPolicy } from "../services/alert-policies";
+import { auditActor } from "./auth";
+import { activeQuietWindows, createQuietWindow, deleteQuietWindow, getAlertPolicy, saveAlertPolicy } from "../services/alert-policies";
 
 export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHandler, hostHub: Pick<HostHub, "has">, now: () => number = Date.now) {
   app.get("/api/alert-policies", requireAuth, async (_req, res) => {
@@ -12,7 +13,11 @@ export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHand
   app.put("/api/alert-policies", requireAuth, async (req, res) => {
     const parsed = alertPolicySchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Invalid alert policy", errors: parsed.error.issues });
-    try { res.json(await saveAlertPolicy(parsed.data)); }
+    try {
+      const saved = await saveAlertPolicy(parsed.data);
+      console.log(`[audit] alert-policy action=update ${Object.entries(parsed.data).map(([k, v]) => `${k}=${String(v)}`).join(" ")} result=ok ${auditActor(req)}`);
+      res.json(saved);
+    }
     catch (error) { console.error("[alert-policies] update failed", error instanceof Error ? error.message : "unknown"); res.status(500).json({ message: "Failed to update alert policies" }); }
   });
 
@@ -26,12 +31,29 @@ export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHand
     if (!parsed.success) return res.status(400).json({ message: "Invalid quiet window", errors: parsed.error.issues });
     const { hostId, durationMinutes } = parsed.data;
     if (hostId !== undefined && hostId !== "local" && !hostHub.has(hostId)) return res.status(404).json({ message: "No such host" });
-    try { res.status(201).json(await createQuietWindow({ hostId, durationMinutes }, new Date(now()))); }
+    try {
+      const created = await createQuietWindow({ hostId, durationMinutes }, new Date(now()));
+      console.log(`[audit] quiet-window action=create host=${hostId ?? "all"} minutes=${durationMinutes} result=ok ${auditActor(req)}`);
+      res.status(201).json(created);
+    }
     catch (error) {
       const message = error instanceof Error && error.message === "Too many active quiet windows" ? error.message : "Failed to create quiet window";
       if (message === "Too many active quiet windows") return res.status(429).json({ message });
       console.error("[quiet-windows] create failed", error instanceof Error ? error.message : "unknown");
       res.status(500).json({ message });
+    }
+  });
+
+  app.delete("/api/quiet-windows/:id", requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^\d{1,10}$/.test(String(req.params.id)) || id < 1 || id > 2_147_483_647) return res.status(400).json({ message: "Invalid quiet window id" });
+    try {
+      if (!(await deleteQuietWindow(id))) return res.status(404).json({ message: "Quiet window not found" });
+      console.log(`[audit] quiet-window action=end id=${id} result=ok ${auditActor(req)}`);
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("[quiet-windows] delete failed", error instanceof Error ? error.message : "unknown");
+      res.status(500).json({ message: "Failed to end quiet window" });
     }
   });
 }

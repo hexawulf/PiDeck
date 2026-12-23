@@ -45,6 +45,13 @@ describe("createSampler", () => {
     s.stop();
   });
 
+  it("logs a database error as one clean line, without its SQL parameters (LOGGING-002)", async () => {
+    const logger = quiet();
+    const error = new Error("Failed query: insert …\nparams: x\n[audit] forged", { cause: new Error("invalid byte\u001b[2J sequence\nline 2") });
+    await createSampler({ tick: async () => { throw error; }, logger }).runOnce();
+    expect(logger.error).toHaveBeenCalledWith("[sampler] tick failed:", "invalid byte sequence line 2");
+  });
+
   it("survives a throwing tick, logs each distinct error once, and reports recovery", async () => {
     const logger = quiet();
     let fail = true;

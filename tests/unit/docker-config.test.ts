@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { trustProxy } from "../../server/config";
 import { resolveDockerOptions } from "../../server/routes/docker";
+
+describe("compose.yaml", () => {
+  it("lets PiDeck choose TRUST_PROXY, so plain-HTTP LAN mode trusts no X-Forwarded-For (CONTAINERS-001)", () => {
+    expect(fs.readFileSync("compose.yaml", "utf8")).toMatch(/^ +TRUST_PROXY: \$\{TRUST_PROXY:-\}$/m);
+    expect(trustProxy({ TRUST_PROXY: "", PIDECK_INSECURE_HTTP: "1" })).toBe(false);
+    expect(trustProxy({ TRUST_PROXY: "", PIDECK_INSECURE_HTTP: "0" })).toBe(1);
+  });
+});
 
 describe("resolveDockerOptions (CONTAINERS-002)", () => {
   it("defaults to /var/run/docker.sock when no env var is set", () => {

@@ -10,6 +10,9 @@ updates:
       time: "06:00"
       timezone: Asia/Taipei
     open-pull-requests-limit: 5
+    # Let others find a bad release first; security updates do not wait.
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -37,3 +40,36 @@ updates:
       time: "06:00"
       timezone: Asia/Taipei
     open-pull-requests-limit: 5
+    # Let others find a bad release first; security updates do not wait.
+    cooldown:
+      default-days: 7
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    # Let others find a bad release first; security updates do not wait.
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new Node or PostgreSQL major is a planned migration (a data directory does not move by itself).
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 5
+    # Let others find a bad release first; security updates do not wait.
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new Node or PostgreSQL major is a planned migration (a data directory does not move by itself).
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]

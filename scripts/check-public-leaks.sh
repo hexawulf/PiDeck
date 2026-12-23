@@ -6,7 +6,7 @@
 #              and binary assets). With file paths, scans those files (used by
 #              unit tests).
 # Created:     2026-12-05
-# Modified:    2026-12-05
+# Modified:    2026-12-23
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,19 +33,39 @@ fi
 
 status=0
 
-# 1) Private RFC1918 LAN range 192.168.x.x (use RFC 5737 192.0.2.x in docs/tests)
-#    Note: egress-guard SSRF test tables may explicitly annotate lines with "leak-ok".
-ip_hits="$(grep -rnE '\b192\.168\.[0-9]{1,3}\.[0-9]{1,3}\b' "${FILES[@]}" 2>/dev/null | grep -v 'leak-ok' || true)"
+# Lines annotated with "leak-ok" are skipped (SSRF test tables). Every match is
+# checked on its own: an allowed value does not excuse another one on the line.
+
+# 1) Private addresses: RFC 1918, CGNAT and IPv6 ULA. Docs and tests use RFC 5737
+#    (192.0.2.x) or one of the invented tunnel networks in ALLOWED_NETS below.
+ALLOWED_NETS='^(10\.(0\.0|8\.0|20\.0|20\.30|30\.0|201\.0|202\.0)\.[0-9]+|100\.64\.0\.0|192\.168\.0\.0|172\.(16\.[04]\.[02]|17\.0\.1)|fd00:.*|fd12:3456.*|fc00:.*)$'
+PRIVATE_NETS='(?<![0-9A-Za-z.:])((10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.[0-9]{1,3}\.[0-9]{1,3}|f[cd][0-9a-fA-F]{2}:[0-9a-fA-F:]+)'
+
+# scan REGEX ALLOWED — prints file:line: match for every match of REGEX that ALLOWED does not cover
+scan() {
+  node - "$1" "$2" "${FILES[@]}" <<'NODE'
+const fs = require("node:fs");
+const [re, allowed, ...files] = process.argv.slice(2);
+const pattern = new RegExp(re, "g");
+const ok = new RegExp(allowed, "i");
+for (const file of files) {
+  fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+    if (line.includes("leak-ok")) return;
+    for (const [hit] of line.matchAll(pattern)) if (!ok.test(hit)) console.log(`${file}:${i + 1}: ${hit}`);
+  });
+}
+NODE
+}
+
+ip_hits="$(scan "$PRIVATE_NETS" "$ALLOWED_NETS")"
 if [ -n "$ip_hits" ]; then
-  printf '%s\n' "${RED}Private LAN IPv4 (192.168.*) found — use RFC 5737 (192.0.2.x) instead:${RST}"
+  printf '%s\n' "${RED}Private network address found — use RFC 5737 (192.0.2.x) instead:${RST}"
   printf '%s\n' "${ip_hits//$ROOT\//}"
   status=1
 fi
 
-# 2) Personal /home/<user>/ paths (allow neutral placeholders: pi, user, demo, runner, ubuntu, you, pideck, op)
-home_hits="$(grep -rnE '(^|[^A-Za-z0-9_$"'\''])/home/[a-z0-9_-]+/' "${FILES[@]}" 2>/dev/null \
-  | grep -vE '/home/(pi|user|demo|runner|ubuntu|you|pideck|op)/' \
-  | grep -v 'leak-ok' || true)"
+# 2) Personal /home/<user> paths, quoted or bare (neutral placeholders are allowed)
+home_hits="$(scan '(?<![A-Za-z0-9_$}])/home/[a-z0-9_-]+' '^/home/(pi|user|demo|runner|ubuntu|you|pideck|op|logs|backups)$')"
 if [ -n "$home_hits" ]; then
   printf '%s\n' "${RED}Personal /home/<user>/ path found — use /home/pi/ or ~/ instead:${RST}"
   printf '%s\n' "${home_hits//$ROOT\//}"
@@ -101,12 +121,8 @@ if [ -n "$hostname_hits" ]; then
 fi
 
 # 4) Non-allowlisted e-mail addresses (ignore systemd unit@instance.service & package/digest refs)
-email_hits="$(grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "${FILES[@]}" 2>/dev/null \
-  | grep -vE '@[A-Za-z0-9.-]+\.(service|socket|timer|target|mount|slice)\b' \
-  | grep -vE 'dev@0xwulf\.dev' \
-  | grep -vE '@(example\.(com|org|net)|domain\.com|users\.noreply\.github\.com|test\.local)\b' \
-  | grep -vE 'noreply@anthropic\.com' \
-  | grep -v 'leak-ok' || true)"
+email_hits="$(scan '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' \
+  '^(git@github\.com|dev@0xwulf\.dev|noreply@anthropic\.com|.*@([A-Za-z0-9.-]+\.)?(example\.(com|org|net)|domain\.com|users\.noreply\.github\.com|test\.local)|.*@[A-Za-z0-9.-]+\.(service|socket|timer|target|mount|slice))$')"
 if [ -n "$email_hits" ]; then
   printf '%s\n' "${RED}Non-allowlisted e-mail address found — use dev@0xwulf.dev or *@example.com:${RST}"
   printf '%s\n' "${email_hits//$ROOT\//}"

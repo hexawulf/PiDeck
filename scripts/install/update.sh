@@ -67,7 +67,7 @@ update() {
       step "Migration failed — update stopped"
       warn "The failing migration was rolled back. PiDeck was NOT rebuilt or restarted: it keeps running its current build."
       restore_hint
-      info "Back to the previous code: cd $APP_DIR && git reset --keep $prev && npm ci"
+      info "Back to the previous code: cd $APP_DIR && git reset --keep $prev && npm ci --ignore-scripts"
       die "migration failed"
     fi
   fi
@@ -78,6 +78,6 @@ update() {
   elif [ "$SERVICE" = pm2 ]; then restart="$(pm2_bin) restart pideck"
   else restart="sudo systemctl restart pideck"; fi
   step "Rollback, if needed"
-  info "cd $APP_DIR && git reset --keep $prev && npm ci && rm -rf dist && cp -a $backup/dist dist && $restart"
+  info "cd $APP_DIR && git reset --keep $prev && npm ci --ignore-scripts && rm -rf dist && cp -a $backup/dist dist && $restart"
   [ "$agent" = 1 ] || restore_hint
 }

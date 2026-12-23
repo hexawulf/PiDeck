@@ -82,9 +82,12 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
   });
   const run = async (n = 1) => {
     for (let i = 0; i < n; i++) {
-      await tick();
-      tickNo++;
-      clock += MIN;
+      try {
+        await tick();
+      } finally {
+        tickNo++;
+        clock += MIN;
+      }
     }
   };
   const advance = (ms: number) => void (clock += ms);
@@ -166,6 +169,18 @@ describe("hub sampler: history for every host", () => {
 });
 
 describe("hub sampler: alerts per host", () => {
+  it("one host whose data the database refuses does not stop the others' history and alerts (API-003)", async () => {
+    const s = setup({ evil: "good", nas: "down" }, { offlineMinutes: 2 });
+    s.history.insert.mockImplementation(async (p: HistoryPoint[]) => {
+      if (p.some((x) => x.hostId === "evil")) throw new Error("invalid byte sequence");
+      s.rows.push(...p);
+    });
+    for (let i = 0; i < 5; i++) await s.run().catch((e: Error) => expect(e.message).toBe("history of evil: invalid byte sequence"));
+    expect(open(s, "offline").map((a) => a.hostId)).toEqual(["nas"]);
+    expect(s.rows.some((r) => r.hostId === "local")).toBe(true);
+    expect(s.rows.some((r) => r.hostId === "evil")).toBe(false);
+  });
+
   it("opens disk alert after two high samples, holds in hysteresis band, and resolves at clear threshold", async () => {
     const s = setup({});
     s.localDisk.value = 95;
@@ -340,6 +355,13 @@ const svc = (unit: string, health: CompactService["health"], over: Partial<Compa
 });
 
 describe("hub sampler: service alerts (2.8)", () => {
+  it("caps the service alerts one agent can open (LOGIC-006)", async () => {
+    const s = setup({ evil: "good" });
+    s.agentServices.evil = Array.from({ length: 400 }, (_, i) => ({ unit: `u${i}.service`, user: false, health: "fail" as const, listed: true, state: "failed", since: null }));
+    await s.run(6);
+    expect(open(s)).toHaveLength(100);
+  });
+
   it("a listed unit down for PIDECK_SERVICE_ALERT_MINUTES opens one alert (since the unit's state change), resolves when active", async () => {
     const s = setup({ p4: "good" });
     const since = new Date(T0 - 10 * 60 * MIN).toISOString(); // down for 10 h already

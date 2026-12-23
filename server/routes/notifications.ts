@@ -1,4 +1,5 @@
 import type { Express, RequestHandler } from "express";
+import { auditActor } from "./auth";
 import { notificationChannelCreateSchema, notificationChannelUpdateSchema } from "@shared/schema";
 import {
   hubNotifications,
@@ -29,6 +30,17 @@ function parsePositiveId(raw: string | string[] | undefined): number | null {
 // Kuma: the URL keeps "<base>/api/push/", the token moves into the (masked) secret.
 const KUMA_URL_ERROR = "Paste the Uptime Kuma push URL (https://…/api/push/<token>)";
 const KUMA_TOKEN_ERROR = "The Kuma push URL needs its push token (https://…/api/push/<token>)";
+
+/** Same receiver? Its server; for Kuma also the path in front of /api/push/. */
+function sameTarget(type: string, a: string, b: string): boolean {
+  try {
+    const [x, y] = [new URL(a), new URL(b)];
+    return x.origin === y.origin && (type !== "kuma" || x.pathname === y.pathname);
+  } catch {
+    return false;
+  }
+}
+const SECRET_AGAIN_ERROR = "The saved secret belongs to the previous receiver. Enter the secret again, or remove it.";
 
 const cleanSecret = (raw: string | null | undefined) => (raw && raw.trim().length > 0 ? raw : null);
 
@@ -81,6 +93,7 @@ export function registerNotificationRoutes(
         },
         now(),
       );
+      console.log(`[audit] notification-channel action=create id=${created.id} type=${created.type} result=ok ${auditActor(req)}`);
       res.status(201).json({ channel: toChannelView(created) });
     } catch (error) {
       if (error instanceof Error && error.message.includes("Maximum number")) {
@@ -123,9 +136,16 @@ export function registerNotificationRoutes(
           const urlCheck = validateNotificationUrlSyntax(patch.url, egressOptions());
           if (!urlCheck.ok) return res.status(400).json({ message: urlCheck.error });
         }
+        // A masked secret must not travel to a server its owner never gave it to.
+        const type = patch.type ?? existing.type;
+        if (existing.secret && patch.secret === undefined && (type !== existing.type || !sameTarget(type, patch.url ?? existing.url, existing.url))) {
+          return res.status(400).json({ message: SECRET_AGAIN_ERROR });
+        }
       }
       const updated = await store.updateChannel(id, patch, now());
       if (!updated) return res.status(404).json({ message: "Notification channel not found" });
+      // Field names only: never the URL (it can hold a token) or the secret.
+      console.log(`[audit] notification-channel action=update id=${id} type=${updated.type} fields=${Object.keys(patch).join(",") || "-"} result=ok ${auditActor(req)}`);
       res.json({ channel: toChannelView(updated) });
     } catch (error) {
       console.error("[notifications] update channel failed:", error instanceof Error ? error.message : "unknown");
@@ -139,6 +159,7 @@ export function registerNotificationRoutes(
     try {
       const deleted = await store.deleteChannel(id);
       if (!deleted) return res.status(404).json({ message: "Notification channel not found" });
+      console.log(`[audit] notification-channel action=delete id=${id} result=ok ${auditActor(req)}`);
       res.json({ ok: true });
     } catch (error) {
       console.error("[notifications] delete channel failed:", error instanceof Error ? error.message : "unknown");
@@ -152,6 +173,7 @@ export function registerNotificationRoutes(
     try {
       const delivery = await dispatcher.sendTest(id);
       if (!delivery) return res.status(404).json({ message: "Notification channel not found" });
+      console.log(`[audit] notification-channel action=test id=${id} result=${delivery.status} ${auditActor(req)}`);
       res.json({ ok: delivery.status === "sent", delivery: toDeliveryView(delivery) });
     } catch (error) {
       console.error("[notifications] test delivery failed:", error instanceof Error ? error.message : "unknown");

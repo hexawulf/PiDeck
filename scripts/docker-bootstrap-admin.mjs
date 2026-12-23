@@ -30,7 +30,9 @@ try {
   if (inserted.rowCount && inserted.rowCount > 0) {
     console.log("========================================================================");
     console.log("[pideck-entrypoint] First boot: created initial admin account.");
-    console.log(`[pideck-entrypoint] Initial admin password (shown ONCE): ${password}`);
+    // "password: <value>" is the form PiDeck's own log redaction hides (server/services/agent-logs/redact.ts).
+    console.log(`[pideck-entrypoint] Initial admin password: ${password}`);
+    console.log("[pideck-entrypoint] It is printed once, but stays in this container's log until the container is recreated.");
     console.log("[pideck-entrypoint] Sign in and change it under Settings -> Change Password.");
     console.log("========================================================================");
   }

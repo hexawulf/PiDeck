@@ -4,6 +4,25 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+Fixes from a security audit of 4.0.4 ([report](docs/security/SECURITY_AUDIT_2026-12-23.md)). No critical or high finding. No migration. Update the agents too: they redact their own logs. If you used **Update System** or `--sudoers`, run the installer with `--sudoers` again so the rule is checked.
+
+### Security
+- Sign-in: attempts are counted per IPv6 network (/64) instead of per address, `CF-Connecting-IP` counts only when it comes from Cloudflare or a local tunnel, and at most three password checks run at once.
+- Sessions: a password change also ends a sign-in that was still running with the old password, and a new `APP_PASSWORD` ends the sessions opened with the old one. Google sign-in stores nothing in the browser any more.
+- Agents: bad data from one host no longer stops history and alerts of the other hosts, and what one agent can store is capped.
+- Notifications: every host has its own message limit, so a noisy host cannot hide another one's alert. Messages that could not be sent are tried again for up to 30 minutes while the alert is open. Changing a channel's server or type needs its secret entered again.
+- Logs: filters stop after 250 ms, and redaction covers more formats: Digest and list headers, escaped JSON, special characters in URL passwords, AWS keys, `_PASS`/`Pwd`, JWT, provider tokens, webhook addresses and PGP keys.
+- Audit lines for changes to notification channels, alert policies and quiet windows, and for diagnostic exports.
+- Docker: `compose.yaml` leaves `TRUST_PROXY` to PiDeck, so plain-HTTP LAN mode trusts no forwarded address. If you copied the older example, remove its `TRUST_PROXY` line there.
+- Installer: no install scripts of packages run, `.env` and its backups are always 0600, `--sudoers` accepts only root's own tools, database backups keep the TLS settings, and `uninstall --purge` deletes the `.env` copies.
+
+### Added
+- Alerts: **End now** ends a quiet window (`DELETE /api/quiet-windows/{id}`).
+
+### Fixed
+- ntfy alerts for hosts whose label has characters such as 書 or – were never delivered.
+- `install.sh` prints a restore command that does not show the database password.
+
 ## [4.0.4] - 2026-12-23
 
 Safer and more honest logs. No migration, no API change. Update the agents too: they redact their own logs.

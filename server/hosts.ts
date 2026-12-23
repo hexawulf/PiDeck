@@ -11,6 +11,7 @@
 //              200 JSON  |  502 {offline} {auth} {badResponse}  (never the agent's text)
 import os from "node:os";
 import { hostName } from "./services/host-view";
+import { sanitizeLogValue } from "./services/log-sanitize";
 import { agentLogsPathFromHubUrl, agentPathFromHubUrl } from "./agent-api";
 import type { HostEntry } from "./config";
 import { PIDECK_VERSION } from "./version";
@@ -87,6 +88,24 @@ export type HubOptions = {
   maxBytes?: number;
 };
 
+/** Real answers are about 5 levels deep. Thousands of levels overflow the stack when encoded again. */
+const MAX_JSON_DEPTH = 32;
+
+/** Without recursion, so the check itself cannot overflow. */
+function nestedDeeperThan(value: unknown, max: number): boolean {
+  let level: unknown[] = [value];
+  for (let depth = 0; level.length; depth++) {
+    const next: unknown[] = [];
+    for (const v of level) {
+      if (!v || typeof v !== "object") continue;
+      if (depth >= max) return true;
+      for (const child of Object.values(v)) if (child && typeof child === "object") next.push(child);
+    }
+    level = next;
+  }
+  return false;
+}
+
 export function createHostHub({
   hosts,
   fetchImpl = fetch,
@@ -157,7 +176,7 @@ export function createHostHub({
           const msg = typeof body?.message === "string" ? body.message.replace(/[\u0000-\u001f]/g, " ").slice(0, 200) : `Agent answered ${res.status}`;
           return { kind: "status", status: res.status, message: msg };
         }
-        return { kind: "ok", body };
+        return nestedDeeperThan(body, MAX_JSON_DEPTH) ? { kind: "bad" } : { kind: "ok", body };
       } catch {
         return { kind: "bad" };
       }
@@ -182,7 +201,7 @@ export function createHostHub({
     s.checkedAt = now();
     if (out.kind === "ok") {
       const body = out.body as { version?: unknown; fixture?: unknown; protocolVersion?: unknown; platform?: { os?: unknown; kernel?: unknown; architecture?: unknown }; capabilities?: { sample?: unknown; logs?: unknown; services?: unknown; paths?: unknown } };
-      seen(host.id, typeof body?.version === "string" ? body.version.slice(0, 32) : null);
+      seen(host.id, typeof body?.version === "string" ? sanitizeLogValue(body.version, 32) : null);
       s.history = body?.capabilities?.sample === true ? "ok" : "unsupported";
       s.logs = body?.capabilities?.logs === true;
       s.services = body?.capabilities?.services === true;
@@ -190,9 +209,9 @@ export function createHostHub({
       s.protocolVersion = body?.protocolVersion === 1 ? 1 : null;
       s.paths = Array.isArray(body?.capabilities?.paths) && body.capabilities.paths.some((p) => typeof p === "string");
       s.platform = {
-        os: typeof body?.platform?.os === "string" ? body.platform.os.slice(0, 80) : null,
-        kernel: typeof body?.platform?.kernel === "string" ? body.platform.kernel.slice(0, 120) : null,
-        architecture: typeof body?.platform?.architecture === "string" ? body.platform.architecture.slice(0, 40) : null,
+        os: typeof body?.platform?.os === "string" ? sanitizeLogValue(body.platform.os, 80) : null,
+        kernel: typeof body?.platform?.kernel === "string" ? sanitizeLogValue(body.platform.kernel, 120) : null,
+        architecture: typeof body?.platform?.architecture === "string" ? sanitizeLogValue(body.platform.architecture, 40) : null,
       };
     } else {
       // The status check is the authority: a timeout here does mean offline.

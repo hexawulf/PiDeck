@@ -2,13 +2,13 @@ import type { Express, NextFunction, Request, RequestHandler, Response } from "e
 import { z } from "zod";
 import { loginSchema } from "@shared/schema";
 import { AuthService } from "../services/auth";
-import { clientKey, rateLimitLogin } from "../middleware/rateLimitLogin";
+import { clientKey, limitKey, rateLimitLogin } from "../middleware/rateLimitLogin";
 import { authLogLine, loginLockout } from "../services/login-lockout";
 import { checkSession } from "../session-policy";
-import { envPasswordMatches, expectedEnvPassword } from "../services/env-password";
+import { envPasswordMarker, envPasswordMatches, expectedEnvPassword } from "../services/env-password";
 import { cookieSecure, insecureHttp } from "../config";
 import { schemaReady, schemaState } from "../db-schema";
-import { adminPasswordIsDefault, pool } from "../storage";
+import { adminPasswordIsDefault, pool, storage } from "../storage";
 import { getFirebasePublicConfig, verifyFirebaseLogin } from "../services/firebase-auth";
 import { sanitizeLogValue } from "../services/log-sanitize";
 import type { HubRuntime } from "../runtime";
@@ -19,11 +19,36 @@ export type AuthSession = Request["session"] & {
   createdAt?: number;
   authMethod?: string;
   email?: string;
+  envPassword?: string;
 };
 
 export function auditActor(req: Request): string {
   const s = req.session as AuthSession | undefined;
   return `user=${s?.userId ?? "?"} ip=${sanitizeLogValue(clientKey(req), 64)}`;
+}
+
+// bcrypt runs in the small thread pool that file access shares: a flood of
+// sign-ins from many addresses may not take all of it.
+const MAX_PASSWORD_CHECKS = 3;
+let passwordChecks = 0;
+/** Run a password check, or return null when too many are running. */
+async function withPasswordSlot<T>(check: () => Promise<T>): Promise<T | null> {
+  if (passwordChecks >= MAX_PASSWORD_CHECKS) return null;
+  passwordChecks += 1;
+  try {
+    return await check();
+  } finally {
+    passwordChecks -= 1;
+  }
+}
+
+/** Is this still the admin's hash? A failed lookup counts as no. */
+async function passwordUnchanged(hash: string | undefined): Promise<boolean> {
+  try {
+    return hash !== undefined && (await storage.getUserByUsername("admin"))?.password_hash === hash;
+  } catch {
+    return false;
+  }
 }
 
 const passwordChangeSchema = z.object({
@@ -57,7 +82,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
   return async (req: Request, res: Response) => {
     try {
       const ip = clientKey(req);
-      const lockedMs = lockout.lockedFor(ip);
+      const lockedMs = lockout.lockedFor(limitKey(ip));
       if (lockedMs > 0) {
         console.warn(authLogLine({ method: "password", result: "change-locked", ip }));
         return res.status(403).json({
@@ -69,7 +94,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
 
       const validation = await validatePassword(parsed.currentPassword);
       if (!validation.isValid) {
-        const nowLocked = validation.error === "invalid_password" && lockout.failure(ip);
+        const nowLocked = validation.error === "invalid_password" && lockout.failure(limitKey(ip));
         console.warn(
           authLogLine({
             method: "password",
@@ -79,7 +104,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
         );
         return res.status(401).json({ message: "Current password is incorrect." });
       }
-      lockout.success(ip);
+      lockout.success(limitKey(ip));
 
       const strengthCheck = validatePasswordStrength(parsed.newPassword);
       if (!strengthCheck.isValid) {
@@ -152,7 +177,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
       const { password } = loginSchema.parse(req.body);
       const ip = clientKey(req);
 
-      const lockedMs = loginLockout.lockedFor(ip);
+      const lockedMs = loginLockout.lockedFor(limitKey(ip));
       if (lockedMs > 0) {
         console.warn(authLogLine({ method: "password", result: "locked", ip }));
         return res.status(403).json({
@@ -163,16 +188,20 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
       const envMatch = envPasswordMatches(password);
       const validationResult = envMatch
         ? { isValid: true, user: undefined, error: undefined }
-        : await AuthService.validatePassword(password);
+        : await withPasswordSlot(() => AuthService.validatePassword(password));
+      if (!validationResult) {
+        res.setHeader("Retry-After", "2");
+        return res.status(429).json({ message: "Too many sign-ins at the same time. Try again in a few seconds." });
+      }
 
       if (!validationResult.isValid) {
         const shouldCountFailure =
           validationResult.error === "invalid_password" || expectedEnvPassword() !== "";
-        const nowLocked = shouldCountFailure && loginLockout.failure(ip);
+        const nowLocked = shouldCountFailure && loginLockout.failure(limitKey(ip));
         console.warn(authLogLine({ method: "password", result: nowLocked ? "bad-password-locked" : validationResult.error ?? "failed", ip }));
         return res.status(401).json({ message: "Invalid username or password." });
       }
-      loginLockout.success(ip);
+      loginLockout.success(limitKey(ip));
 
       req.session.regenerate((err) => {
         if (err) {
@@ -184,11 +213,14 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
         session.authenticated = true;
         session.userId = validationResult.user?.id ?? 1;
         session.createdAt = Date.now();
+        if (envMatch) session.envPassword = envPasswordMarker();
 
-        req.session.save((saveErr) => {
-          if (saveErr) {
-            console.error("Session save error:", saveErr);
-            return res.status(500).json({ message: "Session save failed" });
+        const finish = async () => {
+          // A password change deletes the other sessions. One that ran between
+          // our check and this save missed this session: look again.
+          if (!envMatch && !(await passwordUnchanged(validationResult.user?.password_hash))) {
+            console.warn(authLogLine({ method: "password", result: "password-changed-meanwhile", ip }));
+            return req.session.destroy(() => res.status(401).json({ message: "Invalid username or password." }));
           }
           console.log(authLogLine({ method: "password", result: "ok", ip, detail: envMatch ? "bootstrap password" : undefined }));
           res.json({
@@ -196,6 +228,13 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
             authenticated: true,
             userId: session.userId,
           });
+        };
+        req.session.save((saveErr) => {
+          if (saveErr) {
+            console.error("Session save error:", saveErr);
+            return res.status(500).json({ message: "Session save failed" });
+          }
+          void finish();
         });
       });
     } catch (error) {
@@ -280,7 +319,9 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
 
   app.post("/api/auth/logout", (req, res) => {
     const s = req.session as AuthSession | undefined;
-    const actor = s?.userId ?? "?";
+    // Nothing to end and nothing to audit: anyone can send this without a session.
+    if (!s?.authenticated) return res.json({ message: "Logout successful" });
+    const actor = s.userId ?? "?";
     const ip = sanitizeLogValue(clientKey(req), 64);
     const sid = req.sessionID;
     req.session.destroy((err) => {
