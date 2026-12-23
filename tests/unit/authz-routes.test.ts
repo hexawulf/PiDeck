@@ -117,6 +117,7 @@ describe("privileged hub route authz (AUTHZ-002)", () => {
       ["PUT", "/api/alert-policies"],
       ["GET", "/api/quiet-windows"],
       ["POST", "/api/quiet-windows"],
+      ["DELETE", "/api/quiet-windows/1"],
       ["GET", "/api/inventory"],
       ["POST", "/api/diagnostics/bundle"],
     ] as const) {

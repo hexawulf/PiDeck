@@ -1522,6 +1522,47 @@
         }
       }
     },
+    "/api/quiet-windows/{id}": {
+      "delete": {
+        "operationId": "delete__api_quiet_windows_id",
+        "summary": "End a quiet window now",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/notifications/channels": {
       "get": {
         "operationId": "get__api_notifications_channels",

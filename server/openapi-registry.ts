@@ -123,6 +123,7 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   { method: "put", path: "/api/alert-policies", permission: "session", summary: "Update alert policy thresholds", requestSchema: alertPolicySchema, responseSchema: alertPolicySchema },
   get("/api/quiet-windows", z.array(quietWindowSchema), "Active fleet-wide and per-host quiet windows"),
   post("/api/quiet-windows", quietWindowSchema, "Create a bounded quiet window", quietWindowCreateRequestSchema, { status: 201 }),
+  { method: "delete", path: "/api/quiet-windows/:id", permission: "session", summary: "End a quiet window now", responseSchema: z.object({ ok: z.literal(true) }) },
   get("/api/notifications/channels", channelsResponseSchema, "Notification channels (secrets masked as hasSecret)"),
   post("/api/notifications/channels", channelResponseSchema, "Create a webhook/ntfy/Kuma channel (SSRF-validated)", channelCreateRequestSchema, { status: 201 }),
   { method: "put", path: "/api/notifications/channels/:id", permission: "session", summary: "Update a notification channel", requestSchema: channelCreateRequestSchema.partial(), responseSchema: channelResponseSchema },
