@@ -1,7 +1,7 @@
 # PiDeck — Production Docker Compose stack (hub + PostgreSQL 18)
 #
 # Quick start:
-#   cp .env.example .env && nano .env   # set POSTGRES_PASSWORD and SESSION_SECRET (>= 32 chars)
+#   cp .env.example .env && chmod 600 .env && nano .env   # set POSTGRES_PASSWORD and SESSION_SECRET (>= 32 chars)
 #   docker compose up -d
 #   docker compose logs hub             # shows the one-time generated admin password on first boot
 #
@@ -24,7 +24,7 @@ services:
       DATABASE_URL: postgres://pideck:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/pideck
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set (>= 32 chars)}
       PIDECK_INSECURE_HTTP: ${PIDECK_INSECURE_HTTP:-0}
-      TRUST_PROXY: ${TRUST_PROXY:-1}
+      TRUST_PROXY: ${TRUST_PROXY:-}
       PIDECK_HOSTS: ${PIDECK_HOSTS:-}
       PIDECK_HOST_LABELS: ${PIDECK_HOST_LABELS:-}
       PIDECK_HISTORY_HOURS: ${PIDECK_HISTORY_HOURS:-24}
