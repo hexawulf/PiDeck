@@ -340,13 +340,18 @@ export const pm2ActionResponseSchema = asClassic(_pm2ActionResponseSchema);
 
 const hostLogEntrySchema = z.object({
   id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project"]),
-  size: num, mtime: z.string(), large: z.optional(z.boolean()),
+  size: num, mtime: z.string(), large: z.optional(z.boolean()), gz: z.optional(z.boolean()),
 });
 const _hostLogsResponseSchema = z.array(hostLogEntrySchema);
 export const hostLogsResponseSchema = asClassic(_hostLogsResponseSchema);
 /** text/plain: the redacted lines joined with newlines. */
 const _hostLogContentResponseSchema = z.string();
 export const hostLogContentResponseSchema = asClassic(_hostLogContentResponseSchema);
+/** stopped: the limit that ended the search early; scanned: how many lines were looked at. */
+const _hostLogSearchResponseSchema = z.object({
+  matches: z.array(z.object({ line: num, text: z.string() })), more: z.boolean(), scanned: num, stopped: z.nullable(z.enum(["size", "time"])),
+});
+export const hostLogSearchResponseSchema = asClassic(_hostLogSearchResponseSchema);
 
 const _agentInfoResponseSchema = z.looseObject({
   version: z.string(), protocolVersion: z.number(),

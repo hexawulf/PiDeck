@@ -34,6 +34,7 @@ import {
   getDemoTopProcesses,
   hostAvailabilityAt,
   normalizeDemoHostId,
+  searchDemoHostLog,
   demoHostModel,
   isScaleHostId,
   DEMO_HOSTS_DEFAULT,
@@ -269,6 +270,14 @@ export function createDemoAdapter(
     }
     if (pathname === "/api/hostlogs") {
       return jsonResponse(getDemoHostLogs(nowMs));
+    }
+    const wholeLog = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})\/(download|search)$/.exec(pathname);
+    if (wholeLog) {
+      const body = wholeLog[2] === "search"
+        ? searchDemoHostLog(wholeLog[1], nowMs, seed, search.get("q") ?? "")
+        : getDemoHostLogContent(wholeLog[1], nowMs, seed, 2000);
+      if (!body) return jsonResponse({ message: "Log not found" }, 404);
+      return "matches" in body ? jsonResponse(body) : new Response(`${body.text}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     const localLogMatch = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})$/.exec(pathname);
     if (localLogMatch) {

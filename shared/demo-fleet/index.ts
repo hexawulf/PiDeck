@@ -24,6 +24,7 @@ export {
 } from "./history";
 export {
   getDemoHostLogs,
+  searchDemoHostLog,
   getDemoHostLogContent,
   getDemoAgentLogSources,
   getDemoAgentLogTail,

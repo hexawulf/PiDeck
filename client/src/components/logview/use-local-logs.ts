@@ -166,6 +166,8 @@ export function useLocalLogs() {
     }
   };
 
+  const stopFollowing = () => setIsFollowing(false);
+
   const handleRefresh = () => {
     if (selectedLog) {
       setLogContent([]);
@@ -199,6 +201,7 @@ export function useLocalLogs() {
     handleLogSelect,
     openPin,
     handleFollowToggle,
+    stopFollowing,
     handleRefresh,
     handleApplyFilters,
   };

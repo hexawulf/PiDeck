@@ -9,6 +9,7 @@ export interface LogEntry {
   mtime: string;
   source: "home" | "nginx" | "pm2" | "project";
   large?: boolean;
+  gz?: boolean;
 }
 
 /**
