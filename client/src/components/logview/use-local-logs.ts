@@ -8,6 +8,9 @@ import type { Pin as LogPin } from "@/prefs/prefs";
 /** Follow refresh interval for local logs. */
 export const FOLLOW_MS = 3000;
 
+/** About the lines on screen; `filter` is the one they were read with, not the text being typed. */
+const NOT_READ = { redacted: 0, truncated: false, filter: "" };
+
 export function useLocalLogs() {
   const logsQuery = useHostLogs();
   const logs = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
@@ -17,7 +20,7 @@ export function useLocalLogs() {
 
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [logContent, setLogContent] = useState<string[]>([]);
-  const [readInfo, setReadInfo] = useState<{ redacted: number; truncated: boolean }>({ redacted: 0, truncated: false });
+  const [readInfo, setReadInfo] = useState(NOT_READ);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +79,7 @@ export function useLocalLogs() {
         setReadInfo({
           redacted: Number(response.headers.get("X-PiDeck-Redacted")) || 0,
           truncated: response.headers.get("X-PiDeck-Truncated") === "1",
+          filter: grep.trim(),
         });
         setError(null);
       } catch (err) {
@@ -98,7 +102,7 @@ export function useLocalLogs() {
       setIsFollowing(false);
       setSelectedLog(log);
       setLogContent([]);
-      setReadInfo({ redacted: 0, truncated: false });
+      setReadInfo(NOT_READ);
       setError(null);
       localStorage.setItem(`${storagePrefix}logViewer:lastId`, log.id);
       await fetchLogContent(log.id, false, grep);

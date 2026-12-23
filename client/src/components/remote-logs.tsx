@@ -345,7 +345,7 @@ export default function RemoteLogs() {
               )}
               {tail.data?.truncated && (
                 <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">
-                  Truncated: long lines are cut at 8 kB and the answer at 1 MB (older lines not shown).
+                  Truncated: {filter.trim() ? "older lines were not searched" : "older lines are not shown"}, or a line was cut at 8 kB.
                 </p>
               )}
             </>
@@ -366,7 +366,7 @@ export default function RemoteLogs() {
                 <p className="text-pi-terminal-muted">Loading…</p>
               )}
               {current?.readable && tail.data && tail.data.lines.length === 0 && (
-                <p className="text-pi-terminal-muted">No lines{filter ? " match the filter" : ""}.</p>
+                <p className="text-pi-terminal-muted">{filter.trim() ? `No matches in the last ${lines} lines.` : "No lines."}</p>
               )}
             </>
           }
