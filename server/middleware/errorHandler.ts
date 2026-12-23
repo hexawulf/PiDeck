@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { sanitizeLogValue } from "../services/log-sanitize";
 import { createLogBudget, type LogBudget } from "./logBudget";
-import { clientKey } from "./rateLimitLogin";
+import { clientKey, limitKey } from "./rateLimitLogin";
 
 /**
  * Global Express error handler (LOGGING-002).
@@ -28,7 +28,7 @@ export function createErrorHandler(
     }
     if (status >= 500) return logError(err);
     const ip = clientKey(req);
-    if (!allowLine(ip)) return;
+    if (!allowLine(limitKey(ip))) return;
     const type = (httpErr as { type?: unknown } | null)?.type;
     logError(`[http] ${status} ${sanitizeLogValue(req.method, 10)} ${sanitizeLogValue(req.path, 80)} type=${sanitizeLogValue(typeof type === "string" ? type : "-", 40)} ip=${sanitizeLogValue(ip, 64)}`);
   };

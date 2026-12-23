@@ -14,6 +14,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { corsOrigins } from "../config";
 import { createLogBudget } from "./logBudget";
+import { limitKey } from "./rateLimitLogin";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -62,7 +63,7 @@ export function requireSameOrigin(env: NodeJS.ProcessEnv = process.env) {
     });
     if (ok) return next();
     const origin = String(first(req.headers.origin) ?? "-").replace(/[^\x21-\x7e]/g, "?").slice(0, 120);
-    if (allowLine(req.ip ?? "?")) console.warn(`[security] refused cross-origin ${req.method} ${(req.originalUrl || req.path).split("?")[0].slice(0, 80)} origin=${origin} ip=${req.ip ?? "?"}`);
+    if (allowLine(limitKey(req.ip ?? "?"))) console.warn(`[security] refused cross-origin ${req.method} ${(req.originalUrl || req.path).split("?")[0].slice(0, 80)} origin=${origin} ip=${req.ip ?? "?"}`);
     return res.status(403).json({ message: "Cross-origin request refused" });
   };
 }

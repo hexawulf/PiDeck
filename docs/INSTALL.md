@@ -173,7 +173,11 @@ right for both examples.
 the login rate limit counts the real client address from
 `CF-Connecting-IP`. Leave it unset otherwise: without Cloudflare in front,
 that header is whatever the client sends, and trusting it would let anyone
-dodge the rate limit.
+dodge the rate limit. PiDeck therefore uses the header only when the request
+reached your proxy from a Cloudflare address, or from a Cloudflare Tunnel on
+the local network. Also let your origin accept web traffic from Cloudflare
+only (firewall allowlist, authenticated origin pulls or a tunnel): otherwise
+anyone who finds the origin address can go around Cloudflare's own protection.
 
 ### Plain LAN HTTP (`--lan-http`)
 
