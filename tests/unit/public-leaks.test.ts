@@ -92,4 +92,21 @@ describe("scripts/check-public-leaks.sh", () => {
       expect(res.output).toContain("Non-allowlisted e-mail");
     });
   });
+
+  it.each([
+    ["10.x", ["bind=10", "99", "3", "4"].join(".")],
+    ["172.16-31.x", ["hub 172", "20", "5", "6"].join(".")],
+    ["CGNAT", ["via 100", "101", "7", "8"].join(".")],
+    ["ULA", ["peer ", "fd", "ab:cdef::7"].join("")],
+    ["quoted home path", ['"', "/home/", 'alice/x"'].join("")],
+    ["bare home path", ["cd /home/", "alice"].join("")],
+    ["home path next to an allowed one", ["/home/pi/a /home/", "alice/b"].join("")],
+    ["mail next to an allowed one", ["dev@0xwulf.dev alice@", "personal.net"].join("")],
+  ])("finds: %s (CICD-007)", (_name, line) => {
+    withTempFile(`${line}\n`, (file) => {
+      const res = runGuard([file]);
+      expect(res.ok, res.output).toBe(false);
+      expect(res.output).toContain("sample.txt:1");
+    });
+  });
 });

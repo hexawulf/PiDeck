@@ -58,7 +58,7 @@ describe("redactLine: secrets are replaced", () => {
     ["DB_PASS=hunter2 PWD=/home/pi", `DB_PASS=${R} PWD=/home/pi`],
     ["Server=db;Uid=sa;Pwd=hunter2;", `Server=db;Uid=sa;Pwd=${R};`],
     ["    client-key-data: LS0tLS1CRUdJTi", `    client-key-data: ${R}`],
-    ["cloning https://abc123abc123abc123ab@github.com/x/y", `cloning https://${R}@github.com/x/y`],
+    ["cloning https://abc123abc123abc123ab@example.org/x/y", `cloning https://${R}@example.org/x/y`],
     [`session eyJhbGciOiJI.eyJzdWIiOiIx.c2ln ok`, `session ${R} ok`],
     [`using ${"gh"}p_${"a1".repeat(18)}.`, `using ${R}.`],
     ["POST https://api.telegram.org/bot123456789:AAFakeFakeFakeFake/sendMessage", `POST https://api.telegram.org/bot${R}`],
