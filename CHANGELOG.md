@@ -14,6 +14,8 @@ All notable changes to PiDeck will be documented in this file.
 ### Changed
 - Alerts: an alert that opens in a quiet window and is still open when the window ends is now sent then, once. One that is over by then sends nothing.
 - Alert pop-ups: never more than one, and several alerts are one summary, critical ones first. It moves to where it covers no button, and on phones stays above the navigation.
+- Fleet: "Quiet alerts for 1 hour", the diagnostic bundle and its log lines option are now in a menu (⋮) on each card.
+- Cron: every schedule is shown in words ("Every 15 minutes from 09:00 to 17:45, Monday to Friday"), also steps, lists, ranges, weekdays and `@daily` forms. One that PiDeck can't read is shown as it is.
 - Resolved alerts are kept for `PIDECK_ALERT_DAYS`, no longer for `PIDECK_HISTORY_HOURS`.
 - Logs on the hub: **Follow** fetches only the lines written since the last time, not the whole end of the log every 3 seconds. It says when a log was rotated or emptied, and goes on after a short interruption.
 - The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.

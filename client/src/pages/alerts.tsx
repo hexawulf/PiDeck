@@ -118,7 +118,7 @@ export default function AlertsPage() {
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">
         <h2 className="mb-2 text-sm font-semibold text-pi-text">Quiet windows</h2>
         {activeQuiet.length === 0 ? (
-          <p className="text-sm text-pi-text-muted">No active quiet windows. “Quiet alerts for 1 hour” on a host in Fleet starts one.</p>
+          <p className="text-sm text-pi-text-muted">No active quiet windows. “Quiet alerts for 1 hour” in the menu of a host in Fleet starts one.</p>
         ) : (
           <ul className="divide-y divide-pi-border" data-testid="quiet-windows">
             {activeQuiet.map(({ w, until }) => (

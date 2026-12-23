@@ -35,9 +35,10 @@ function place(): void {
   const spot = freeSpot({ height, columns, taken: [...controls, ...boxes("a[href]", list)] }) ?? freeSpot({ height, columns, taken: controls });
   list.style.visibility = spot ? "" : "hidden";
   if (!spot) return;
-  list.style.bottom = `${innerHeight - spot.bottom}px`;
-  list.style.left = `${spot.left}px`;
-  list.style.right = "auto";
+  // From its place at the bottom right (toast.tsx). A transform, because that is no layout shift.
+  const style = getComputedStyle(list);
+  const [x, y] = [spot.right - (document.documentElement.clientWidth - parseFloat(style.right)), spot.bottom - (innerHeight - parseFloat(style.bottom))];
+  list.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
 }
 
 export default function Toasts() {
