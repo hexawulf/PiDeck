@@ -1,3 +1,4 @@
+import { clearStoredFirebaseUser } from "@/lib/firebase-store";
 import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, isDemoInterceptorActive } from "@/lib/queryClient";
@@ -122,6 +123,7 @@ export function useAuth() {
     onSuccess: () => {
       if (isDemoInterceptorActive()) return;
       setSignedInHint(false);
+      clearStoredFirebaseUser();
       queryClient.clear();
       setLocation("/login");
     },
