@@ -54,6 +54,21 @@ describe("AlertToasts", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     expect(toast.mock.calls[1][0].description).toBe("pi-media: temperature back to normal");
   });
+  it("several alerts are one pop-up, critical ones first; one that comes later joins them (4.1)", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => new Promise(() => {}), retry: false } } });
+    const disk = alert({ id: 2, hostId: "nas", hostLabel: "nas", type: "disk", message: "Disk usage above 90%" });
+    const off = alert({ id: 3, hostId: "vps", hostLabel: "vps", type: "offline", severity: "critical", message: "x" });
+    client.setQueryData([ALERTS_URL], [alert({}), disk, off]);
+    render(<QueryClientProvider client={client}><AlertToasts /></QueryClientProvider>);
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast.mock.calls[0][0]).toMatchObject({ title: "3 alerts (1 critical)", type: "foreground" });
+    expect(toast.mock.calls[0][0].description.split("\n")).toEqual([expect.stringMatching(/^vps: offline since/), "pi-media: temperature above 70 °C (75.0 °C)", "nas: disk usage above 90%"]);
+    act(() => client.setQueryData([ALERTS_URL], [alert({}), { ...disk, resolvedAt: "2026-09-29T00:20:00.000Z" }, off, alert({ id: 4, hostLabel: "pi-2" })]));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(toast.mock.calls[1][0].title).toBe("3 alerts (1 critical), 1 resolved");
+    expect(toast.mock.calls[1][0].description).toContain("pi-2: temperature above");
+    expect(toast.mock.calls[1][0].description).not.toContain("nas");
+  });
   it("never toasts 'resolved' for an alert it didn't see open", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => new Promise(() => {}) } } });
     client.setQueryData([ALERTS_URL], [alert({ resolvedAt: "2026-09-29T00:20:00.000Z" })]);
