@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { cronText } from "@/lib/cron-text";
 import {
   Clock,
   Play,
@@ -40,6 +41,12 @@ function classifyCronCadence(schedule: string): CadenceBucket {
   }
   if (dom === "*" && mon === "*" && dow !== "*") return "weekly";
   return "other";
+}
+
+/** The schedule in words under it; one that can't be read stands alone, as it is. */
+function ScheduleText({ schedule }: { schedule: string }) {
+  const text = cronText(schedule);
+  return text && <div className="max-w-64 whitespace-normal text-xs pi-text-muted" data-testid="cron-text">{text}</div>;
 }
 
 export default function CronManager() {
@@ -89,19 +96,6 @@ export default function CronManager() {
     } finally {
       setRunTarget(null);
     }
-  };
-
-  const formatSchedule = (schedule: string): string => {
-    const parts = schedule.split(" ");
-    if (parts.length !== 5) return schedule;
-
-    if (schedule === "0 0 * * *") return "Daily, midnight";
-    if (schedule === "0 2 * * 0") return "Weekly, Sundays 2AM";
-    if (schedule === "*/15 * * * *") return "Every 15 minutes";
-    if (schedule === "0 */6 * * *") return "Every 6 hours";
-    if (schedule === "0 0 1 * *") return "Monthly, 1st at midnight";
-
-    return schedule;
   };
 
   const getStatusColor = (status: string) => {
@@ -292,7 +286,7 @@ export default function CronManager() {
                           <tr key={`${group.id}-${index}`} className="border-b last:border-b-0 border-pi-border hover:bg-pi-darker transition-colors">
                             <td className="py-3 px-4 whitespace-nowrap">
                               <span className="font-mono text-sm pi-text">{job.schedule}</span>
-                              <div className="text-xs pi-text-muted">{formatSchedule(job.schedule)}</div>
+                              <ScheduleText schedule={job.schedule} />
                             </td>
                             <td className="py-3 px-4">
                               <span className="font-mono text-sm pi-text break-all">{job.command}</span>
