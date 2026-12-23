@@ -1,4 +1,4 @@
-import { redactLine } from "./agent-logs/redact";
+import { redactLines } from "./agent-logs/redact";
 
 export const DIAGNOSTIC_MAX_BYTES = 256 * 1024;
 export const DIAGNOSTIC_MAX_LINES = 50;
@@ -36,8 +36,8 @@ export function createDiagnosticBundle(input: {
   logsTruncated?: boolean | undefined;
 }) {
   let redacted = 0;
-  const logs = input.logLines?.slice(-DIAGNOSTIC_MAX_LINES).map((line) => {
-    const result = redactLine(boundedLine(line));
+  const lines = input.logLines?.slice(-DIAGNOSTIC_MAX_LINES).map(boundedLine);
+  const logs = lines && redactLines(lines).map((result) => {
     const scrubbed = scrubBundleLine(result.text);
     redacted += result.count + scrubbed.count;
     return scrubbed.text;

@@ -669,8 +669,8 @@ How it behaves:
   `[REDACTED]` (highlighted in the UI, with a count). It is a safety net,
   not a guarantee: keep secrets out of logs where you can.
 - **Limits**: 200 lines by default, at most 2,000 lines and 1 MB per
-  answer; lines over 8 kB are cut; the UI says "truncated" when anything
-  was cut. Filters are plain text, or `/regex/` (guarded against
+  answer; lines over 8 kB are cut; the UI says "truncated" when a
+  line was cut or a file has older lines than those shown. Filters are plain text, or `/regex/` (guarded against
   catastrophic patterns). The tail refreshes at the header's speed (no
   streaming).
 - **Audit**: the hub logs one line per read:

@@ -7,6 +7,10 @@
 //   <…password|passwd|token|secret|api_key> = / : <value>   (incl. JSON "key": "value")
 //                                               → key=[REDACTED]
 //   scheme://user:pass@host                     → scheme://user:[REDACTED]@host
+//   -----BEGIN … PRIVATE KEY----- and its body  → [REDACTED], line by line (redactLines)
+//
+// Log readers use redactLines(): a private key spans lines, and terminal
+// colour codes inside "token=…" would hide it from the rules above.
 //
 // Deliberately *not* matched (tests/unit/redact.test.ts): "Failed password
 // for root" (no value), max_tokens=512 / token_count: 3 (the key doesn't
@@ -76,4 +80,60 @@ export function redactLine(line: string): Redacted {
     });
   }
   return { text, count };
+}
+
+/** Terminal colour, cursor, title and charset sequences (docker and pm2 logs are full of them). */
+// eslint-disable-next-line no-control-regex -- intentionally strip ANSI escape sequences
+const ANSI = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]/g;
+export const stripAnsi = (line: string): string => line.replace(ANSI, "");
+
+const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+/** Longest key we look for: a 16384-bit RSA key has about 200 lines. */
+const MAX_PEM_LINES = 400;
+/** Key material inside a BEGIN…END block (a line may carry a timestamp, unit or quotes around it). */
+const PEM_RUN = /[A-Za-z0-9+/=]{16,}/g;
+const PEM_LAST_WORD = /[A-Za-z0-9+/=]+(?=["',\\\s]*$)/;
+/** A full body line (64 or 70 characters), recognisable when one end of the block is missing. */
+const PEM_FULL_LINE = /[A-Za-z0-9+/=]{60,}/;
+const BASE64_ONLY = /^[A-Za-z0-9+/=]+$/;
+
+/** Which lines are the body of a private key? Also when the tail starts or the log stops inside one. */
+function pemBodyLines(lines: readonly string[]): Set<number> {
+  const body = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    const begin = PEM_BEGIN.exec(lines[i]);
+    if (begin && !PEM_END.test(lines[i].slice(begin.index))) {
+      const limit = Math.min(lines.length, i + 1 + MAX_PEM_LINES);
+      let end = i + 1;
+      while (end < limit && !PEM_END.test(lines[end]) && !PEM_BEGIN.test(lines[end])) end++;
+      if (end < limit && PEM_END.test(lines[end])) {
+        for (let k = i + 1; k < end; k++) body.add(k);
+        i = end;
+        continue;
+      }
+      // No END: take the full lines that follow, and a cut-off one after them.
+      let k = i + 1;
+      while (k < end && PEM_FULL_LINE.test(lines[k])) body.add(k++);
+      if (k < end && BASE64_ONLY.test(lines[k].trim())) body.add(k);
+    } else if (!begin && PEM_END.test(lines[i]) && i > 0) {
+      // No BEGIN: the (shorter) last line, and the full lines before it.
+      body.add(i - 1);
+      for (let k = i - 2; k >= 0 && i - k <= MAX_PEM_LINES && PEM_FULL_LINE.test(lines[k]); k--) body.add(k);
+    }
+  }
+  return body;
+}
+
+/** Redact consecutive log lines, oldest first: colour codes removed, multi-line private keys included. */
+export function redactLines(raw: readonly string[]): Redacted[] {
+  const lines = raw.map(stripAnsi);
+  const body = pemBodyLines(lines);
+  return lines.map((line, i) => {
+    if (!body.has(i)) return redactLine(line);
+    const hidden = line.replace(PEM_RUN, REDACTED);
+    const text = hidden === line ? line.replace(PEM_LAST_WORD, REDACTED) : hidden;
+    const rest = redactLine(text);
+    return { text: rest.text, count: rest.count + (text === line ? 0 : 1) };
+  });
 }

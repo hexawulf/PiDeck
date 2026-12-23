@@ -18,7 +18,7 @@ import { lineFilter } from "../log-filter";
 import { hasTool } from "../unavailable";
 import { isDsm } from "../platform";
 import { parseUnitRef } from "../unit-name";
-import { redactLine } from "./redact";
+import { redactLines, stripAnsi } from "./redact";
 import { ContainerGone, DEFAULT_DOCKER_SOCKET, DockerUnavailable, containerLogs, listContainers, type Container } from "./docker";
 
 const DEFAULT_LINES = 200;
@@ -29,9 +29,6 @@ const MAX_FILTER_CHARS = 200;
 const JOURNAL_TIMEOUT_MS = 4000;
 /** Room for the rest of the JSON answer (id, label, flags). */
 const ANSWER_OVERHEAD = 4 * 1024;
-/** Terminal colour/cursor sequences (docker logs are full of them). */
-// eslint-disable-next-line no-control-regex -- intentionally strip ANSI escape sequences
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 type FileSource = { id: string; label: string; kind: "file"; pattern: string };
 type JournalSource = { id: string; label: string; kind: "journal"; unit: string; user: boolean };
@@ -214,7 +211,7 @@ export type TailResult = {
   label: string;
   kind: SourceInfo["kind"];
   lines: string[];
-  /** Anything cut: lines over 8 kB, the 1 MB cap, or an older part of a huge file. */
+  /** Anything not shown: lines cut at 8 kB, the 1 MB cap, or a file's older lines. */
   truncated: boolean;
   /** How many spans were replaced by [REDACTED]. */
   redacted: number;
@@ -247,7 +244,10 @@ function cutLine(line: string): { text: string; cut: boolean } {
   return { text: `${text} …[line cut]`, cut: true };
 }
 
-/** The last `n` lines of a file, reading backwards at most ~1 MB + one line cap per requested line. */
+/**
+ * The last `n` lines of a file, reading only its end (2 MB, or 1 kB per
+ * requested line if that is more). `truncated`: the file has older lines.
+ */
 export async function tailFile(file: string, n: number): Promise<{ lines: string[]; truncated: boolean }> {
   const fh = await fs.open(file, "r");
   try {
@@ -257,15 +257,13 @@ export async function tailFile(file: string, n: number): Promise<{ lines: string
     const buf = Buffer.alloc(budget);
     await fh.read(buf, 0, budget, start);
     let text = buf.toString("utf8");
-    let truncated = false;
     if (start > 0) {
       const nl = text.indexOf("\n");
       text = nl === -1 ? "" : text.slice(nl + 1); // drop the partial first line
     }
     const all = text.split("\n");
     if (all.length && all[all.length - 1] === "") all.pop();
-    if (start > 0 && all.length < n) truncated = true; // older lines exist but weren't read
-    return { lines: all.slice(-n), truncated };
+    return { lines: all.slice(-n), truncated: start > 0 || all.length > n };
   } finally {
     await fh.close();
   }
@@ -276,10 +274,11 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   let truncated = truncatedIn;
   let redacted = 0;
   const out: { text: string; red: boolean }[] = [];
-  for (const line of raw) {
-    const c = cutLine(line.replace(ANSI, ""));
-    if (c.cut) truncated = true;
-    const r = redactLine(c.text); // redact first: a filter must never match a secret's value
+  const cut = raw.map((line) => cutLine(stripAnsi(line)));
+  if (cut.some((c) => c.cut)) truncated = true;
+  // Redact first (a filter must never match a secret's value), and all lines
+  // together: a private key spans several.
+  for (const r of redactLines(cut.map((c) => c.text))) {
     if (keep && !keep(r.text)) continue;
     redacted += r.count;
     out.push({ text: r.text, red: r.count > 0 });

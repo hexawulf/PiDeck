@@ -1,6 +1,6 @@
 // Redaction on the agent before a log line leaves the host (H3 Track B).
 import { describe, expect, it } from "vitest";
-import { REDACTED, redactLine } from "../../server/services/agent-logs/redact";
+import { REDACTED, redactLine, redactLines } from "../../server/services/agent-logs/redact";
 
 const R = REDACTED;
 
@@ -91,5 +91,46 @@ describe("redactLine: false positives stay untouched", () => {
     const r = redactLine(line);
     expect(r.text).toBe(line);
     expect(r.count).toBe(0);
+  });
+});
+
+describe("redactLines: across lines", () => {
+  const FULL = "FAKEKEYBODY00000".repeat(4);
+  /** Put together here, so that secret scanners do not take the fake keys below for real ones. */
+  const pem = (edge: "BEGIN" | "END", type = "") => `-----${edge} ${type}PRIVATE ${"KEY"}-----`;
+  const text = (lines: string[]) => redactLines(lines).map((r) => r.text);
+
+  it("private keys with timestamps, quotes or colour codes around each line", () => {
+    const out = text([
+      `2026-12-23T08:00:00Z ${pem("BEGIN", "RSA ")}`,
+      `2026-12-23T08:00:00Z ${FULL}`,
+      `\u001b[2m2026-12-23T08:00:00Z\u001b[0m "${FULL}\\n"`,
+      "2026-12-23T08:00:00Z FAKE",
+      `2026-12-23T08:00:00Z ${pem("END", "RSA ")}`,
+      "2026-12-23T08:00:01Z server started",
+    ]);
+    expect(out.join("\n")).not.toMatch(/FAKE/);
+    expect(out[1]).toBe(`2026-12-23T08:00:00Z ${R}`);
+    expect(out[5]).toBe("2026-12-23T08:00:01Z server started");
+  });
+  it("a key without its first or last line", () => {
+    expect(text(["ok", FULL, "FAKE=", pem("END")])).toEqual(["ok", R, R, pem("END")]);
+    expect(text([pem("BEGIN"), FULL, "FAKEcut", "next line"])).toEqual([R, R, R, "next line"]);
+  });
+  it("a lone BEGIN line doesn't hide the log after it", () => {
+    const rest = ["error: could not parse key", "GET /health 200", "stopped"];
+    expect(text([pem("BEGIN"), ...rest])).toEqual([R, ...rest]);
+  });
+  it("certificates and public keys are not secrets", () => {
+    const cert = ["-----BEGIN CERTIFICATE-----", FULL, "-----END CERTIFICATE-----"];
+    expect(text(cert)).toEqual(cert);
+  });
+  it("colour codes can't split a key from its value", () => {
+    expect(text(["\u001b[32mtoken\u001b[0m=abc123", "pass\u001b(Bword\u001b[m: abc123"])).toEqual([`token=${R}`, `password: ${R}`]);
+  });
+  it("stays fast on 5000 unclosed BEGIN lines", () => {
+    const start = performance.now();
+    redactLines(Array.from({ length: 5000 }, (_, i) => (i % 2 ? FULL : pem("BEGIN"))));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
