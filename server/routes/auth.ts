@@ -215,11 +215,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
         session.createdAt = Date.now();
         if (envMatch) session.envPassword = envPasswordMarker();
 
-        req.session.save(async (saveErr) => {
-          if (saveErr) {
-            console.error("Session save error:", saveErr);
-            return res.status(500).json({ message: "Session save failed" });
-          }
+        const finish = async () => {
           // A password change deletes the other sessions. One that ran between
           // our check and this save missed this session: look again.
           if (!envMatch && !(await passwordUnchanged(validationResult.user?.password_hash))) {
@@ -232,6 +228,13 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
             authenticated: true,
             userId: session.userId,
           });
+        };
+        req.session.save((saveErr) => {
+          if (saveErr) {
+            console.error("Session save error:", saveErr);
+            return res.status(500).json({ message: "Session save failed" });
+          }
+          void finish();
         });
       });
     } catch (error) {

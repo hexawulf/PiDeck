@@ -28,7 +28,7 @@ import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from ".
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
 import { hubNotifications } from "./notifications";
-import { sanitizeLogValue } from "./log-sanitize";
+import { errorText } from "./log-sanitize";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
 import { parseCompactServices, type CompactService } from "./systemd";
@@ -57,15 +57,6 @@ export interface Sampler {
   /** One tick now (also what the timer calls). Never rejects. */
   runOnce(): Promise<TickResult>;
   readonly started: boolean;
-}
-
-/**
- * One safe log line. Drizzle puts the SQL parameters (agent data) into its
- * message and the reason into `cause`; agent text can hold line breaks.
- */
-function errorText(err: unknown): string {
-  const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
-  return sanitizeLogValue(cause instanceof Error ? cause.message : cause, 500);
 }
 
 export function createSampler({
