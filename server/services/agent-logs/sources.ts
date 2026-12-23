@@ -14,7 +14,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseHostLogs } from "../../config";
-import { lineFilter } from "../log-filter";
+import { lineFilter, linesFilter } from "../log-filter";
 import { hasTool } from "../unavailable";
 import { isDsm } from "../platform";
 import { parseUnitRef } from "../unit-name";
@@ -270,7 +270,7 @@ export async function tailFile(file: string, n: number): Promise<{ lines: string
 }
 
 function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, raw: string[], filter: string | undefined, truncatedIn: boolean): TailResult {
-  const keep = lineFilter(filter); // throws LogFilterError (400) for a bad or too complex regex
+  const keep = linesFilter(filter); // throws LogFilterError (400) for a bad or too complex regex
   let truncated = truncatedIn;
   let redacted = 0;
   const out: { text: string; red: boolean }[] = [];
@@ -278,8 +278,10 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   if (cut.some((c) => c.cut)) truncated = true;
   // Redact first (a filter must never match a secret's value), and all lines
   // together: a private key spans several.
-  for (const r of redactLines(cut.map((c) => c.text))) {
-    if (keep && !keep(r.text)) continue;
+  const lines = redactLines(cut.map((c) => c.text));
+  const matches = keep?.(lines.map((r) => r.text));
+  for (const [i, r] of lines.entries()) {
+    if (matches && !matches[i]) continue;
     redacted += r.count;
     out.push({ text: r.text, red: r.count > 0 });
   }

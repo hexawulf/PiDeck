@@ -3,7 +3,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { PIDECK_LOGS_DIR, hostLogs } from '../config';
-import { lineFilter, LogFilterError } from '../services/log-filter';
+import { linesFilter, LogFilterError } from '../services/log-filter';
 import { tailFile } from '../services/agent-logs/sources';
 import { redactLines, stripAnsi } from '../services/agent-logs/redact';
 import { clientKey } from '../middleware/rateLimitLogin';
@@ -277,14 +277,8 @@ r.get('/:id', async (req, res) => {
     }
     
     // Validate the filter before reading anything: substring by default,
-    // /regex/ only when short and free of nested quantifiers (runs on the event loop).
-    let keep: ((line: string) => boolean) | null;
-    try {
-      keep = lineFilter(req.query.grep);
-    } catch (err) {
-      if (err instanceof LogFilterError) return res.status(err.status).json({ message: err.message });
-      throw err;
-    }
+    // /regex/ only when short and free of nested quantifiers, with a time limit.
+    const keep = linesFilter(req.query.grep);
 
     const tail = Math.min(Math.max(parseInt(String(req.query.tail || 1000), 10) || 1000, 1), MAX_TAIL_LINES);
 
@@ -296,8 +290,10 @@ r.get('/:id', async (req, res) => {
     const out: string[] = [];
     const capped = lines.map(stripAnsi).map(line =>
       line.length > MAX_LOG_LINE_LENGTH ? `${line.slice(0, MAX_LOG_LINE_LENGTH)}… [truncated]` : line);
-    for (const r of redactLines(capped)) {
-      if (keep && !keep(r.text)) continue;
+    const redactedLines = redactLines(capped);
+    const matches = keep?.(redactedLines.map((r) => r.text));
+    for (const [i, r] of redactedLines.entries()) {
+      if (matches && !matches[i]) continue;
       redacted += r.count;
       out.push(r.text);
     }
@@ -319,6 +315,7 @@ r.get('/:id', async (req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.send(text);
   } catch (error) {
+    if (error instanceof LogFilterError) return res.status(error.status).json({ message: error.message });
     console.error('Error getting log content:', error);
     res.status(500).json({ message: 'Failed to get log content' });
   }
