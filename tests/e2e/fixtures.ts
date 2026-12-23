@@ -32,4 +32,22 @@ export const test = base.extend<{ destructiveGuard: void }>({
  */
 export const pollingOnly = (page: Page) => page.route((url) => url.pathname === "/api/stream", (route) => route.abort());
 
+/**
+ * Answer a polled endpoint with the server's real JSON, read once now and changed by `edit`.
+ * Don't call route.fetch() inside a route handler of a polled endpoint: a poll that is still being
+ * fetched when the test ends fails it with "Response has been disposed".
+ */
+export async function stubFromServer<T>(page: Page, path: string, edit: (body: T) => T): Promise<void> {
+  const res = await page.request.get(path);
+  expect(res.ok(), `GET ${path}`).toBe(true);
+  const json = edit((await res.json()) as T);
+  await page.route((url) => url.pathname === path, (route) => route.fulfill({ json }));
+}
+
+/** What the specs change in /api/overview. */
+export type OverviewStub = {
+  generatedAt: string;
+  hosts: { id: string; status: string; version: string | null; sample: { at: string } | null; alerts: unknown[]; servicesSummary: unknown }[];
+};
+
 export { expect };

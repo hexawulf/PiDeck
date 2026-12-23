@@ -1,7 +1,7 @@
 // 4.0 fleet home (G3): cards by default, dense table as a remembered choice at
 // ≥768 px (not offered below), problems-first ordering with the shared
 // tileState(), and the 24 h heatmap that fetches /api/history ONLY when opened.
-import { expect, pollingOnly, test } from "./fixtures";
+import { expect, pollingOnly, stubFromServer, test, type OverviewStub } from "./fixtures";
 
 test.describe("4.0 fleet home", () => {
   test("cards by default at 1440; toggle to table; remembered across reload", async ({ page }) => {
@@ -38,19 +38,17 @@ test.describe("4.0 fleet home", () => {
   test("problems first with the shared tileState(); state icon in every card", async ({ page }) => {
     await pollingOnly(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.route("**/api/overview", async (route) => {
-      const res = await route.fetch();
-      const overview = await res.json();
+    await stubFromServer<OverviewStub>(page, "/api/overview", (overview) => {
       // fully deterministic: every host's state is set here, not inherited from
       // whatever the shared test server currently reports
       const clean = { alerts: [], servicesSummary: { listed: 1, ok: 1, failed: [], down: [] } };
       const freshSample = { at: overview.generatedAt, cpu: 10, memory: 20, temperature: 40, diskUsage: 30, rxKBs: null, txKBs: null };
-      overview.hosts = overview.hosts.map((h: { id: string; status: string }) => {
+      overview.hosts = overview.hosts.map((h) => {
         if (h.id === "e2e-agent") return { ...h, status: "online", ...clean, sample: freshSample, alerts: [{ id: 7, hostId: "e2e-agent", hostLabel: "E2E agent", type: "temperature", severity: "warning", message: "Temperature above threshold", startedAt: new Date().toISOString(), resolvedAt: null }] };
         if (h.id === "e2e-offline") return { ...h, status: "offline", ...clean, sample: null };
         return { ...h, status: "online", ...clean, sample: freshSample }; // fresh sample: not "stale sample" attention in the sampler-off E2E hub
       });
-      await route.fulfill({ response: res, json: overview });
+      return overview;
     });
     await page.goto("/hosts");
     const tiles = page.getByTestId("hosts-overview").locator("a[data-testid^='host-tile-']");

@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, pollingOnly, test } from "./fixtures";
+import { expect, pollingOnly, stubFromServer, test } from "./fixtures";
 
 const CALLS = path.resolve(import.meta.dirname, "../../.e2e/fake-systemctl.log");
 const units = (page: Page) => page.getByTestId("services-table").locator("tr[data-unit]");
@@ -63,11 +63,7 @@ test("All hosts: services chip per host, opening the Apps tab", async ({ page })
 
 test("an agent older than 2.8: 'update the agent', no request", async ({ page }) => {
   await pollingOnly(page);
-  await page.route((u) => u.pathname === "/api/hosts", async (route) => {
-    const hosts = await (await route.fetch()).json();
-    for (const h of hosts) if (h.id === "e2e-agent") h.services = false;
-    return route.fulfill({ json: hosts });
-  });
+  await stubFromServer<{ id: string; services: boolean }[]>(page, "/api/hosts", (hosts) => hosts.map((h) => (h.id === "e2e-agent" ? { ...h, services: false } : h)));
   const asked: string[] = [];
   page.on("request", (r) => /\/api\/.*services/.test(new URL(r.url()).pathname) && asked.push(r.url()));
   await page.goto("/h/e2e-agent/apps");
