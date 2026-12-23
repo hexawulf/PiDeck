@@ -55,6 +55,32 @@ for (const width of [390, 1440]) for (const colorScheme of ["dark", "light"] as 
   });
 }
 
+test("finding a place is no layout shift", async ({ page }) => {
+  await pollingOnly(page);
+  await page.addInitScript(() => {
+    const moved: string[] = [];
+    Object.assign(window, { moved });
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) for (const s of (e as PerformanceEntry & { sources?: { node?: Node }[] }).sources ?? []) {
+        const el = s.node instanceof Element ? s.node : s.node?.parentElement;
+        if (el && (el.closest("ol:has([data-testid=toast])") || el.querySelector(":scope > [data-testid=toast]"))) moved.push(el.outerHTML.slice(0, 100));
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.route((url) => url.pathname === "/api/alerts", (route) => route.fulfill({ json: [alert(1), alert(2)] }));
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("toast")).toBeVisible({ timeout: 15_000 });
+  const places = new Set<number>();
+  for (const y of [0, 250, 500, 750, 1000]) {
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await page.waitForTimeout(500);
+    places.add((await look(page))!.box.top);
+  }
+  expect(places.size).toBeGreaterThan(1); // it did move
+  expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
+});
+
 test("a critical alert is read out at once, a warning when the reader is idle", async ({ page }) => {
   await pollingOnly(page);
   let list = [alert(1, "critical"), alert(2)];
