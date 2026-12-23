@@ -355,6 +355,13 @@ const svc = (unit: string, health: CompactService["health"], over: Partial<Compa
 });
 
 describe("hub sampler: service alerts (2.8)", () => {
+  it("caps the service alerts one agent can open (LOGIC-006)", async () => {
+    const s = setup({ evil: "good" });
+    s.agentServices.evil = Array.from({ length: 400 }, (_, i) => ({ unit: `u${i}.service`, user: false, health: "fail" as const, listed: true, state: "failed", since: null }));
+    await s.run(6);
+    expect(open(s)).toHaveLength(100);
+  });
+
   it("a listed unit down for PIDECK_SERVICE_ALERT_MINUTES opens one alert (since the unit's state change), resolves when active", async () => {
     const s = setup({ p4: "good" });
     const since = new Date(T0 - 10 * 60 * MIN).toISOString(); // down for 10 h already

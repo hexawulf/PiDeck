@@ -142,6 +142,9 @@ const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
     p.then((v) => resolve(v), () => resolve(fallback)).finally(() => clearTimeout(t));
   });
 
+/** Service alerts per host (PIDECK_SERVICES lists a handful): caps what one agent can create. */
+const MAX_LISTED_SERVICES = 100;
+
 export type TickDeps = {
   runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays">>;
   history?: Pick<HistoryStore, "insert" | "prune" | "latestPerHost">;
@@ -156,7 +159,7 @@ export type TickDeps = {
   loadAlertPolicy?: typeof getAlertPolicy;
   pruneQuietWindows?: typeof pruneExpiredQuietWindows;
   inventoryStore?: InventoryStore;
-  /** 3.2: mirror the open-alert state to Uptime Kuma push channels once per tick. */
+  /** Once per tick: mirror the open alerts to Uptime Kuma push channels (3.2) and send what could not be sent before. */
   pushAlertState?: (open: Alert[], labelOf: (hostId: string) => string) => Promise<unknown>;
 };
 
@@ -175,7 +178,10 @@ export function createSampleTick({
   loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
   pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
   inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
-  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : (open, labelOf) => hubNotifications().pushState(open, labelOf),
+  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : async (open, labelOf) => {
+    const notifications = hubNotifications();
+    await Promise.all([notifications.pushState(open, labelOf), notifications.retryUndelivered(open)]);
+  },
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
@@ -255,6 +261,7 @@ export function createSampleTick({
     for (const s of services) {
       if (!s.listed) continue;
       const type = serviceAlertType(s.unit, s.user);
+      if (listedTypes.size >= MAX_LISTED_SERVICES) break;
       listedTypes.add(type);
       const key = `${p.id}\u0000${type}`;
       if (s.health === "ok") {
@@ -269,10 +276,14 @@ export function createSampleTick({
       const startedAt = s.since && Date.parse(s.since) <= since ? new Date(s.since) : new Date(since);
       await alerts.evaluate(p.id, type, overdue ? true : null, { severity: s.health === "fail" ? "critical" : "warning", message: serviceMessage(s), startedAt });
     }
-    // A unit taken off the list: its open alert resolves.
+    // A unit taken off the list: forget since when it was down…
+    const prefix = `${p.id}\u0000`;
+    for (const key of serviceDownSince.keys()) {
+      if (key.startsWith(prefix) && !listedTypes.has(key.slice(prefix.length))) serviceDownSince.delete(key);
+    }
+    // …and resolve its open alert.
     for (const a of alerts.openAlerts(p.id)) {
       if (a.type.startsWith("service:") && !listedTypes.has(a.type)) {
-        serviceDownSince.delete(`${p.id}\u0000${a.type}`);
         await alerts.evaluate(p.id, a.type, false, { severity: a.severity, message: "" });
       }
     }

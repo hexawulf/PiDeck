@@ -3,6 +3,8 @@ import type { InventoryCapabilities, InventoryService } from "@shared/schema";
 import type { HostSummary } from "../hosts";
 
 export const INVENTORY_INTERVAL_MS = 6 * 60 * 60_000;
+/** A host whose data keeps changing gets one snapshot per 10 minutes, not one per tick. */
+const INVENTORY_MIN_INTERVAL_MS = 10 * 60_000;
 export const INVENTORY_RETENTION_MS = 30 * 24 * 60 * 60_000;
 export const MAX_INVENTORY_SERVICES = 100;
 
@@ -56,7 +58,12 @@ export async function recordInventorySnapshots(rows: InventorySnapshot[], store:
   const latest = await store.latestByHost();
   const changed = rows.filter((row) => {
     const previous = latest.get(row.hostId)?.[0];
-    return !previous || previous.fingerprint !== row.fingerprint || now.getTime() - previous.capturedAt.getTime() >= INVENTORY_INTERVAL_MS;
+    if (!previous) return true;
+    const age = now.getTime() - previous.capturedAt.getTime();
+    // Two in a row are always kept, so a single change shows at once.
+    const earlier = latest.get(row.hostId)?.[1];
+    const churning = earlier !== undefined && now.getTime() - earlier.capturedAt.getTime() < INVENTORY_MIN_INTERVAL_MS;
+    return age >= INVENTORY_INTERVAL_MS || (previous.fingerprint !== row.fingerprint && !churning);
   });
   if (changed.length) await store.insert(changed);
 }

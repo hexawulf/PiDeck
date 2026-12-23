@@ -22,6 +22,17 @@ describe("bounded fleet inventory", () => {
     expect(changedInventoryFields(original, changed)).not.toContain("capturedAt");
   });
 
+  it("an agent whose data changes every tick cannot fill the table (LOGIC-006)", async () => {
+    const store = memoryInventoryStore();
+    const start = Date.parse("2026-11-29T00:00:00Z");
+    for (let i = 0; i < 120; i++) {
+      const at = new Date(start + i * 60_000);
+      await recordInventorySnapshots([createInventorySnapshot(host(`v${i}`), null, at)], store, at);
+    }
+    expect(store.rows.length).toBeLessThanOrEqual(26); // two hours
+    expect(store.rows.length).toBeGreaterThan(10);
+  });
+
   it("takes periodic snapshots and prunes outside the 30-day window", async () => {
     const store = memoryInventoryStore();
     const start = new Date("2026-10-01T00:00:00Z");
