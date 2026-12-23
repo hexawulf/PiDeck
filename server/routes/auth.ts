@@ -280,7 +280,9 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
 
   app.post("/api/auth/logout", (req, res) => {
     const s = req.session as AuthSession | undefined;
-    const actor = s?.userId ?? "?";
+    // Nothing to end and nothing to audit: anyone can send this without a session.
+    if (!s?.authenticated) return res.json({ message: "Logout successful" });
+    const actor = s.userId ?? "?";
     const ip = sanitizeLogValue(clientKey(req), 64);
     const sid = req.sessionID;
     req.session.destroy((err) => {

@@ -13,6 +13,7 @@
 // scheme must not lock everyone out, and the session cookie is Secure anyway.
 import type { NextFunction, Request, Response } from "express";
 import { corsOrigins } from "../config";
+import { createLogBudget } from "./logBudget";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -50,6 +51,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 export function requireSameOrigin(env: NodeJS.ProcessEnv = process.env) {
   const allowedOrigins = corsOrigins(env) || [];
+  const allowLine = createLogBudget();
   return (req: Request, res: Response, next: NextFunction) => {
     const ok = sameOriginAllowed({
       method: req.method,
@@ -60,7 +62,7 @@ export function requireSameOrigin(env: NodeJS.ProcessEnv = process.env) {
     });
     if (ok) return next();
     const origin = String(first(req.headers.origin) ?? "-").replace(/[^\x21-\x7e]/g, "?").slice(0, 120);
-    console.warn(`[security] refused cross-origin ${req.method} ${(req.originalUrl || req.path).split("?")[0].slice(0, 80)} origin=${origin} ip=${req.ip ?? "?"}`);
+    if (allowLine(req.ip ?? "?")) console.warn(`[security] refused cross-origin ${req.method} ${(req.originalUrl || req.path).split("?")[0].slice(0, 80)} origin=${origin} ip=${req.ip ?? "?"}`);
     return res.status(403).json({ message: "Cross-origin request refused" });
   };
 }
