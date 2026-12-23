@@ -4,6 +4,19 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.4] - 2026-12-23
+
+Safer and more honest logs. No migration, no API change. Update the agents too: they redact their own logs.
+
+### Security
+- Logs: the body of a private key is now redacted on the hub and on agents. Before, only its `BEGIN` line was, and the lines after it were shown. This also works when the lines you asked for start or stop inside a key.
+- Logs on the hub: terminal colour codes between a name and its value (`token`, colour reset, `=value`) no longer keep the value from being redacted. The codes are removed, as agents already did.
+
+### Fixed
+- Logs: the viewer now says when a file has older lines than the ones shown. Before, reading the last 1,000 of 20,000 lines looked complete, and a filter without matches said "No log entries found" although it had searched only those lines.
+- Logs on the hub: files whose names differ only in punctuation (`app-1.log`, `app_1.log`) can each be opened, and so can files with very long names. Other logs keep their pins and links.
+- Alerts: an open alert in a quiet window is listed and marked "Quieted". Before, the page could say "No open alerts. Everything is quiet." The badge, the count and the pop-ups still leave it out.
+
 ## [4.0.3] - 2026-12-20
 
 A tidy dashboard on every host. No migration, no API change; agents need no update.

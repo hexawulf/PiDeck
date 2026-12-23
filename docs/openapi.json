@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "PiDeck API",
-    "version": "4.0.3",
+    "version": "4.0.4",
     "description": "Same-origin JSON API of the PiDeck hub (and its read-only agents). Generated from server/openapi-registry.ts by `npm run generate:openapi`; the E2E suite validates every real JSON response against these schemas (server/openapi-validate.ts)."
   },
   "paths": {
