@@ -92,7 +92,7 @@ export type HubOptions = {
 const MAX_JSON_DEPTH = 32;
 
 /** Without recursion, so the check itself cannot overflow. */
-export function nestedDeeperThan(value: unknown, max: number): boolean {
+function nestedDeeperThan(value: unknown, max: number): boolean {
   let level: unknown[] = [value];
   for (let depth = 0; level.length; depth++) {
     const next: unknown[] = [];

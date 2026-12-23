@@ -157,7 +157,7 @@ const MAX_WAITING_ON_SOCKET = 16;
  * tells a waiting answer nothing when the client hangs up: the files stayed
  * open until the hub ran out of descriptors.
  */
-export function oneRequestPerSocket(): RequestHandler {
+function oneRequestPerSocket(): RequestHandler {
   const waiting = new WeakMap<Socket, (() => void)[]>();
   return (req, res, next) => {
     const socket = req.socket;
