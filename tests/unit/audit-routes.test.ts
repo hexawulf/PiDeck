@@ -88,7 +88,7 @@ describe("what the entries hold", () => {
     expect((await send("POST", "/api/cron/run", { command: h.cron[0].command })).status).toBe(200);
     expect((await send("POST", "/api/cron/run", { command: "curl MARKER-rejected" })).status).toBe(403);
     expect((await send("POST", "/api/docker/containers/nginx/stop")).status).toBe(500);
-    expect((await send("POST", `/api/docker/containers/${encodeURIComponent("https://u:MARKER-pw@x.org/MARKER-path")}/restart`)).status).toBe(200);
+    expect((await send("POST", `/api/docker/containers/${encodeURIComponent("https://u:MARKER-pw@example.com/MARKER-path")}/restart`)).status).toBe(200);
     expect((await send("POST", "/api/notifications/channels", { name: "MARKER-name", type: "webhook", url: "https://hooks.example.org/MARKER-hook", secret: "MARKER-secret", enabled: true })).status).toBe(201);
     const all = await rows();
     expect(JSON.stringify(all)).not.toContain("MARKER");

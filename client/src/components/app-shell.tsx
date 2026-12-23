@@ -8,7 +8,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { RefreshControl } from "@/components/refresh-control";
 import { PaletteButton, useCommandCenter } from "@/components/command-center";
 import { useAuth } from "@/hooks/use-auth";
-import { alertText, resolvedText, useAlerts } from "@/hooks/use-alerts";
+import { useAlerts } from "@/hooks/use-alerts";
+import { alertPopup } from "@/lib/alert-popup";
 import { useRefreshAll } from "@/hooks/use-refresh-all";
 import { useSystemInfo } from "@/hooks/use-system-info";
 import { useToast } from "@/hooks/use-toast";
@@ -38,7 +39,7 @@ const AboutModal = lazy(() => import("@/components/modals/about-modal"));
 const DbMigrationBanner = lazy(() =>
   import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
 );
-const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
+const Toasts = lazy(() => import("@/components/toasts"));
 
 const TABS = [
   { id: "dashboard", label: "Dashboard", component: Dashboard },
@@ -51,25 +52,27 @@ export type TabId = (typeof TABS)[number]["id"];
 export const isTabId = (s: string | undefined): s is TabId => TABS.some((t) => t.id === s);
 
 /**
- * Toast each alert once, naming its host, and once more when a seen alert resolves.
+ * One pop-up for the alerts that opened, and one more when they resolve. Several
+ * are one summary, also when the next ones come while the pop-up is still there.
  */
 export function AlertToasts() {
   const { data: alerts } = useAlerts();
   const { toast } = useToast();
   const openSeen = useRef(new Set<number>());
+  const shown = useRef({ ids: new Set<number>(), until: 0 });
 
   useEffect(() => {
     if (!alerts) return;
-    for (const a of alerts) {
-      if (!a.resolvedAt && !openSeen.current.has(a.id)) {
-        openSeen.current.add(a.id);
-        toast({ title: a.severity === "critical" ? "Host alert" : "System Alert", description: alertText(a), variant: "alert", duration: 10000 });
-      } else if (a.resolvedAt && openSeen.current.delete(a.id)) {
-        toast({ title: "Resolved", description: resolvedText(a), duration: 6000 });
-      }
-    }
-    const listed = new Set(alerts.map((a) => a.id));
-    for (const id of [...openSeen.current]) if (!listed.has(id)) openSeen.current.delete(id);
+    const opened = alerts.filter((a) => !a.resolvedAt && !openSeen.current.has(a.id));
+    const resolved = alerts.filter((a) => a.resolvedAt && openSeen.current.has(a.id));
+    openSeen.current = new Set(alerts.filter((a) => !a.resolvedAt).map((a) => a.id));
+    if (opened.length + resolved.length === 0) return;
+    const visible = Date.now() < shown.current.until ? shown.current.ids : new Set<number>();
+    const news = alerts.filter((a) => !a.resolvedAt && (visible.has(a.id) || opened.includes(a)));
+    const popup = alertPopup(news, resolved);
+    if (!popup) return;
+    shown.current = { ids: new Set(news.map((a) => a.id)), until: Date.now() + popup.duration };
+    toast(popup);
   }, [alerts, toast]);
 
   return null;
@@ -214,7 +217,7 @@ export default function AppShell({ view }: { view: View }) {
   return (
     <>
       <Suspense fallback={null}>
-        <Toaster />
+        <Toasts />
       </Suspense>
       <div className="min-h-screen bg-pi-dark">
         <AlertToasts />
