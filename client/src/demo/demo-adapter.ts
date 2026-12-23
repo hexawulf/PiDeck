@@ -176,6 +176,11 @@ export function createDemoAdapter(
       const host = search.get("host") || "all";
       return jsonResponse(getDemoAlerts(nowMs, seed, host));
     }
+    if (pathname === "/api/alerts/history" || pathname === "/api/alerts/history.csv") {
+      const demo = await import("./demo-alert-history"); // only when someone opens the tab
+      if (pathname.endsWith(".csv")) return new Response(demo.getDemoAlertCsv(search, nowMs, seed, hostCount), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      return jsonResponse(demo.getDemoAlertHistory(search, nowMs, seed, hostCount));
+    }
     if (pathname === "/api/system/alerts") {
       return jsonResponse(
         getDemoAlerts(nowMs, seed, "local")
