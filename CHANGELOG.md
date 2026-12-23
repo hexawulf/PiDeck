@@ -9,6 +9,7 @@ All notable changes to PiDeck will be documented in this file.
 - Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
 
 ### Changed
+- Logs on the hub: **Follow** fetches only the lines written since the last time, not the whole end of the log every 3 seconds. It says when a log was rotated or emptied, and goes on after a short interruption.
 - The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.
 
 ### Security

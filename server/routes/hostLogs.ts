@@ -8,6 +8,7 @@ import { linesFilter, LogFilterError } from '../services/log-filter';
 import { tailFile } from '../services/agent-logs/sources';
 import { redactLines } from '../services/agent-logs/redact';
 import { cachedLogs, getLogById, validateReadableFile, type LogItem } from '../services/host-logs';
+import { followLog } from '../services/log-follow';
 import { DOWNLOAD_LIMITS, lastLines, LogReadError, logText, searchLog, takeReadSlot } from '../services/log-reader';
 import { clientKey } from '../middleware/rateLimitLogin';
 import { sanitizeLogValue } from '../services/log-sanitize';
@@ -105,6 +106,26 @@ r.get('/:id/search', route(async (req, res) => {
   }
 }));
 
+/** Lines to read from the end: 1..5000, 1000 when missing or not a number. */
+const tailParam = (raw: unknown) => Math.min(Math.max(parseInt(String(raw || 1000), 10) || 1000, 1), MAX_TAIL_LINES);
+
+// GET /api/hostlogs/:id/follow?after=<cursor> - Only what is new since the last answer
+r.get('/:id/follow', route(async (req, res) => {
+  const { log, file } = await openLog(req.params.id);
+  if (log.gz) throw new LogReadError(400, "A packed log doesn't change any more");
+  const keep = linesFilter(req.query.grep);
+  const after = typeof req.query.after === 'string' ? req.query.after : undefined;
+  const { lines, pending, ...rest } = await followLog(file, log.id, after, tailParam(req.query.tail));
+  // One audit line per follow, not one every 3 seconds: a cursor only comes from an answer that has one.
+  if (after === undefined || rest.restarted) audit(req, 'read', log);
+  const matches = keep?.(lines.map((l) => l.text)) ?? lines.map(() => true);
+  const shown = (from: number, to: number) => lines.slice(from, to).filter((_, i) => matches[from + i]);
+  const final = shown(0, lines.length - pending);
+  const open = shown(lines.length - pending, lines.length);
+  const count = (of: typeof lines) => of.reduce((n, l) => n + l.count, 0);
+  res.json({ ...rest, lines: final.map((l) => l.text), pending: open.map((l) => l.text), redacted: count(final), pendingRedacted: count(open) });
+}));
+
 /** The redacted end of a log. A .gz file has to be read from its start. */
 async function readTail({ log, file }: OpenLog, lines: number, signal: AbortSignal) {
   if (!log.gz) {
@@ -125,7 +146,7 @@ r.get('/:id', route(async (req, res) => {
   // Validate the filter before reading anything: substring by default,
   // /regex/ only when short and free of nested quantifiers, with a time limit.
   const keep = linesFilter(req.query.grep);
-  const tail = Math.min(Math.max(parseInt(String(req.query.tail || 1000), 10) || 1000, 1), MAX_TAIL_LINES);
+  const tail = tailParam(req.query.tail);
 
   // The same reader and redaction as the agents (PD-16): whole lines from the
   // end of the file, secrets replaced before the filter sees them (a filter

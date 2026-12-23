@@ -271,7 +271,18 @@ export function createDemoAdapter(
     if (pathname === "/api/hostlogs") {
       return jsonResponse(getDemoHostLogs(nowMs));
     }
-    const wholeLog = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})\/(download|search)$/.exec(pathname);
+    const wholeLog = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})\/(download|search|follow)$/.exec(pathname);
+    if (wholeLog?.[2] === "follow") {
+      const tail = Number(search.get("tail")) || 1000;
+      const now = getDemoHostLogContent(wholeLog[1], nowMs, seed, tail, search.get("grep") ?? "");
+      if (!now) return jsonResponse({ message: "Log not found" }, 404);
+      const { text, redacted, truncated } = now;
+      // Demo lines are made up anew every minute: then all of them are new.
+      const cursor = String(Math.floor(nowMs / 60_000));
+      const unchanged = search.get("after") === cursor;
+      const lines = unchanged || !text ? [] : text.split("\n");
+      return jsonResponse({ lines, pending: [], redacted: unchanged ? 0 : redacted, pendingRedacted: 0, unchanged, restarted: !unchanged && search.has("after") ? "expired" : null, truncated, cursor });
+    }
     if (wholeLog) {
       const body = wholeLog[2] === "search"
         ? searchDemoHostLog(wholeLog[1], nowMs, seed, search.get("q") ?? "")

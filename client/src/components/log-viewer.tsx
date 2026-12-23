@@ -1,6 +1,7 @@
 import { DownloadLogButton } from "@/components/logview/download-log-button";
 import { LogSidebar } from "@/components/logview/log-sidebar";
-import { FOLLOW_MS, useLocalLogs } from "@/components/logview/use-local-logs";
+import { FOLLOW_MS } from "@/components/logview/use-follow-log";
+import { useLocalLogs } from "@/components/logview/use-local-logs";
 import { searchLines, searchSummary, useWholeSearch } from "@/components/logview/use-whole-search";
 import { WholeLogActions } from "@/components/logview/whole-log-actions";
 import { VirtualLogPane } from "@/components/logview/virtual-log-pane";
@@ -73,6 +74,9 @@ export default function LogViewer() {
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           {error}
         </div>
+      )}
+      {!found && readInfo.note && (
+        <p className="mb-2 text-xs text-pi-terminal-text" role="status" data-testid="follow-note">{readInfo.note}</p>
       )}
       {!found && readInfo.truncated && (logContent.length > 0 || readInfo.filter !== "") && (
         <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">
@@ -158,7 +162,7 @@ export default function LogViewer() {
                       onClick={backTo(state.handleFollowToggle)}
                       disabled={isLoading || selectedLog.gz}
                       aria-pressed={isFollowing}
-                      title={selectedLog.gz ? "A packed log doesn't change any more" : isFollowing ? "Stop following" : `Follow: refresh every ${FOLLOW_MS / 1000} s`}
+                      title={selectedLog.gz ? "A packed log doesn't change any more" : isFollowing ? "Stop following" : `Follow: new lines every ${FOLLOW_MS / 1000} s`}
                     >
                       {isFollowing ? "Stop" : "Follow"}
                     </Button>

@@ -3380,6 +3380,112 @@
         ]
       }
     },
+    "/api/hostlogs/{id}/follow": {
+      "get": {
+        "operationId": "get__api_hostlogs_id_follow",
+        "summary": "What was written to the log since the last answer; its last lines without a cursor",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "redacted": {
+                      "type": "number"
+                    },
+                    "pendingRedacted": {
+                      "type": "number"
+                    },
+                    "unchanged": {
+                      "type": "boolean"
+                    },
+                    "restarted": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "rotated",
+                        "shortened",
+                        "behind",
+                        "expired"
+                      ]
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "cursor": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "lines",
+                    "pending",
+                    "redacted",
+                    "pendingRedacted",
+                    "unchanged",
+                    "restarted",
+                    "truncated",
+                    "cursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "cursor of the last answer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "description": "10..5000",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grep",
+            "in": "query",
+            "required": false,
+            "description": "literal or /regex/",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/hostlogs/{id}/download": {
       "get": {
         "operationId": "get__api_hostlogs_id_download",

@@ -29,6 +29,7 @@ import {
   healthSchema,
   historySchema,
   hostLogContentResponseSchema,
+  hostLogFollowResponseSchema,
   hostLogSearchResponseSchema,
   hostLogsResponseSchema,
   hostProxyResponseSchema,
@@ -155,6 +156,7 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   // logs
   get("/api/hostlogs", hostLogsResponseSchema, "Readable local log files"),
   get("/api/hostlogs/:id", hostLogContentResponseSchema, "Redacted tail of one local log", { contentType: "text/plain", query: { tail: "10..5000", grep: "literal or /regex/" } }),
+  get("/api/hostlogs/:id/follow", hostLogFollowResponseSchema, "What was written to the log since the last answer; its last lines without a cursor", { query: { after: "cursor of the last answer", tail: "10..5000", grep: "literal or /regex/" } }),
   get("/api/hostlogs/:id/download", hostLogContentResponseSchema, "The whole redacted log, .gz unpacked (two whole-file reads at once, then 429)", { contentType: "text/plain" }),
   get("/api/hostlogs/:id/search", hostLogSearchResponseSchema, "Search the whole redacted log: line numbers, up to 1,000 matches (two whole-file reads at once, then 429)", { query: { q: "literal or /regex/" } }),
 
