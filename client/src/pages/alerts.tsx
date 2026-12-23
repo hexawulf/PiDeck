@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
 import { Bell, CheckCircle2 } from "lucide-react";
 import { getQueryFn } from "@/lib/queryClient";
-import { useAlerts, alertText } from "@/hooks/use-alerts";
+import { useAllAlerts, alertText } from "@/hooks/use-alerts";
 import { useLive } from "@/live/use-live";
 import { useRefetch } from "@/hooks/useRefetch";
 import { AlertPolicyEditor } from "@/components/hosts-overview/panels";
@@ -30,7 +30,7 @@ function useQuietWindows() {
 }
 
 export default function AlertsPage() {
-  const { data: alerts } = useAlerts();
+  const { data: alerts } = useAllAlerts();
   const overview = useOverview();
   const quiet = useQuietWindows();
   // All locale/date formatting happens inside useMemo (render stays pure).
@@ -45,7 +45,8 @@ export default function AlertsPage() {
     const labelOf = (hostId: string | null) =>
       hostId === null ? "all hosts" : (hosts.find((h) => h.id === hostId)?.label ?? hostId);
     return {
-      open: (alerts ?? []).filter((a) => !a.resolvedAt).map((a) => ({ a, since: fmt(a.startedAt) })),
+      // quieted ones last: listed, but not counted
+      open: (alerts ?? []).filter((a) => !a.resolvedAt).sort((a, b) => Number(a.suppressed ?? false) - Number(b.suppressed ?? false)).map((a) => ({ a, since: fmt(a.startedAt) })),
       recent: (alerts ?? []).filter((a) => a.resolvedAt).slice(0, 10).map((a) => ({ a, when: a.resolvedAt ? fmt(a.resolvedAt) : "" })),
       activeQuiet: (quiet.data ?? []).filter((w) => Number.isFinite(nowMs) && Date.parse(w.endsAt) > nowMs).map((w) => ({ w, until: fmt(w.endsAt) })),
       labelOf,
@@ -55,13 +56,18 @@ export default function AlertsPage() {
       },
     };
   }, [alerts, overview.data, quiet.data]);
+  const quieted = open.filter(({ a }) => a.suppressed).length;
+  const loud = open.length - quieted;
   return (
     <section aria-labelledby="alerts-title" className="space-y-5" data-testid="alerts-page">
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="alerts-title" className="text-lg font-semibold text-pi-text">Alerts</h1>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", open.length ? "bg-pi-error-soft text-pi-error" : "bg-pi-success-soft text-pi-success")} data-testid="alerts-open-count">
-          {open.length} open
+        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", loud ? "bg-pi-error-soft text-pi-error" : "bg-pi-success-soft text-pi-success")} data-testid="alerts-open-count">
+          {loud} open
         </span>
+        {quieted > 0 && (
+          <span className="rounded-full bg-pi-card-hover px-2.5 py-0.5 text-xs font-medium text-pi-text" data-testid="alerts-quieted-count">{quieted} quieted</span>
+        )}
       </div>
 
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">
@@ -77,6 +83,7 @@ export default function AlertsPage() {
                 {state && <StateBadge state={state} />}
                 <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", a.severity === "critical" ? "bg-pi-error-soft text-pi-error" : "bg-pi-warning-soft text-pi-warning")}>{a.severity}</span>
                 <span className="text-pi-text">{alertText(a)}</span>
+                {a.suppressed && <span className="rounded-full border border-pi-border px-2 py-0.5 text-xs text-pi-text-muted">Quieted</span>}
                 <span className="ml-auto text-xs text-pi-text-muted">since {since}</span>
               </li>
               );
