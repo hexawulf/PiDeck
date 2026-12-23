@@ -119,7 +119,8 @@ function pemBodyLines(lines: readonly string[]): Set<number> {
     } else if (!begin && PEM_END.test(lines[i]) && i > 0) {
       // No BEGIN: the (shorter) last line, and the full lines before it.
       body.add(i - 1);
-      for (let k = i - 2; k >= 0 && i - k <= MAX_PEM_LINES && PEM_FULL_LINE.test(lines[k]); k--) body.add(k);
+      // A line already in the body ends the walk, so many END markers in a row stay linear.
+      for (let k = i - 2; k >= 0 && i - k <= MAX_PEM_LINES && !body.has(k) && PEM_FULL_LINE.test(lines[k]); k--) body.add(k);
     }
   }
   return body;

@@ -128,6 +128,11 @@ describe("redactLines: across lines", () => {
   it("colour codes can't split a key from its value", () => {
     expect(text(["\u001b[32mtoken\u001b[0m=abc123", "pass\u001b(Bword\u001b[m: abc123"])).toEqual([`token=${R}`, `password: ${R}`]);
   });
+  it("stays fast on 5000 END markers with long base64 before them (INJECTION-003)", () => {
+    const start = performance.now();
+    redactLines(Array.from({ length: 5000 }, () => `${"A".repeat(1000)} ${pem("END")}`));
+    expect(performance.now() - start).toBeLessThan(500);
+  });
   it("stays fast on 5000 unclosed BEGIN lines", () => {
     const start = performance.now();
     redactLines(Array.from({ length: 5000 }, (_, i) => (i % 2 ? FULL : pem("BEGIN"))));
