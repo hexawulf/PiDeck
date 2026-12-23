@@ -59,7 +59,8 @@ the rest fall back to their default with a warning, exactly as before.
 | `PIDECK_SERVICES_FAILED` | on | — | no | server/services/systemd.ts | Also list every failed unit (shown, never alerting). Placeholder: `PIDECK_SERVICES_FAILED=off` |
 | `PIDECK_SERVICE_ALERT_MINUTES` | 3 (1–1440) | — | no | server/config.ts:serviceAlertMinutes | Hub: minutes a listed unit may be down before its alert opens. Placeholder: `PIDECK_SERVICE_ALERT_MINUTES=3` |
 | `PIDECK_SAMPLER` | on | — | no | server/services/sampler.ts | off = no 60s history/alert sampler for any host (also off when NODE_ENV=test). Placeholder: `PIDECK_SAMPLER=off` |
-| `PIDECK_HISTORY_HOURS` | 24 (1–168) | — | no | server/config.ts:historyHours | Hours of per-host history the hub keeps (resolved alerts are kept as long). Bad values fall back to the default with a warning. Placeholder: `PIDECK_HISTORY_HOURS=24` |
+| `PIDECK_HISTORY_HOURS` | 24 (1–168) | — | no | server/config.ts:historyHours | Hours of per-host history the hub keeps. Bad values fall back to the default with a warning. Placeholder: `PIDECK_HISTORY_HOURS=24` |
+| `PIDECK_ALERT_DAYS` | 365 (1–3650) | — | no | server/config.ts:alertDays | Days a resolved alert stays in the alert history. Placeholder: `PIDECK_ALERT_DAYS=365` |
 | `PIDECK_ROLLUP_DAYS` | 90 (1–365) | — | no | server/config.ts:rollupDays | Days of hourly metric rollups kept per host for the 7d/30d/90d charts. Placeholder: `PIDECK_ROLLUP_DAYS=90` |
 | `PIDECK_SESSION_MAX_DAYS` | 30 | — | no | server/session-policy.ts | Days a sign-in lasts at most, however active the tab (the 24-hour idle limit applies too). Placeholder: `PIDECK_SESSION_MAX_DAYS=30` |
 | `PIDECK_OFFLINE_ALERT_MINUTES` | 5 (1–1440) | — | no | server/config.ts:offlineAlertMinutes | Minutes an agent must fail every poll before its "offline" alert opens. A wrong token or an agent < 2.5 is never "offline". Placeholder: `PIDECK_OFFLINE_ALERT_MINUTES=5` |

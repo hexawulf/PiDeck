@@ -47,6 +47,7 @@ function registeredRoutes(): string[] {
     ...extractPaths("server/routes/hosts.ts"),
     ...extractPaths("server/routes/fleet.ts"),
     ...extractPaths("server/routes/alert-policies.ts"),
+    ...extractPaths("server/routes/alert-history.ts"),
     ...extractPaths("server/routes/notifications.ts"),
     ...extractPaths("server/routes/inventory.ts"),
     ...extractPaths("server/routes/diagnostics.ts"),

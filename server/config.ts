@@ -334,6 +334,11 @@ export function rollupDays(env: NodeJS.ProcessEnv = process.env, warn: (m: strin
   return intSetting(env, "PIDECK_ROLLUP_DAYS", 90, 1, 365, warn);
 }
 
+/** PIDECK_ALERT_DAYS: how many days a resolved alert stays in the history. Default 365, 1–3650. */
+export function alertDays(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
+  return intSetting(env, "PIDECK_ALERT_DAYS", 365, 1, 3650, warn);
+}
+
 /** PIDECK_OFFLINE_ALERT_MINUTES: an unreachable agent raises an "offline" alert after this long. Default 5, 1–1440. */
 export function offlineAlertMinutes(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): number {
   return intSetting(env, "PIDECK_OFFLINE_ALERT_MINUTES", 5, 1, 1440, warn);

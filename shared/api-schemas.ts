@@ -261,6 +261,16 @@ export const overviewResponseSchema = asClassic(_overviewResponseSchema);
 
 const _alertsResponseSchema = z.array(alertViewSchema);
 export const alertsResponseSchema = asClassic(_alertsResponseSchema);
+/** notification: what became of the message; null for alerts from before 4.1. total and hosts come with the first page only. */
+const alertHistoryItemSchema = z.object({
+  id: num, hostId: z.string(), hostLabel: z.string(), type: z.string(), severity: z.string(), message: z.string(),
+  startedAt: z.string(), resolvedAt: strOrNull, notification: strOrNull,
+});
+const _alertHistoryResponseSchema = z.object({
+  items: z.array(alertHistoryItemSchema), next: strOrNull, total: numOrNull,
+  hosts: z.nullable(z.array(z.object({ id: z.string(), label: z.string() }))),
+});
+export const alertHistoryResponseSchema = asClassic(_alertHistoryResponseSchema);
 /** GET /api/system/alerts keeps the 2.4 shape. */
 const _legacyAlertsResponseSchema = z.array(
   z.object({ id: z.string(), message: z.string(), timestamp: z.string(), type: z.string() }),

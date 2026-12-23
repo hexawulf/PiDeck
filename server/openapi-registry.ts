@@ -14,6 +14,7 @@ import {
   agentSampleResponseSchema,
   alertPolicySchema,
   legacyAlertsResponseSchema,
+  alertHistoryResponseSchema,
   alertsResponseSchema,
   channelsResponseSchema,
   channelResponseSchema,
@@ -85,7 +86,7 @@ export type RouteSpec = {
   /** Success status when it is not 200. */
   status?: 201 | 202 | 204;
   /** Success body type when it is not JSON. */
-  contentType?: "text/plain" | "text/event-stream";
+  contentType?: "text/plain" | "text/event-stream" | "text/csv" | "application/x-ndjson";
   /** Query parameters (documented; not body-validated). */
   query?: Record<string, string>;
   /** True for the hub→agent proxy: the forwarded agent path owns the schema. */
@@ -115,6 +116,8 @@ export const ROUTE_REGISTRY: readonly RouteSpec[] = [
   get("/api/history", historySchema, "Per-host history", { query: { host: "host id (default local)", range: "15m|1h|6h|24h|3d|7d|30d|90d" } }),
   get("/api/system/history", historySchema, "Local hub raw history alias (2.4 shape)"),
   get("/api/alerts", alertsResponseSchema, "Open and recently resolved alerts", { query: { host: "all|<id>" } }),
+  get("/api/alerts/history", alertHistoryResponseSchema, "Alerts of the last PIDECK_ALERT_DAYS, newest first, page by page", { query: { host: "<id>", type: "temperature|disk|offline|service", severity: "warning|critical", from: "ISO time: open at or after it", to: "ISO time: started at or before it", before: "next of the last page", limit: "1..200" } }),
+  get("/api/alerts/history.csv", hostLogContentResponseSchema, "The same as CSV, up to 100,000 alerts", { contentType: "text/csv", query: { host: "<id>", type: "temperature|disk|offline|service", severity: "warning|critical", from: "ISO time", to: "ISO time" } }),
   get("/api/system/alerts", legacyAlertsResponseSchema, "Local hub open alerts alias (2.4 shape)"),
   get("/api/stream", z.string(), "Live values as server-sent events: ready, update {t: topic, s: status, b: body}, same {t}, ping", { contentType: "text/event-stream", query: { host: "host id (default local)", topics: "comma-separated topics: API paths without /api/ (shared/live-topics.ts)", speed: "live|relaxed|slow" } }),
   get("/api/inventory", inventoryResponseSchema, "Latest and previous fleet inventory snapshots"),

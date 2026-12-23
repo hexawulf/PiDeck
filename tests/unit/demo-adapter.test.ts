@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDemoAdapter } from "@/demo/demo-adapter";
+import { alertHistoryResponseSchema } from "@shared/api-schemas";
 
 describe("createDemoAdapter", () => {
   const FIXED_ONLINE = Date.UTC(2026, 11, 5, 14, 15, 0); // vps-edge online (min 15 of 40-min cycle), pi-media hot
@@ -32,6 +33,22 @@ describe("createDemoAdapter", () => {
     expect(remoteLog.lines.join("\n")).toContain("[REDACTED]");
 
     expect(notifyReadOnly).not.toHaveBeenCalled();
+  });
+
+  it("answers the alert history page by page, filtered, and as CSV", async () => {
+    const adapter = createDemoAdapter({ clock: () => FIXED_ONLINE, notifyReadOnly: vi.fn() });
+    const read = async (q: string) => alertHistoryResponseSchema.parse(await (await adapter("GET", `/api/alerts/history${q}`)).json());
+    const first = await read("");
+    const second = await read(`?before=${first.next}`);
+    expect(first.items).toHaveLength(50);
+    expect(second.total).toBeNull();
+    const ids = [...first.items, ...second.items].map((a) => a.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const nas = await read("?host=nas&type=disk");
+    expect(nas.total).toBeGreaterThan(5);
+    expect(nas.items.every((a) => a.hostId === "nas" && a.type === "disk")).toBe(true);
+    const csv = await (await adapter("GET", "/api/alerts/history.csv?host=nas&type=disk")).text();
+    expect(csv.trimEnd().split("\r\n")).toHaveLength(nas.total! + 1);
   });
 
   it("returns 502 offline payload when vps-edge is in its scheduled outage window", async () => {

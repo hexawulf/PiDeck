@@ -24,6 +24,8 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/system/history` | Local hub raw history alias (2.4 shape) |
 | `GET` | `/api/stream` | Live channel (server-sent events): `?host=<id>&topics=system/info,alerts&speed=live\|relaxed\|slow`. Events: `ready`, `update {t: topic, s: status, b: body}`, `same {t}`, `ping`. Topics are listed in `shared/live-topics.ts`. `429` above 4 streams per session |
 | `GET` | `/api/alerts` | Open and recently resolved alerts (`?host=all\|<id>`) with `suppressed` quiet-window flag |
+| `GET` | `/api/alerts/history` | Alerts of the last `PIDECK_ALERT_DAYS`, newest first: `?host=<id>&type=temperature\|disk\|offline\|service&severity=warning\|critical&from=<ISO>&to=<ISO>&limit=1..200&before=<next>`. `total` and `hosts` come with the first page |
+| `GET` | `/api/alerts/history.csv` | The same filters as a CSV file, up to 100,000 alerts |
 | `GET` | `/api/system/alerts` | Local hub open alerts alias (2.4 shape) |
 | `GET` | `/api/inventory` | Latest and previous fleet inventory snapshots and changed fields per host |
 | `GET` | `/api/hosts/:id/{*rest}` | Read-only hub proxy to an allowlisted remote agent `GET` path |

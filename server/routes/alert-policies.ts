@@ -4,7 +4,7 @@ import type { HostHub } from "../hosts";
 import { auditActor } from "./auth";
 import { activeQuietWindows, createQuietWindow, deleteQuietWindow, getAlertPolicy, saveAlertPolicy } from "../services/alert-policies";
 
-export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHandler, hostHub: Pick<HostHub, "has">, now: () => number = Date.now) {
+export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHandler, hostHub: Pick<HostHub, "has">, now: () => number = Date.now, onQuietEnd: () => Promise<unknown> = async () => {}) {
   app.get("/api/alert-policies", requireAuth, async (_req, res) => {
     try { res.json(await getAlertPolicy()); }
     catch (error) { console.error("[alert-policies] read failed", error instanceof Error ? error.message : "unknown"); res.status(500).json({ message: "Failed to read alert policies" }); }
@@ -51,6 +51,8 @@ export function registerAlertPolicyRoutes(app: Express, requireAuth: RequestHand
       if (!(await deleteQuietWindow(id))) return res.status(404).json({ message: "Quiet window not found" });
       console.log(`[audit] quiet-window action=end id=${id} result=ok ${auditActor(req)}`);
       res.json({ ok: true });
+      // Alerts it held back go out now, not with the next sample.
+      void onQuietEnd().catch((err: unknown) => console.warn("[quiet-windows] held back alerts not sent:", err instanceof Error ? err.message : "unknown"));
     } catch (error) {
       console.error("[quiet-windows] delete failed", error instanceof Error ? error.message : "unknown");
       res.status(500).json({ message: "Failed to end quiet window" });

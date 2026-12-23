@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactUptime, formatMB, formatNumber, parseDbTimestamp, rateScale } from "@/lib/format";
+import { compactUptime, formatMB, formatNumber, parseDbTimestamp, rateScale, formatDuration } from "@/lib/format";
 
 describe("parseDbTimestamp", () => {
   it("reads zone-less Postgres timestamps as UTC", () => {
@@ -37,5 +37,11 @@ describe("compactUptime (2.6.1 header)", () => {
   it("unknown text passes through", () => {
     expect(compactUptime("up less than a minute")).toBe("less than a minute");
     expect(compactUptime("")).toBe("");
+  });
+});
+
+describe("formatDuration (4.1 alert history)", () => {
+  it.each([[0, "under 1 min"], [59_999, "under 1 min"], [60_000, "1 min"], [3_600_000, "1 h"], [11_100_000, "3 h 5 min"], [86_400_000, "1 d"], [187_260_000, "2 d 4 h"]])("%i ms → %s", (ms, want) => {
+    expect(formatDuration(ms)).toBe(want);
   });
 });
