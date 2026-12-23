@@ -1,6 +1,7 @@
-import express, { type Express, type Request, type Response } from "express";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
 import fs from "fs";
 import path from "path";
+import type { Socket } from "net";
 import { pipeline } from "stream";
 
 export function log(message: string, source = "express") {
@@ -147,6 +148,36 @@ function serveAssets(assetsDir: string) {
   };
 }
 
+const MAX_WAITING_ON_SOCKET = 16;
+
+/**
+ * One request at a time per connection. Browsers and proxies wait for each
+ * answer; a client that sends many requests at once (HTTP pipelining) gets the
+ * answers in order anyway, but every waiting one held an open file, and Node
+ * tells a waiting answer nothing when the client hangs up: the files stayed
+ * open until the hub ran out of descriptors.
+ */
+export function oneRequestPerSocket(): RequestHandler {
+  const waiting = new WeakMap<Socket, (() => void)[]>();
+  return (req, res, next) => {
+    const socket = req.socket;
+    const run = () => {
+      res.once("close", () => {
+        const start = waiting.get(socket)?.shift();
+        if (start && !socket.destroyed) start();
+        else waiting.delete(socket);
+      });
+      next();
+    };
+    const queue = waiting.get(socket);
+    if (!queue) {
+      waiting.set(socket, []);
+      run();
+    } else if (queue.length >= MAX_WAITING_ON_SOCKET) socket.destroy();
+    else queue.push(run);
+  };
+}
+
 /**
  * The built client. Mounted once, before the API routes (the SPA fallback
  * for unknown page paths is in hub.ts, after them).
@@ -161,6 +192,7 @@ export function serveStatic(app: Express, distPath = path.resolve(import.meta.di
     );
   }
 
+  app.use(oneRequestPerSocket());
   app.use("/assets", serveAssets(path.join(distPath, "assets")));
   app.use("/assets", (_req, res) => res.sendStatus(404));
 
