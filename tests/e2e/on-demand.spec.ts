@@ -99,4 +99,42 @@ test.describe("on-demand chunks (S8)", () => {
     await expect(page).toHaveURL(/\/demo$/);
     await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option").first()).toBeVisible();
   });
+
+  test("header hints: the bubble's chunk waits for the first one; hover, keyboard focus and Escape work, nothing moves", async ({ page }) => {
+    const chunks: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("hint-bubble-")) chunks.push(r.url());
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await watchLayoutShift(page);
+    await page.goto("/demo");
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+    await expect(refresh).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(chunks).toEqual([]);
+    const before = await refresh.boundingBox();
+    const clsBefore = (await clsOf(page)).cls;
+
+    await refresh.hover();
+    const bubble = page.getByRole("tooltip");
+    await expect(bubble).toHaveText("Refresh metrics");
+    expect(chunks).toHaveLength(1);
+    const [box, after] = [await bubble.boundingBox(), await refresh.boundingBox()];
+    expect(after).toEqual(before);
+    expect(box!.y).toBeGreaterThanOrEqual(before!.y + before!.height); // under its button, never over it
+    expect(Math.abs(box!.x + box!.width / 2 - (before!.x + before!.width / 2))).toBeLessThan(2);
+    expect((await clsOf(page)).cls).toBe(clsBefore);
+    await page.mouse.move(5, 500);
+    await expect(bubble).toHaveCount(0);
+
+    // keyboard: the last header button, whose bubble must stay inside the window
+    await refresh.focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Logout" })).toBeFocused();
+    await expect(bubble).toHaveText("Sign out");
+    const right = await bubble.boundingBox();
+    expect(right!.x + right!.width).toBeLessThanOrEqual(1440);
+    await page.keyboard.press("Escape");
+    await expect(bubble).toHaveCount(0);
+  });
 });
