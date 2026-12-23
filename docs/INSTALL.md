@@ -668,8 +668,11 @@ How it behaves:
 - **Redaction** happens on the agent, before anything leaves the host and
   before the filter runs: `Authorization:` header values, `Bearer …`
   tokens, values of keys ending in `password`, `passwd`, `passphrase`,
-  `token`, `secret` or `api_key`/`apikey` (after `=` or `:`, quoted values
-  whole), and the password in `scheme://user:password@host`. They show as
+  `token`, `secret`, `api_key`/`apikey`, `access_key`, `private_key`, `_pass`
+  or `pwd` (after `=`, `:` or `=>`, quoted values whole), `Cookie:` headers,
+  the password in `scheme://user:password@host`, private keys, and common
+  token shapes (GitHub, GitLab, Slack, AWS, JWT, Telegram bot and webhook
+  addresses). They show as
   `[REDACTED]` (highlighted in the UI, with a count). It is a safety net,
   not a guarantee: keep secrets out of logs where you can.
 - **Limits**: 200 lines by default, at most 2,000 lines and 1 MB per
@@ -842,7 +845,7 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose -f compose.demo.yaml logs hub | grep "admin password"
    ```
 
-   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a one-time generated admin password to container logs (never persisted in plaintext). Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
+   This starts PostgreSQL 18, a PiDeck hub on `http://127.0.0.1:5006` (bound to loopback only by default), and three deterministic fixture agents (`pi-media`, `vps-edge`, `nas`) so you can inspect the multi-host fleet, alerts, rollups, and logs immediately. On first boot with an empty database, the entrypoint prints a generated admin password once. It stays in the container log until the container is recreated (`docker compose up -d --force-recreate hub`), so change it under **Settings** after the first sign-in. Tear down cleanly with `docker compose -f compose.demo.yaml down -v`.
 
 2. **Standard hub + Postgres stack (`compose.yaml`):**
 
@@ -852,7 +855,7 @@ PiDeck ships a multi-arch (`linux/amd64`, `linux/arm64`) non-root container imag
    docker compose up -d
    ```
 
-   Wait for `GET http://127.0.0.1:5006/healthz` to return `204`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `PIDECK_INSECURE_HTTP=1`. The PostgreSQL volume is mounted at `/var/lib/postgresql` (PostgreSQL 18+ images refuse a mount at `/var/lib/postgresql/data`).
+   Wait for `GET http://127.0.0.1:5006/healthz` to return `204`. Place a TLS reverse proxy in front of `127.0.0.1:5006` before exposing over a network; for trusted LAN HTTP testing only, set `PIDECK_INSECURE_HTTP=1` and leave `TRUST_PROXY` unset (it is then off, so a client cannot choose its own address for the login limits). The PostgreSQL volume is mounted at `/var/lib/postgresql` (PostgreSQL 18+ images refuse a mount at `/var/lib/postgresql/data`).
 
 3. **Host telemetry overlay (`compose.host.yaml`):**
 

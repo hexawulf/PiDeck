@@ -394,7 +394,7 @@ jobs:
             sleep 2
           done
           curl -sf http://127.0.0.1:5006/healthz >/dev/null
-          PW="$(docker compose -p pideck-ci-demo -f compose.demo.yaml logs hub | sed -n 's/.*Initial admin password (shown ONCE): //p' | tail -n 1 | tr -d '\r\n')"
+          PW="$(docker compose -p pideck-ci-demo -f compose.demo.yaml logs hub | sed -n 's/.*Initial admin password: //p' | tail -n 1 | tr -d '\r\n')"
           test -n "$PW"
           curl -sf -c /tmp/ci-cookies.txt -H "Content-Type: application/json" -H "Origin: http://127.0.0.1:5006" \
             -d "{\"password\":\"$PW\"}" http://127.0.0.1:5006/api/auth/login >/dev/null
@@ -416,7 +416,7 @@ jobs:
           }
           dc up -d --no-build --wait --wait-timeout 120
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5006/healthz)" = 204
-          PW="$(dc logs hub | sed -n 's/.*Initial admin password (shown ONCE): //p' | tail -n 1 | tr -d '\r\n')"
+          PW="$(dc logs hub | sed -n 's/.*Initial admin password: //p' | tail -n 1 | tr -d '\r\n')"
           test -n "$PW"
           test "$(login "$PW")" = 200
           # Recreate the containers; the volume must keep the database (same password, no new one printed).
