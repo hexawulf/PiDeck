@@ -4,7 +4,10 @@
 # "Not available on this host — needs a sudoers rule".
 #   smartctl line    NVMe Health widget (only when an NVMe device and smartctl exist)
 #   ufw line         Firewall widget (only when ufw is installed)
-#   apt-get lines    Quick Actions › Update System (always asks first in the UI)
+#   apt-get lines    Quick Actions › Update System (always asks first in the UI).
+#                    Package scripts and prompts run as root, so whoever can run
+#                    `apt-get upgrade` this way is close to root. Remove the two
+#                    lines if you update the system yourself.
 @SMARTCTL_LINE@
 @UFW_LINE@
 @USER@ ALL=(root) NOPASSWD: @APT_GET@ update

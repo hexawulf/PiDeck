@@ -254,7 +254,10 @@ their full paths), for your user only:
 ```
 
 The file is checked with `visudo -cf` before it is installed (mode 0440,
-owned by root). Re-run with `--sudoers` after adding an NVMe drive or ufw.
+owned by root, and only tools in the system directories that root alone can
+change get a rule). The `apt-get upgrade` rule is close to full root access,
+because package scripts run as root: delete its two lines if you do not use
+Update System. Re-run with `--sudoers` after adding an NVMe drive or ufw.
 Use `--nvme-device /dev/nvme1` to pick another drive. The Update System
 button always asks for confirmation in the UI.
 
@@ -307,12 +310,15 @@ After editing `.env`, restart PiDeck (`pm2 restart pideck` or
 
 The update refuses to run on a checkout with local changes. It copies
 `dist/` to `~/backups/pideck-dist-<timestamp>`, then runs
-`git pull --ff-only` and `npm ci`. On a hub it then backs up and migrates
+`git pull --ff-only` and `npm ci --ignore-scripts`. It follows the branch the
+checkout is on, normally `main`, and does not check a release tag or a
+signature; for a fixed version, check out a tag, compare it with
+`git verify-tag`, and run the installer without `--update`. On a hub it then backs up and migrates
 the database ([below](#database-migrations-and-backups)), builds, restarts the
 service, runs the health check and prints the exact rollback command, like:
 
 ```bash
-cd ~/PiDeck && git reset --keep <previous> && npm ci && rm -rf dist \
+cd ~/PiDeck && git reset --keep <previous> && npm ci --ignore-scripts && rm -rf dist \
   && cp -a ~/backups/pideck-dist-<ts>/dist dist && pm2 restart pideck
 ```
 
