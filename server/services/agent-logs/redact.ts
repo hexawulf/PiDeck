@@ -7,6 +7,8 @@
 //   <…password|passwd|token|secret|api_key> = / : <value>   (incl. JSON "key": "value")
 //                                               → key=[REDACTED]
 //   scheme://user:pass@host                     → scheme://user:[REDACTED]@host
+//   Cookie:, Set-Cookie:                        → as Authorization
+//   scheme://token@host, /bot<token>, ghp_…, eyJ….….…  → [REDACTED]
 //   -----BEGIN … PRIVATE KEY----- and its body  → [REDACTED], line by line (redactLines)
 //
 // Log readers use redactLines(): a private key spans lines, and terminal
@@ -25,21 +27,9 @@ const HARMLESS = /^(true|false|null|none|nil|undefined|yes|no|on|off|\*+|x+|\[re
 
 const RULES: Rule[] = [
   {
-    // The whole header value (scheme + credentials), whatever the scheme.
-    name: "authorization-header",
-    re: /\b((?:proxy-)?authorization)(["']?\s*[:=]\s*["']?)([^\r\n"']+)/gi,
-    replace: (_m, key, sep) => `${key}${sep}${REDACTED}`,
-  },
-  {
-    // HTTP Cookie and Set-Cookie headers (e.g., session cookies).
-    name: "cookie-header",
-    re: /\b((?:set-)?cookie)(["']?\s*[:=]\s*["']?)([^\r\n"']+)/gi,
-    replace: (_m, key, sep) => `${key}${sep}${REDACTED}`,
-  },
-  {
     // PEM private key markers and inline key blocks.
     name: "pem-private-key",
-    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[^\r\n]*(?:-----END [A-Z0-9 ]*PRIVATE KEY-----)?/g,
+    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[^\r\n]*(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----)?/g,
     replace: () => REDACTED,
   },
   {
@@ -48,29 +38,100 @@ const RULES: Rule[] = [
     replace: (_m, word, sp) => `${word}${sp}${REDACTED}`,
   },
   {
+    // Up to the last @ before a space, slash or quote: a raw password can hold @ and #.
+    // host:8080?x=a@b is a port, not a user.
     name: "url-credentials",
-    re: /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s:/@]+):([^\s@/]+)@/gi,
+    re: /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s:/@"']*):(?!\d{1,5}[?#])([^\s/"']+)@/gi,
     replace: (_m, scheme, user) => `${scheme}${user}:${REDACTED}@`,
   },
   {
-    // key (ending in a secret word) = or : value; the key may be quoted (JSON),
+    // scheme://<token>@host: long and with a digit, so ssh://git@host stays.
+    name: "url-token",
+    re: /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s:/@"'?#]{16,})@/gi,
+    replace: (m, scheme, token) => (/\d/.test(token) ? `${scheme}${REDACTED}@` : m),
+  },
+  {
+    // key (ending in a secret word) = or : or => value; the key may be quoted (JSON),
     // and a quoted value is redacted up to its closing quote (spaces included).
+    // An unquoted value goes on over a separator when more of it follows
+    // (pass&word), but not when that starts the next name=value.
     name: "key-value",
-    re: /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:password|passwd|passphrase|token|secret|api[_-]?key|private[_-]?key|session[_-]?id))(["']?\s*[=:]\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s"',;&}[\]]+)/gi,
+    re: /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:password|passwd|passphrase|[_-]pass|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|encryption[_-]?key|client-key-data|session[_-]?id))(\\*["']?\s*(?:=>|[=:])\s*)(\\+"[^"\\\r\n]*\\+"|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;&}[\]\\](?:[^\s"',;&}[\]]|["',;&}[\]](?=[^\s"',;&}[\]=:\\])(?![\w.-]*["']?\s*[=:]))*)/gi,
     replace: (m, key, sep, value) => {
-      const quote = value[0] === '"' || value[0] === "'" ? value[0] : "";
-      const inner = quote ? value.slice(1, -1) : value;
-      return inner === "" || HARMLESS.test(inner) ? m : `${key}${sep}${quote}${REDACTED}${quote}`;
+      const quoted = /^(\\*["'])([\s\S]*?)(\\*["'])$/.exec(value);
+      const inner = quoted ? quoted[2] : value;
+      if (inner === "" || HARMLESS.test(inner)) return m;
+      if (/pwd$/i.test(key) && /^[/~]/.test(inner)) return m; // PWD=/home/pi in sudo lines and environment dumps
+      return quoted ? `${key}${sep}${quoted[1]}${REDACTED}${quoted[3]}` : `${key}${sep}${REDACTED}`;
     },
+  },
+  {
+    // Signed URLs.
+    name: "url-signature",
+    re: /([?&](?:x-amz-signature|signature|sig)=)([^&\s"']+)/gi,
+    replace: (_m, key) => `${key}${REDACTED}`,
+  },
+  {
+    // Tokens in the path: Telegram bots, Slack and Discord webhooks, Uptime Kuma push.
+    name: "path-token",
+    re: /(\/bot(?=\d{6,}:)|hooks\.slack\.com\/(?:services|workflows|triggers)\/|discord(?:app)?\.com\/api\/webhooks\/|\/api\/push\/)([^\s"'?]{8,})/gi,
+    replace: (_m, path) => `${path}${REDACTED}`,
+  },
+  {
+    // Well-known token shapes, wherever they stand.
+    name: "token-shape",
+    re: /(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abeprs]-[\w-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}(?!\w)|sk-[\w-]{20,}|[sr]k_live_\w{16,}|AIza[\w-]{30,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g,
+    replace: (m) => (m.startsWith("sk-") && !/\d/.test(m) ? m : REDACTED),
   },
 ];
 
 export type Redacted = { text: string; count: number };
 
+const HEADER = /\b(?:(?:proxy-)?authorization|(?:set-)?cookie)(\\*["']?\s*(?:=>|[:=])\s*|\\*["']\s*,\s*(?=\\*["']))(\[\s*)?(\\*["'])?/gi;
+
+/** First `quote` at or after `from`; a plain quote does not match an escaped one. -1 = none. */
+function closingQuote(line: string, quote: string, from: number): number {
+  let at = line.indexOf(quote, from);
+  while (at > 0 && quote.length === 1 && line[at - 1] === "\\") at = line.indexOf(quote, at + 1);
+  return at;
+}
+
+/**
+ * Authorization and Cookie headers: the whole value, whatever the scheme. It
+ * ends at the quote around the value (JSON) or around the header (curl -H
+ * '…'), at the end of a [list], else at the end of the line. A quote *inside*
+ * the value does not end it (Digest username="x", response="…").
+ */
+function redactHeaders(line: string): Redacted {
+  let text = "";
+  let done = 0;
+  let count = 0;
+  HEADER.lastIndex = 0;
+  for (let m = HEADER.exec(line); m; m = HEADER.exec(line)) {
+    const [, sep, list, open] = m;
+    const start = HEADER.lastIndex;
+    const before = line[m.index - 1];
+    let end = -1;
+    if (list && open) {
+      const close = line.slice(start).search(/["']\s*\]/);
+      end = close < 0 ? -1 : start + close;
+    } else if (open) end = closingQuote(line, open, start);
+    else if (/^\\*["']/.test(sep)) end = start + line.slice(start).search(/[\s,}\]]|$/);
+    else if (before === '"' || before === "'") end = closingQuote(line, before, start);
+    if (end < 0) end = line.length;
+    HEADER.lastIndex = Math.max(end, start);
+    if (end === start) continue;
+    text += line.slice(done, start) + REDACTED;
+    done = end;
+    count++;
+    if (end === line.length) break;
+  }
+  return { text: text + line.slice(done), count };
+}
+
 /** Redact one line. `count` = how many spans were replaced. */
 export function redactLine(line: string): Redacted {
-  let count = 0;
-  let text = line;
+  let { text, count } = redactHeaders(line);
   for (const rule of RULES) {
     text = text.replace(rule.re, (...args: unknown[]) => {
       const groups = args.slice(0, -2).map(String) as string[];
@@ -87,8 +148,8 @@ export function redactLine(line: string): Redacted {
 const ANSI = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]/g;
 export const stripAnsi = (line: string): string => line.replace(ANSI, "");
 
-const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
-const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 /** Longest key we look for: a 16384-bit RSA key has about 200 lines. */
 const MAX_PEM_LINES = 400;
 /** Key material inside a BEGIN…END block (a line may carry a timestamp, unit or quotes around it). */

@@ -40,8 +40,54 @@ describe("redactLine: secrets are replaced", () => {
     ['{"private_key": "MIIEvQIBADANBgkqhkiG9w0"}', `{"private_key": "${R}"}`],
     ["key: -----BEGIN RSA PRIVATE KEY----- MIIEpAIBAAKCAQEA -----END RSA PRIVATE KEY-----", `key: ${R}`],
     ["-----BEGIN PRIVATE KEY-----", R],
+    // audit 2026-12-23 (INJECTION-004)
+    ['Authorization: Digest username="zk", response="6629fae49393a053"', `Authorization: ${R}`],
+    ['{"headers":{"Authorization":["Bearer abc123def"],"Host":["x"]}}', `{"headers":{"Authorization":["${R}"],"Host":["x"]}}`],
+    ["{ 'set-cookie': [ 'sid=abc; Path=/', 'csrf=def' ], ok: 1 }", `{ 'set-cookie': [ '${R}' ], ok: 1 }`],
+    ["rawHeaders: ['Authorization', 'Basic dXNlcjpwYXNz', 'Host', 'x']", `rawHeaders: ['Authorization', '${R}', 'Host', 'x']`],
+    ["curl -H 'Authorization: Digest a=\"b\", c=\"d\"' https://api", `curl -H 'Authorization: ${R}' https://api`],
+    [String.raw`{"msg":"{\"Authorization\":\"Bearer abc123\",\"a\":1}"}`, String.raw`{"msg":"{\"Authorization\":\"` + R + String.raw`\",\"a\":1}"}`],
+    ["redis://:s3cr3t@cache:6379/0", `redis://:${R}@cache:6379/0`],
+    ["postgres://pideck:p@ss#w@rd@db:5432/x", `postgres://pideck:${R}@db:5432/x`],
+    [String.raw`{"msg":"{\"password\":\"abc\",\"user\":\"zk\"}"}`, String.raw`{"msg":"{\"password\":\"` + R + String.raw`\",\"user\":\"zk\"}"}`],
+    [String.raw`{"password":"ab\"cd","user":"zk"}`, `{"password":"${R}","user":"zk"}`],
+    [":password => 'hunter2'", `:password => '${R}'`],
+    ["password=ab&cd,ef]gh user=zk", `password=${R} user=zk`],
+    // INJECTION-005
+    ["aws_secret_access_key = wJalrXUtnFEMI/K7MDENG", `aws_secret_access_key = ${R}`],
+    ["DB_PASS=hunter2 PWD=/home/pi", `DB_PASS=${R} PWD=/home/pi`],
+    ["Server=db;Uid=sa;Pwd=hunter2;", `Server=db;Uid=sa;Pwd=${R};`],
+    ["    client-key-data: LS0tLS1CRUdJTi", `    client-key-data: ${R}`],
+    ["cloning https://abc123abc123abc123ab@github.com/x/y", `cloning https://${R}@github.com/x/y`],
+    [`session eyJhbGciOiJI.eyJzdWIiOiIx.c2ln ok`, `session ${R} ok`],
+    [`using ${"gh"}p_${"a1".repeat(18)}.`, `using ${R}.`],
+    ["POST https://api.telegram.org/bot123456789:AAFakeFakeFakeFake/sendMessage", `POST https://api.telegram.org/bot${R}`],
+    [`POST https://hooks.${"slack"}.com/services/T0000/B0000/abcdef 200`, `POST https://hooks.slack.com/services/${R} 200`],
+    ["GET /b/o?X-Amz-Signature=abcdef0123&x=1", `GET /b/o?X-Amz-Signature=${R}&x=1`],
+    [`-----BEGIN PGP PRIVATE ${"KEY"} BLOCK-----`, R],
+    // CONTAINERS-002: the container's first-boot line (scripts/docker-bootstrap-admin.mjs)
+    ["[pideck-entrypoint] Initial admin password: Ab-c_123", `[pideck-entrypoint] Initial admin password: ${R}`],
   ])("%s", (input, expected) => {
     expect(redactLine(input).text).toBe(expected);
+  });
+
+  it.each([
+    ["header names", "Authorization:[\"".repeat(6000)],
+    ["quoted headers", "\"cookie\":".repeat(10_000)],
+    ["escaped quotes", "cookie:\"" + "\\\"".repeat(40_000)],
+    ["token starts", "eyJ".repeat(30_000) + "-sk-".repeat(10_000)],
+    ["jwt parts", "eyJabcdefgh.".repeat(8000)],
+    ["separators", "password=a" + "&a".repeat(40_000)],
+    ["separators and names", "password=a" + "&aaaa=".repeat(15_000)],
+    ["url passwords", "a://b:c#".repeat(10_000)],
+    ["ats", "a://b:" + "@".repeat(60_000)],
+    ["backslashes", "token" + "\\".repeat(60_000)],
+    ["webhooks", "/api/push/aaaaaaaa".repeat(5000)],
+    ["spaces", "password ".repeat(9000) + " ".repeat(20_000)],
+  ])("stays fast on repeated %s", (_name, evil) => {
+    const start = performance.now();
+    redactLine(evil);
+    expect(performance.now() - start).toBeLessThan(400);
   });
 
   it("counts every replaced span", () => {
@@ -86,6 +132,12 @@ describe("redactLine: false positives stay untouched", () => {
     "ssh pi@192.0.2.20",
     "email dev@0xwulf.dev sent",
     "[sonarr] Info: Series refresh complete (token bucket: 5/10)",
+    "sudo: pi : TTY=pts/0 ; PWD=/home/pi ; USER=root ; COMMAND=/usr/bin/apt",
+    "ssh://git@github.com/x/y.git",
+    "http://localhost:5173?to=a@b",
+    "tests: 2 passed, 0 failed; pass: 2",
+    "bad signature: key expired",
+    "disk-usage-and-memory-usage-report-written",
     "2026-09-29T08:12:01Z INFO radarr: Import complete, keys=3",
   ])("%s", (line) => {
     const r = redactLine(line);
