@@ -376,4 +376,18 @@ describe("notification hardening (audit 2026-12-23)", () => {
     const kuma = await store.createChannel({ name: "kuma", type: "kuma", url: "https://status.example.org/api/push/", secret: "push-canary", enabled: true }, new Date());
     expect((await call("PUT", `/${kuma.id}`, { url: "https://evil.example.net/api/push/" })).status).toBe(400);
   });
+
+  it("leaves an audit line for every channel change, without URL or secret (LOGGING-001)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { call } = await api();
+    const { channel } = (await (await call("POST", "", { name: "hook", type: "webhook", url: "https://hooks.example.org/T0KEN", secret: "canary" })).json()) as { channel: { id: number } };
+    await call("PUT", `/${channel.id}`, { enabled: false });
+    await call("POST", `/${channel.id}/test`);
+    await call("DELETE", `/${channel.id}`);
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[audit]"));
+    log.mockRestore();
+    expect(lines.map((l) => /action=(\w+)/.exec(l)?.[1])).toEqual(["create", "update", "test", "delete"]);
+    expect(lines[1]).toContain("fields=enabled");
+    expect(lines.join("\n")).not.toMatch(/T0KEN|canary/);
+  });
 });
