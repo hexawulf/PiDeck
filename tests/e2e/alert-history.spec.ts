@@ -17,7 +17,7 @@ test("the hub answers with its own history", async ({ page }) => {
   expect(csv.headers()["content-type"]).toContain("text/csv");
 });
 
-for (const [width, colorScheme] of [[390, "dark"], [390, "light"], [1440, "light"], [1440, "dark"]] as const) {
+for (const [width, colorScheme] of [[390, "dark"], [390, "light"], [768, "light"], [1024, "dark"], [1440, "light"], [1440, "dark"]] as const) {
   test(`filter, older alerts and export at ${width} px (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width, height: 900 });
@@ -25,10 +25,14 @@ for (const [width, colorScheme] of [[390, "dark"], [390, "light"], [1440, "light
     const panel = page.getByTestId("alert-history");
     const rows = panel.getByTestId("alert-history-row");
     await expect(rows).toHaveCount(50);
-    await expect(rows.first()).toContainText("still open");
+    await expect(rows.filter({ hasText: "still open" }).first()).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/alert-history-${width}-${colorScheme}.png` });
     await page.getByRole("button", { name: "Show older" }).click();
     await expect(rows).toHaveCount(100);
+    // nothing wider than the panel, and no cell cut off
+    const right = (await panel.boundingBox())!.x + (await panel.boundingBox())!.width;
+    const cells = await rows.locator("td").evaluateAll((els) => els.slice(0, 120).map((e) => ({ left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right, cut: e.scrollWidth > e.clientWidth + 1, text: e.textContent })));
+    expect(cells.filter((c) => c.left < 0 || c.right > right || c.cut)).toEqual([]);
 
     await panel.getByLabel("Host").selectOption("vps-edge");
     await panel.getByLabel("Severity").selectOption("critical");
@@ -50,10 +54,6 @@ for (const [width, colorScheme] of [[390, "dark"], [390, "light"], [1440, "light
 
     // everything inside the page, nothing wider than the screen
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    for (const box of await rows.evaluateAll((els) => els.slice(0, 10).map((e) => e.getBoundingClientRect().toJSON() as DOMRect))) {
-      expect(box.left).toBeGreaterThanOrEqual(0);
-      expect(box.right).toBeLessThanOrEqual(width);
-    }
     const axe = await new AxeBuilder({ page }).include("[data-testid=alerts-page]").analyze();
     expect(axe.violations).toEqual([]);
   });

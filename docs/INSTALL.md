@@ -282,6 +282,7 @@ to touch:
 | `PIDECK_SAMPLER` | on | `off` disables the 60 s history/alert sampler (every host). |
 | `PIDECK_HISTORY_HOURS` | 24 | Hours of history kept per host (1–168). |
 | `PIDECK_ALERT_DAYS` | 365 | Days a resolved alert stays in the alert history (1–3650). |
+| `PIDECK_AUDIT_DAYS` | 365 | Days the audit log is kept (1–3650). |
 | `PIDECK_SESSION_MAX_DAYS` | 30 | Days a sign-in lasts at most, even in a tab that keeps polling (the 24-hour idle limit applies too). |
 | `PIDECK_OFFLINE_ALERT_MINUTES` | 5 | Minutes an agent must be unreachable before its "offline" alert (1–1440). |
 | `PIDECK_SERVICES` | unset | systemd units for the Services card and alerts ([Services](#services-systemd-28)). Hub and agents. |

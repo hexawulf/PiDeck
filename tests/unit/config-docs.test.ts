@@ -102,6 +102,7 @@ describe("schema accepts exactly what the readers accept (equivalence)", () => {
     ["PIDECK_HISTORY_HOURS", 24, 1, 168],
     ["PIDECK_ROLLUP_DAYS", 90, 1, 365],
     ["PIDECK_ALERT_DAYS", 365, 1, 3650],
+    ["PIDECK_AUDIT_DAYS", 365, 1, 3650],
     ["PIDECK_OFFLINE_ALERT_MINUTES", 5, 1, 1440],
     ["PIDECK_SERVICE_ALERT_MINUTES", 3, 1, 1440],
   ];

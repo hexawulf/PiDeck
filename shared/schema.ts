@@ -320,6 +320,18 @@ export type QuietWindow = typeof quietWindows.$inferSelect;
 export const NOTIFICATION_RESULTS = ["sent", "partial", "failed", "rate_limited", "suppressed", "none"] as const;
 export type NotificationResult = (typeof NOTIFICATION_RESULTS)[number];
 
+/** Who did what (4.1, server/services/audit.ts). Only added to; pruned after PIDECK_AUDIT_DAYS. */
+export const auditEvents = pgTable("audit_events", {
+  id: serial("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
+  actor: text("actor"), // null = not signed in
+  action: text("action").notNull(), // "docker.restart"
+  target: text("target"),
+  result: text("result").notNull(),
+  address: text("address"),
+}, (t) => [index("audit_events_at_idx").on(t.at.desc().nullsFirst(), t.id.desc().nullsFirst())]);
+export type AuditEventRow = typeof auditEvents.$inferSelect;
+
 export type AlertRow = typeof alerts.$inferSelect;
 
 export type HistoricalMetric = typeof historicalMetrics.$inferSelect;

@@ -1,5 +1,6 @@
 import type { Express, RequestHandler } from "express";
-import { auditActor } from "./auth";
+import { audit } from "../services/audit";
+import { auditActor } from "../middleware/audit-actor";
 import { notificationChannelCreateSchema, notificationChannelUpdateSchema } from "@shared/schema";
 import {
   hubNotifications,
@@ -93,7 +94,7 @@ export function registerNotificationRoutes(
         },
         now(),
       );
-      console.log(`[audit] notification-channel action=create id=${created.id} type=${created.type} result=ok ${auditActor(req)}`);
+      audit({ area: "notification-channel", action: "create", fields: { id: created.id, type: created.type }, result: "ok" }, auditActor(req));
       res.status(201).json({ channel: toChannelView(created) });
     } catch (error) {
       if (error instanceof Error && error.message.includes("Maximum number")) {
@@ -145,7 +146,7 @@ export function registerNotificationRoutes(
       const updated = await store.updateChannel(id, patch, now());
       if (!updated) return res.status(404).json({ message: "Notification channel not found" });
       // Field names only: never the URL (it can hold a token) or the secret.
-      console.log(`[audit] notification-channel action=update id=${id} type=${updated.type} fields=${Object.keys(patch).join(",") || "-"} result=ok ${auditActor(req)}`);
+      audit({ area: "notification-channel", action: "update", fields: { id, type: updated.type, fields: Object.keys(patch).join(",") || "-" }, result: "ok" }, auditActor(req));
       res.json({ channel: toChannelView(updated) });
     } catch (error) {
       console.error("[notifications] update channel failed:", error instanceof Error ? error.message : "unknown");
@@ -159,7 +160,7 @@ export function registerNotificationRoutes(
     try {
       const deleted = await store.deleteChannel(id);
       if (!deleted) return res.status(404).json({ message: "Notification channel not found" });
-      console.log(`[audit] notification-channel action=delete id=${id} result=ok ${auditActor(req)}`);
+      audit({ area: "notification-channel", action: "delete", fields: { id }, result: "ok" }, auditActor(req));
       res.json({ ok: true });
     } catch (error) {
       console.error("[notifications] delete channel failed:", error instanceof Error ? error.message : "unknown");
@@ -173,7 +174,7 @@ export function registerNotificationRoutes(
     try {
       const delivery = await dispatcher.sendTest(id);
       if (!delivery) return res.status(404).json({ message: "Notification channel not found" });
-      console.log(`[audit] notification-channel action=test id=${id} result=${delivery.status} ${auditActor(req)}`);
+      audit({ area: "notification-channel", action: "test", fields: { id }, result: delivery.status }, auditActor(req));
       res.json({ ok: delivery.status === "sent", delivery: toDeliveryView(delivery) });
     } catch (error) {
       console.error("[notifications] test delivery failed:", error instanceof Error ? error.message : "unknown");

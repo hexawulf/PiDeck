@@ -55,7 +55,7 @@ function viewFromLocation(location: string): View | { kind: "remote-redirect"; h
   const m = /^\/h\/([^/]+)(?:\/([^/]+))?/.exec(path);
   if (m) return m[2] ? { kind: "remote", hostId: m[1], tab: m[2] } : { kind: "remote-redirect", hostId: m[1] };
   if (path === "/hosts") return { kind: "hosts" };
-  if (path === "/alerts") return { kind: "alerts" };
+  if (path === "/alerts" || path === "/audit") return { kind: path === "/audit" ? "audit" : "alerts" };
   const tab = path.replace(/^\//, "");
   if (isTabId(tab)) return { kind: "tab", tab };
   return "redirect";

@@ -71,6 +71,12 @@ export function buildActions(input: PaletteContext): PaletteAction[] {
     });
   }
 
+  actions.push({
+    id: "go-audit", group: "Navigate", label: "Go to Audit log", keywords: ["audit", "log", "who", "sign-in", "security"],
+    hint: ctx.path === "/audit" ? "current" : undefined,
+    perform: () => ctx.navigate("/audit"),
+  });
+
   if (ctx.hosts.length > 1) {
     actions.push({
       id: "go-overview", group: "Hosts", label: "Go to Fleet", keywords: ["overview", "hosts", "fleet", "all"],

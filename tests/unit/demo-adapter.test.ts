@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDemoAdapter } from "@/demo/demo-adapter";
-import { alertHistoryResponseSchema } from "@shared/api-schemas";
+import { alertHistoryResponseSchema, auditResponseSchema } from "@shared/api-schemas";
 
 describe("createDemoAdapter", () => {
   const FIXED_ONLINE = Date.UTC(2026, 11, 5, 14, 15, 0); // vps-edge online (min 15 of 40-min cycle), pi-media hot
@@ -49,6 +49,20 @@ describe("createDemoAdapter", () => {
     expect(nas.items.every((a) => a.hostId === "nas" && a.type === "disk")).toBe(true);
     const csv = await (await adapter("GET", "/api/alerts/history.csv?host=nas&type=disk")).text();
     expect(csv.trimEnd().split("\r\n")).toHaveLength(nas.total! + 1);
+  });
+
+  it("answers the audit log page by page, filtered, and as files", async () => {
+    const adapter = createDemoAdapter({ clock: () => FIXED_ONLINE, notifyReadOnly: vi.fn() });
+    const read = async (q: string) => auditResponseSchema.parse(await (await adapter("GET", `/api/audit${q}`)).json());
+    const first = await read("");
+    const ids = [...first.items, ...(await read(`?before=${first.next}`)).items].map((a) => a.id);
+    expect(new Set(ids).size).toBe(100);
+    const failed = await read("?area=auth&result=failed");
+    expect(failed.total).toBeGreaterThan(10);
+    expect(failed.items.every((a) => a.action === "auth.sign-in" && a.actor === null)).toBe(true);
+    const text = async (ext: string) => (await (await adapter("GET", `/api/audit.${ext}?area=auth&result=failed`)).text()).trimEnd().split("\n");
+    expect(await text("csv")).toHaveLength(failed.total! + 1);
+    expect(await text("ndjson")).toHaveLength(failed.total!);
   });
 
   it("returns 502 offline payload when vps-edge is in its scheduled outage window", async () => {

@@ -181,6 +181,11 @@ export function createDemoAdapter(
       if (pathname.endsWith(".csv")) return new Response(demo.getDemoAlertCsv(search, nowMs, seed, hostCount), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
       return jsonResponse(demo.getDemoAlertHistory(search, nowMs, seed, hostCount));
     }
+    if (/^\/api\/audit(\.csv|\.ndjson)?$/.test(pathname)) {
+      const demo = await import("./demo-audit");
+      if (pathname === "/api/audit") return jsonResponse(demo.getDemoAudit(search, nowMs, seed));
+      return new Response(demo.getDemoAuditExport(search, pathname.endsWith(".csv") ? "csv" : "ndjson", nowMs, seed));
+    }
     if (pathname === "/api/system/alerts") {
       return jsonResponse(
         getDemoAlerts(nowMs, seed, "local")
