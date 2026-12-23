@@ -4,6 +4,16 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Logs on the hub: **Search all** looks through the whole file, not only the lines shown, and gives line numbers (up to 1,000 matches). The button next to it downloads the whole file. Both replace secrets first, so part of a password finds nothing.
+- Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
+
+### Changed
+- The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.
+
+### Security
+- Logs, on the hub and on agents: a secret on the 8 kB limit of a very long line could be shown in part, because the line was cut before it was redacted. It is now redacted first.
+
 ## [4.0.5] - 2026-12-23
 
 Fixes from a security audit of 4.0.4 ([report](docs/security/SECURITY_AUDIT_2026-12-23.md)). No critical or high finding. No migration. Update the agents too: they redact their own logs. If you used **Update System** or `--sudoers`, run the installer with `--sudoers` again so the rule is checked.

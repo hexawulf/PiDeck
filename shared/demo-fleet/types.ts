@@ -124,7 +124,10 @@ export type DemoHostLogEntry = {
   size: number;
   mtime: string;
   source: "home" | "nginx" | "pm2" | "project";
+  gz?: boolean;
 };
+
+export type DemoLogSearch = { matches: { line: number; text: string }[]; more: boolean; scanned: number; stopped: null };
 
 export type DemoRawCounters = {
   sampledAt: string;

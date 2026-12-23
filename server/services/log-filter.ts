@@ -175,6 +175,36 @@ export function linesFilter(raw: unknown): ((lines: readonly string[]) => boolea
   };
 }
 
+/** Time one regex may spend on a whole search, and on one piece of the log (the event loop waits for it). */
+const SEARCH_BUDGET_MS = 3000;
+const PIECE_BUDGET_MS = 90;
+
+/**
+ * As linesFilter, for a log that is searched piece by piece: the time limit
+ * counts for the whole search, not for each piece.
+ */
+export function searchFilter(raw: unknown, budgetMs = SEARCH_BUDGET_MS): ((lines: readonly string[]) => boolean[]) | null {
+  const keep = lineFilter(raw);
+  const p = parsePattern(raw);
+  if (!keep || !p) return null;
+  if (p.kind === "literal") return (lines) => lines.map(keep);
+  const context = vm.createContext({ source: p.source, lines: [] as readonly string[] });
+  let left = budgetMs;
+  return (lines) => {
+    if (left < 1) throw new LogFilterError("regex too slow for this log");
+    context.lines = lines;
+    const start = performance.now();
+    try {
+      return Array.from(MATCH_ALL.runInContext(context, { timeout: Math.ceil(Math.min(left, PIECE_BUDGET_MS)) }) as boolean[]);
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new LogFilterError("regex too slow for this log");
+      throw err;
+    } finally {
+      left -= performance.now() - start;
+    }
+  };
+}
+
 /**
  * Line predicate, validation only for a regex (run it through linesFilter): case-insensitive substring by default,
  * RegExp only for /…/ (≤100 chars, no nested quantifiers, must compile).

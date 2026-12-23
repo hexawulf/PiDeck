@@ -70,6 +70,8 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/metrics/firewall-status` | UFW firewall status (or calm unavailable state) |
 | `GET` | `/api/hostlogs` | List readable configured/project/nginx/pm2 local log files |
 | `GET` | `/api/hostlogs/:id` | Read redacted tail of one local log file (`?tail=10..5000&grep=<pattern>`) |
+| `GET` | `/api/hostlogs/:id/download` | The whole redacted log file, `.gz` unpacked |
+| `GET` | `/api/hostlogs/:id/search` | Search the whole redacted log (`?q=<pattern>`): line numbers, up to 1,000 matches |
 
 ## Hub-Only Management Actions
 

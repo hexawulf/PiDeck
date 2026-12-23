@@ -3310,6 +3310,9 @@
                       },
                       "large": {
                         "type": "boolean"
+                      },
+                      "gz": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -3367,6 +3370,115 @@
           },
           {
             "name": "grep",
+            "in": "query",
+            "required": false,
+            "description": "literal or /regex/",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/hostlogs/{id}/download": {
+      "get": {
+        "operationId": "get__api_hostlogs_id_download",
+        "summary": "The whole redacted log, .gz unpacked (two whole-file reads at once, then 429)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/hostlogs/{id}/search": {
+      "get": {
+        "operationId": "get__api_hostlogs_id_search",
+        "summary": "Search the whole redacted log: line numbers, up to 1,000 matches (two whole-file reads at once, then 429)",
+        "x-permission": "session",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "line": {
+                            "type": "number"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "line",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "scanned": {
+                      "type": "number"
+                    },
+                    "stopped": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "size",
+                        "time"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "matches",
+                    "more",
+                    "scanned",
+                    "stopped"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
             "in": "query",
             "required": false,
             "description": "literal or /regex/",

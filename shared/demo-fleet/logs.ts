@@ -2,7 +2,7 @@
 // Includes fake secrets (password=hunter2, Bearer abc.def.ghi) that are
 // ALWAYS redacted before being returned, matching PiDeck's agent/hub redaction.
 import { createPrng, hashSeed } from "./prng";
-import type { DemoAgentLogSource, DemoAgentLogTail, DemoHostId, DemoHostLogEntry } from "./types";
+import type { DemoAgentLogSource, DemoAgentLogTail, DemoHostId, DemoHostLogEntry, DemoLogSearch } from "./types";
 
 const REDACTED = "[REDACTED]";
 
@@ -40,6 +40,11 @@ function generateRawLines(hostId: DemoHostId, sourceId: string, nowMs: number, s
       "192.0.2.55 - - [TS] \"POST /api/auth/login HTTP/2.0\" 200 92 Authorization: Bearer abc.def.ghi",
       "192.0.2.41 - - [TS] \"GET /assets/index.js HTTP/2.0\" 304 0 \"-\" \"Mozilla/5.0\"",
       "192.0.2.88 - - [TS] \"GET /healthz HTTP/2.0\" 204 0 \"-\" \"UptimeMonitor/2.0\"",
+    ],
+    nginx_access_log_2_gz: [
+      "192.0.2.41 - - [TS] \"GET /api/history HTTP/2.0\" 200 9120 \"-\" \"Mozilla/5.0\"",
+      "192.0.2.60 - - [TS] \"GET /favicon.ico HTTP/2.0\" 404 0 \"-\" \"Mozilla/5.0\"",
+      "192.0.2.55 - - [TS] \"GET /api/overview HTTP/2.0\" 502 157 Authorization: Bearer abc.def.ghi",
     ],
     nginx_error: [
       "[TS] [warn] 1042#1042: *918 upstream response buffered to temporary file",
@@ -128,6 +133,7 @@ export function getDemoHostLogs(nowMs: number): DemoHostLogEntry[] {
   const mtime = new Date(Math.floor(nowMs / 60_000) * 60_000).toISOString();
   return [
     { id: "nginx_access", name: "access.log", label: "Nginx Access Log", path: "/var/log/nginx/access.log", size: 248_320, mtime, source: "nginx" },
+    { id: "nginx_access_log_2_gz", name: "access.log.2.gz", label: "Nginx Access (2)", path: "/var/log/nginx/access.log.2.gz", size: 21_870, mtime, source: "nginx", gz: true },
     { id: "nginx_error", name: "error.log", label: "Nginx Error Log", path: "/var/log/nginx/error.log", size: 18_940, mtime, source: "nginx" },
     { id: "pm2_pideck_out", name: "pideck-out.log", label: "PM2 PiDeck Output", path: "/home/pi/.pm2/logs/pideck-out.log", size: 112_640, mtime, source: "pm2" },
     { id: "app_backup", name: "backup.log", label: "Nightly Backup Log", path: "/home/pi/logs/backup.log", size: 42_110, mtime, source: "home" },
@@ -162,6 +168,15 @@ export function getDemoHostLogContent(
     redacted,
     truncated: processed.length > tail,
   };
+}
+
+/** GET /api/hostlogs/:id/search?q= over the 2,000 lines a demo log has. */
+export function searchDemoHostLog(logId: string, nowMs: number, seed: number, q: string): DemoLogSearch | null {
+  const all = getDemoHostLogContent(logId, nowMs, seed, 2000);
+  if (!all) return null;
+  const lines = all.text.split("\n");
+  const matches = lines.flatMap((text, i) => (matchFilter(text, q) ? [{ line: i + 1, text }] : []));
+  return { matches: matches.slice(0, 1000), more: matches.length > 1000, scanned: lines.length, stopped: null };
 }
 
 /** Remote agent log sources for GET /api/agent/logs. */

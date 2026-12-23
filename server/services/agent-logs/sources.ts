@@ -18,12 +18,11 @@ import { lineFilter, linesFilter } from "../log-filter";
 import { hasTool } from "../unavailable";
 import { isDsm } from "../platform";
 import { parseUnitRef } from "../unit-name";
-import { redactLines, stripAnsi } from "./redact";
+import { isCut, RAW_LINE_CHARS, redactLines } from "./redact";
 import { ContainerGone, DEFAULT_DOCKER_SOCKET, DockerUnavailable, containerLogs, listContainers, type Container } from "./docker";
 
 const DEFAULT_LINES = 200;
 const MAX_LINES = 2000;
-const MAX_LINE_BYTES = 8 * 1024;
 export const MAX_ANSWER_BYTES = 1024 * 1024;
 const MAX_FILTER_CHARS = 200;
 const JOURNAL_TIMEOUT_MS = 4000;
@@ -236,14 +235,6 @@ export function parseTailQuery(q: Record<string, unknown>): { lines: number; fil
   return { lines, filter };
 }
 
-/** Cut a line at 8 kB (UTF-8 safe enough: cut on a char boundary of the JS string). */
-function cutLine(line: string): { text: string; cut: boolean } {
-  if (Buffer.byteLength(line, "utf8") <= MAX_LINE_BYTES) return { text: line, cut: false };
-  let text = line.slice(0, MAX_LINE_BYTES);
-  while (Buffer.byteLength(text, "utf8") > MAX_LINE_BYTES) text = text.slice(0, -64);
-  return { text: `${text} …[line cut]`, cut: true };
-}
-
 /**
  * The last `n` lines of a file, reading only its end (2 MB, or 1 kB per
  * requested line if that is more). `truncated`: the file has older lines.
@@ -274,11 +265,10 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   let truncated = truncatedIn;
   let redacted = 0;
   const out: { text: string; red: boolean }[] = [];
-  const cut = raw.map((line) => cutLine(stripAnsi(line)));
-  if (cut.some((c) => c.cut)) truncated = true;
   // Redact first (a filter must never match a secret's value), and all lines
   // together: a private key spans several.
-  const lines = redactLines(cut.map((c) => c.text));
+  const lines = redactLines(raw);
+  if (lines.some(isCut)) truncated = true;
   const matches = keep?.(lines.map((r) => r.text));
   for (const [i, r] of lines.entries()) {
     if (matches && !matches[i]) continue;
@@ -333,8 +323,8 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     const c = containers.find((x) => dockerId(x) === id);
     if (!c) throw new SourceError(404, "container no longer exists");
     try {
-      // One byte over the line cap, so cutLine() below cuts it and adds the marker.
-      const r = await containerLogs(c.id, lines, { socketPath: cfg.docker.socketPath, maxLine: MAX_LINE_BYTES + 1 });
+      // Over the redactor's raw limit (at most 3 bytes per character), so that it cuts the line and says so.
+      const r = await containerLogs(c.id, lines, { socketPath: cfg.docker.socketPath, maxLine: 3 * RAW_LINE_CHARS + 3 });
       return finish({ id, label: c.name, kind: "docker" }, r.lines.map((l) => (l.stream === "stderr" ? `[stderr] ${l.text}` : l.text)), filter, r.truncated);
     } catch (e) {
       if (e instanceof ContainerGone) throw new SourceError(404, "container no longer exists");
