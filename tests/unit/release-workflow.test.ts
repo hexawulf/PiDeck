@@ -6,6 +6,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const RELEASE = fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
 const CI = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
 const MUTATION = fs.readFileSync(path.join(ROOT, ".github/workflows/mutation.yml"), "utf8");
+const HISTORY = fs.readFileSync(path.join(ROOT, ".github/workflows/secret-history.yml"), "utf8");
 const DOCKERFILE = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
 const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
   engines?: { node?: string };
@@ -21,7 +22,7 @@ describe("release and CI container supply-chain contract", () => {
     expect(publishIdx).toBeGreaterThan(scanIdx);
 
     const publishSection = RELEASE.slice(publishIdx);
-    expect(publishSection).toMatch(/needs:\s*\[release,\s*docker-scan\]/);
+    expect(publishSection).toMatch(/needs:\s*\[verify,\s*build,\s*docker-scan\]/);
     expect(publishSection).toMatch(/environment:\s*release/);
     expect(publishSection).toMatch(/startsWith\(github\.ref,\s*'refs\/tags\/v'\)/);
     expect(publishSection).toMatch(/id-token:\s*write/);
@@ -30,6 +31,34 @@ describe("release and CI container supply-chain contract", () => {
     expect(publishSection).toMatch(/push-to-registry:\s*true/);
     expect(publishSection).toMatch(/sbom:\s*true/);
     expect(publishSection).toMatch(/APT_REFRESH=\$\{\{\s*github\.run_id\s*\}\}/);
+  });
+
+  const releaseJob = (name: string) => new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z][\\w-]*:\\n|(?![\\s\\S]))`, "m").exec(RELEASE)![1];
+
+  it("releases only a verified tag, and publishes the GitHub release last (CICD-001, CICD-003)", () => {
+    expect(releaseJob("verify")).toContain("bash scripts/verify-release.sh");
+    expect(releaseJob("verify")).toContain("fetch-depth: 0");
+    for (const name of ["build", "docker-scan", "docker-publish", "release"]) expect(releaseJob(name), name).toMatch(/needs: \[verify/);
+    expect(releaseJob("release")).toMatch(/needs: \[verify, build, docker-publish\]/);
+    expect(releaseJob("release")).toMatch(/release create .*--draft[\s\S]*--draft=false/);
+  });
+
+  it("the job that runs the build dependencies can write nothing, and the one that can runs none (CICD-004)", () => {
+    expect(releaseJob("build")).toMatch(/permissions:\n\s+contents: read\n\s+steps:/);
+    expect(releaseJob("build")).toContain("npm ci");
+    expect(releaseJob("release")).toContain("contents: write");
+    expect(releaseJob("release")).not.toMatch(/npm |checkout@/);
+  });
+
+  it("scans the digest it pushed before any tag points to it (CICD-002)", () => {
+    const job = releaseJob("docker-publish");
+    const at = (text: string) => { const i = job.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i; };
+    expect(job).toContain("push-by-digest=true");
+    expect(job).not.toMatch(/^\s+tags: \$\{\{ steps\.meta/m);
+    expect(at("push-by-digest=true")).toBeLessThan(at("--exit-code 1"));
+    expect(at("--exit-code 1")).toBeLessThan(at("attest-build-provenance@"));
+    expect(at("attest-build-provenance@")).toBeLessThan(at("imagetools create"));
+    expect(job).toContain("latest=${{ needs.verify.outputs.newest }}"); // CICD-011
   });
 
   it("scans BOTH amd64 and arm64 archives with Trivy before push", () => {
@@ -42,7 +71,7 @@ describe("release and CI container supply-chain contract", () => {
   });
 
   it("pins every GitHub Action to a 40-char commit SHA with persist-credentials: false on checkout", () => {
-    for (const [name, content] of [["ci.yml", CI], ["release.yml", RELEASE], ["mutation.yml", MUTATION]] as const) {
+    for (const [name, content] of [["ci.yml", CI], ["release.yml", RELEASE], ["mutation.yml", MUTATION], ["secret-history.yml", HISTORY]] as const) {
       const uses = [...content.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
       expect(uses.length, `${name} should declare actions`).toBeGreaterThan(0);
       for (const ref of uses) {

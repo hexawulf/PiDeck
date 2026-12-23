@@ -11,14 +11,40 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# verify → build + docker-scan → docker-publish (push by digest, scan that digest,
+# then tag it) → release. The GitHub release comes last: when a gate fails,
+# nothing is public under the version.
 jobs:
-  release:
+  verify:
+    name: Verify the tag (on main, version, CI checks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      newest: ${{ steps.verify.outputs.newest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tag
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: bash scripts/verify-release.sh
+
+  build:
+    name: Build the release archive
+    needs: [verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Runs the build dependencies, so it can write and sign nothing.
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +53,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false # what a cache holds must not reach a release
 
       - name: Align npm version
         run: npm install -g --ignore-scripts npm@11.13.0
@@ -51,24 +77,17 @@ jobs:
           cd release
           sha256sum "pideck-${RELEASE_TAG}.tar.gz" "pideck-${RELEASE_TAG}-sbom.cdx.json" > SHA256SUMS
 
-      - name: Attest release archive
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - name: Hand the files to the release job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          subject-path: release/pideck-${{ github.ref_name }}.tar.gz
-
-      - name: Attest SBOM
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: release/pideck-${{ github.ref_name }}-sbom.cdx.json
-
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
 
   docker-scan:
     name: Build and Trivy-scan container (amd64 + arm64)
+    needs: [verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -183,7 +202,7 @@ jobs:
 
   docker-publish:
     name: Build, push, and attest multi-arch image
-    needs: [release, docker-scan]
+    needs: [verify, build, docker-scan]
     if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'hexawulf/PiDeck'
     environment: release
     runs-on: ubuntu-24.04
@@ -219,7 +238,7 @@ jobs:
             type=semver,pattern={{version}},value=${{ github.ref_name }}
             type=semver,pattern={{major}}.{{minor}},value=${{ github.ref_name }}
           flavor: |
-            latest=auto
+            latest=${{ needs.verify.outputs.newest }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -227,15 +246,15 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push multi-arch image
+      # By digest, without a tag: nobody pulls it until the scan below has passed.
+      - name: Build and push multi-arch image by digest
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
           pull: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=0xwulf/pideck,push-by-digest=true,name-canonical=true,push=true
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
@@ -247,9 +266,74 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Trivy scan gate on the pushed digest (amd64 + arm64)
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+          IMAGE: 0xwulf/pideck@${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm \
+              --cap-drop=ALL --security-opt=no-new-privileges \
+              --user "$(id -u):$(id -g)" \
+              -v "$RUNNER_TEMP/trivy:/cache" \
+              "$TRIVY_IMAGE" image --quiet --cache-dir /cache --image-src remote --platform "$platform" \
+              --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$IMAGE"
+          done
+
       - name: Attest pushed multi-arch image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: index.docker.io/0xwulf/pideck
           subject-digest: "${{ steps.push.outputs.digest }}"
           push-to-registry: true
+
+      # Last, on the scanned and attested digest.
+      - name: Tag the image
+        env:
+          IMAGE: 0xwulf/pideck@${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            docker buildx imagetools create --tag "$tag" "$IMAGE"
+            test "$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')" = "$DIGEST"
+          done <<<"$TAGS"
+
+  release:
+    name: Attest the archive and publish the GitHub release
+    needs: [verify, build, docker-publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Has the write permissions, so it runs none of the project's code or dependencies.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Get the release files
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: release
+
+      - name: Check them against SHA256SUMS
+        working-directory: release
+        run: sha256sum --check --strict SHA256SUMS
+
+      - name: Attest archive, SBOM and checksums
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/*
+
+      # As a draft first, so the release is complete when it becomes public.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          NEWEST: ${{ needs.verify.outputs.newest }}
+        run: |
+          gh release create "$RELEASE_TAG" release/* --draft --verify-tag --generate-notes
+          gh release edit "$RELEASE_TAG" --draft=false --latest="$NEWEST"
