@@ -175,7 +175,7 @@ describe("tails, caps, redaction, filter", () => {
     const p = write("app.log", `${Array.from({ length: 500 }, (_, i) => `line ${i}`).join("\n")}\nlogin password=hunter22 ok\n`);
     const cfg = cfgWith({ files: [{ id: "file_app", label: "App", kind: "file", pattern: p }] });
     const r = await readSource(cfg, "file_app", 3, undefined);
-    expect(r).toMatchObject({ id: "file_app", kind: "file", lines: ["line 498", "line 499", "login password=[REDACTED] ok"], truncated: false, redacted: 1, redactedLines: [2] });
+    expect(r).toMatchObject({ id: "file_app", kind: "file", lines: ["line 498", "line 499", "login password=[REDACTED] ok"], truncated: true, redacted: 1, redactedLines: [2] });
     // A filter can't probe the secret: it matches only the redacted text.
     expect((await readSource(cfg, "file_app", 10, "hunter22")).lines).toEqual([]);
     expect((await readSource(cfg, "file_app", 10, "/line 49[89]/")).lines).toEqual(["line 498", "line 499"]);
@@ -194,7 +194,23 @@ describe("tails, caps, redaction, filter", () => {
   it("tailFile on a huge file reads only the end", async () => {
     const p = write("huge.log", `${"old line\n".repeat(400_000)}last\n`);
     const t = await tailFile(p, 2);
-    expect(t.lines).toEqual(["old line", "last"]);
+    expect(t).toEqual({ lines: ["old line", "last"], truncated: true });
+  });
+  it("tailFile says whether older lines exist, for small files too", async () => {
+    const p = write("four.log", "1\n2\n3\n4\n");
+    expect(await tailFile(p, 3)).toEqual({ lines: ["2", "3", "4"], truncated: true });
+    expect(await tailFile(p, 4)).toEqual({ lines: ["1", "2", "3", "4"], truncated: false });
+  });
+  it("hides a private key's body, also when the tail starts inside it", async () => {
+    const body = "FAKEKEYBODY00000".repeat(4);
+    const p = write("key.log", `start\n-----BEGIN RSA PRIVATE KEY-----\n${`${body}\n`.repeat(5)}FAKEend=\n-----END RSA PRIVATE KEY-----\ndone\n`);
+    const cfg = cfgWith({ files: [{ id: "file_key", label: "Key", kind: "file", pattern: p }] });
+    for (const n of [2, 3, 4, 6, 100]) {
+      const r = await readSource(cfg, "file_key", n, undefined);
+      expect(r.lines.join("\n"), `${n} lines`).not.toMatch(/FAKE/);
+      expect(r.lines.at(-1)).toBe("done");
+    }
+    expect((await readSource(cfg, "file_key", 100, "FAKE")).lines).toEqual([]);
   });
   it("unreadable, missing, symlinked sources are listed with a hint, never a 500", async () => {
     const real = write("real.log", "x\n");

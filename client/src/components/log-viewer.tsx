@@ -52,9 +52,11 @@ export default function LogViewer() {
           {error}
         </div>
       )}
-      {readInfo.truncated && logContent.length > 0 && (
+      {readInfo.truncated && (logContent.length > 0 || readInfo.filter !== "") && (
         <p className="mb-2 text-xs text-pi-terminal-muted" data-testid="truncated">
-          Truncated: only the end of this file was read, so older lines are not shown.
+          {readInfo.filter
+            ? "Only the end of this file was searched. Raise the number of lines (up to 5,000) to search further back."
+            : "Older lines are not shown. Raise the number of lines (up to 5,000) to see more."}
         </p>
       )}
     </>
@@ -72,7 +74,7 @@ export default function LogViewer() {
       Loading...
     </div>
   ) : !error ? (
-    <div className="text-pi-terminal-muted text-center py-20">No log entries found</div>
+    <div className="text-pi-terminal-muted text-center py-20">{readInfo.filter ? "No matches in the lines read" : "No log entries found"}</div>
   ) : null;
 
   return (

@@ -1,10 +1,11 @@
+import { createHash } from 'crypto';
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { PIDECK_LOGS_DIR, hostLogs } from '../config';
 import { lineFilter, LogFilterError } from '../services/log-filter';
 import { tailFile } from '../services/agent-logs/sources';
-import { redactLine } from '../services/agent-logs/redact';
+import { redactLines, stripAnsi } from '../services/agent-logs/redact';
 import { clientKey } from '../middleware/rateLimitLogin';
 import { sanitizeLogValue } from '../services/log-sanitize';
 
@@ -12,6 +13,7 @@ const r = Router();
 const LARGE_LOG_BYTES = 50 * 1024 * 1024;
 const MAX_TAIL_LINES = 5000;
 const MAX_LOG_LINE_LENGTH = 8 * 1024;
+const MAX_LOG_ID_LENGTH = 128; // LOG_ID_RE
 // The list scans ~/logs (160+ files on hub), nginx and the configured
 // logs; reads and list refreshes within this window share one scan (PD-16).
 const LIST_CACHE_MS = 5_000;
@@ -156,6 +158,32 @@ async function scanHomeLogs(): Promise<LogItem[]> {
   return logs;
 }
 
+/**
+ * An id comes from the file name with everything but [a-zA-Z0-9] as "_", so
+ * "app-1.log" and "app_1.log" want the same one, and a long name gives an id
+ * the API refuses. Configured logs, then the first by path, keep the plain id
+ * (pins and links use it); the others get a hash of their path at the end.
+ */
+function withUniqueIds(logs: LogItem[]): LogItem[] {
+  const taken = new Set(HOST_LOGS.map(log => log.id));
+  const configured = new Set(HOST_LOGS.map(log => log.path));
+  const byPath = [...logs].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const ids = new Map<string, string>();
+  for (const log of byPath) {
+    if (configured.has(log.path)) {
+      ids.set(log.path, log.id);
+      continue;
+    }
+    const hash = createHash('sha256').update(log.path).digest('hex').slice(0, 8);
+    const id = taken.has(log.id) || log.id.length > MAX_LOG_ID_LENGTH
+      ? `${log.id.slice(0, MAX_LOG_ID_LENGTH - hash.length - 1)}_${hash}`
+      : log.id;
+    taken.add(id);
+    ids.set(log.path, id);
+  }
+  return logs.map(log => ({ ...log, id: ids.get(log.path) ?? log.id }));
+}
+
 // Get all log files
 async function getAllLogs(): Promise<LogItem[]> {
   const logs: LogItem[] = [];
@@ -190,7 +218,7 @@ async function getAllLogs(): Promise<LogItem[]> {
   for (const log of logs) {
     if (!seen.has(log.path)) seen.set(log.path, log);
   }
-  const uniqueLogs = Array.from(seen.values());
+  const uniqueLogs = withUniqueIds(Array.from(seen.values()));
   return uniqueLogs.sort((a, b) => new Date(b.mtime).getTime() - new Date(a.mtime).getTime());
 }
 
@@ -262,13 +290,13 @@ r.get('/:id', async (req, res) => {
 
     // The same reader and redaction as the agents (PD-16): whole lines from the
     // end of the file, secrets replaced before the filter sees them (a filter
-    // must never match a secret's value), and say when older lines were cut.
+    // must never match a secret's value), and say when older lines aren't shown.
     const { lines, truncated } = await tailFile(validated.path, tail);
     let redacted = 0;
     const out: string[] = [];
-    for (const line of lines) {
-      const capped = line.length > MAX_LOG_LINE_LENGTH ? `${line.slice(0, MAX_LOG_LINE_LENGTH)}… [truncated]` : line;
-      const r = redactLine(capped);
+    const capped = lines.map(stripAnsi).map(line =>
+      line.length > MAX_LOG_LINE_LENGTH ? `${line.slice(0, MAX_LOG_LINE_LENGTH)}… [truncated]` : line);
+    for (const r of redactLines(capped)) {
       if (keep && !keep(r.text)) continue;
       redacted += r.count;
       out.push(r.text);
