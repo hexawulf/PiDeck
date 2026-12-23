@@ -2,6 +2,7 @@ import net from 'net';
 import { isCloudflareEdge } from './cloudflare';
 import type { Request, Response, NextFunction } from 'express';
 import { trustCloudflare } from '../config';
+import { audit } from '../services/audit';
 import { sanitizeLogValue } from '../services/log-sanitize';
 
 const WINDOW_MS = 10 * 60 * 1000; // 10 min
@@ -53,14 +54,15 @@ export function createRateLimitLogin(opts?: {
   windowMs?: number;
   maxAttempts?: number;
   now?: () => number;
-  warn?: (msg: string) => void;
+  warn?: (msg: string, ip: string) => void;
 }) {
   const bucket = new Map<string, { count: number; reset: number }>();
   const maxEntries = opts?.maxEntries ?? MAX_RATE_LIMIT_ENTRIES;
   const windowMs = opts?.windowMs ?? WINDOW_MS;
   const maxAttempts = opts?.maxAttempts ?? MAX_ATTEMPTS;
   const nowFn = opts?.now ?? Date.now;
-  const warn = opts?.warn ?? ((msg: string) => console.warn(msg));
+  // default: the log and the audit page, as a failed sign-in
+  const warn = opts?.warn ?? ((line: string, ip: string) => audit({ area: 'auth', action: 'sign-in', result: 'rate-limited', line, level: 'warn', anonymous: true }, { ip }));
 
   setInterval(() => {
     const now = nowFn();
@@ -90,6 +92,7 @@ export function createRateLimitLogin(opts?: {
     if (entry.count > maxAttempts) {
       warn(
         `[audit] rate-limit result=429 ip=${sanitizeLogValue(ip, 64)} path=${sanitizeLogValue((req.originalUrl || req.path || '').split('?')[0], 120)}`,
+        ip,
       );
       res.setHeader('Retry-After', Math.ceil((entry.reset - now) / 1000).toString());
       return res.status(429).json({ message: 'Too many login attempts. Try again later.' });

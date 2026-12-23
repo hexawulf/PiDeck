@@ -31,6 +31,10 @@ export function Choice({ label, value, options, onChange }: { label: string; val
   );
 }
 
+export function TextField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <Field label={label}>{(id) => <input id={id} type="search" maxLength={100} className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
+}
+
 const DAY_MS = 86_400_000;
 const RANGES = [["", "All"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["days", "Choose days…"]] as const;
 /** A day in the reader's own time zone, its start or its last millisecond. */

@@ -1,12 +1,11 @@
 // GET /api/alerts/history (one page) and /api/alerts/history.csv (all of it).
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import type { IRouter, Request, RequestHandler, Response } from "express";
 import { ALERT_CSV_HEADER, alertCsvLine, type AlertHistoryItem } from "@shared/alert-csv";
 import { CSV_BOM } from "@shared/csv";
 import { z } from "@shared/zod";
 import { pgAlertHistory, type AlertFilter, type AlertHistory } from "../services/alert-history";
 import type { Alert } from "../services/alerts";
+import { sendExport } from "../services/export";
 import { decodePoint, encodePoint, exportRows, type PagePoint } from "../services/keyset";
 import type { HostHub } from "../hosts";
 
@@ -29,16 +28,6 @@ const toFilter = (q: z.infer<typeof csvQuery>): AlertFilter => ({
   host: q.host, type: q.type, severity: q.severity,
   from: q.from === undefined ? undefined : new Date(q.from), to: q.to === undefined ? undefined : new Date(q.to),
 });
-
-/** Send rows as a file while they are read; an error after the first byte breaks the connection instead of ending a short file. */
-async function sendExport(res: Response, { type, name, head, rows }: { type: string; name: string; head: string; rows: AsyncGenerator<string> }): Promise<void> {
-  const first = await rows.next(); // a database error still gets a proper answer
-  res.setHeader("Content-Type", type);
-  res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
-  res.write(head);
-  if (!first.done) res.write(first.value);
-  await pipeline(Readable.from(rows, { objectMode: true, highWaterMark: 1 }), res);
-}
 
 export function registerAlertHistoryRoutes(
   app: Pick<IRouter, "get">,

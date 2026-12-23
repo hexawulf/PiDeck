@@ -9,6 +9,7 @@ All notable changes to PiDeck will be documented in this file.
 - Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
 - Logs on the hub: its own journald units and Docker containers, in the same list. Off by default; the settings are the ones agents already have (`PIDECK_AGENT_LOGS`, `PIDECK_AGENT_JOURNAL_UNITS`, `PIDECK_AGENT_DOCKER_LOGS`).
 - Alerts: a **History** tab with every alert of the last 365 days (`PIDECK_ALERT_DAYS`): start, end, duration, and whether its message was sent. Filter by host, type, severity and time; export as CSV.
+- **Audit log**, a new page (Settings, or the command palette): sign-ins, failed ones too, restarts, cron runs, log reads, updates and changed settings, with who, when and from which address. Filters, and export as CSV and NDJSON. Kept for 365 days (`PIDECK_AUDIT_DAYS`). It holds no secrets, no command arguments and no log text.
 
 ### Changed
 - Alerts: an alert that opens in a quiet window and is still open when the window ends is now sent then, once. One that is over by then sends nothing.

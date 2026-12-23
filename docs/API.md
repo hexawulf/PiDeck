@@ -26,6 +26,9 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/alerts` | Open and recently resolved alerts (`?host=all\|<id>`) with `suppressed` quiet-window flag |
 | `GET` | `/api/alerts/history` | Alerts of the last `PIDECK_ALERT_DAYS`, newest first: `?host=<id>&type=temperature\|disk\|offline\|service&severity=warning\|critical&from=<ISO>&to=<ISO>&limit=1..200&before=<next>`. `total` and `hosts` come with the first page |
 | `GET` | `/api/alerts/history.csv` | The same filters as a CSV file, up to 100,000 alerts |
+| `GET` | `/api/audit` | Who did what, newest first: `?area=<area>&result=ok\|failed&q=<text>&from=<ISO>&to=<ISO>&limit=1..200&before=<next>`. Kept for `PIDECK_AUDIT_DAYS`; no route changes or deletes an entry |
+| `GET` | `/api/audit.csv` | The same filters as a CSV file, up to 500,000 entries |
+| `GET` | `/api/audit.ndjson` | The same as one JSON object per line |
 | `GET` | `/api/system/alerts` | Local hub open alerts alias (2.4 shape) |
 | `GET` | `/api/inventory` | Latest and previous fleet inventory snapshots and changed fields per host |
 | `GET` | `/api/hosts/:id/{*rest}` | Read-only hub proxy to an allowlisted remote agent `GET` path |

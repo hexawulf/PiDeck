@@ -67,6 +67,8 @@ sequenceDiagram
 
 - Raw `historical_metrics` (`timestamp without time zone` storing UTC wall time) serves `15m`, `1h`, `6h`, `24h`, and `3d`.
 - Hourly `historical_rollups` (`hour timestamptz` with unique index `(host_id, hour)`) stores avg + max counters for `7d`, `30d`, and `90d` (`PIDECK_ROLLUP_DAYS`, default 90, 1–365). Empty hours have no row, preserving outage gaps on charts.
+- `alerts` keeps resolved alerts for `PIDECK_ALERT_DAYS` (365), with what became of their "opened" message (`notification`). `GET /api/alerts/history` pages by start time and id.
+- `audit_events` holds who did what, for `PIDECK_AUDIT_DAYS` (365). `audit()` (`server/services/audit.ts`) writes the log line at once and the row in the background, so a database that is down never fails an action. Failed sign-ins get at most ten rows a minute and one row that counts the rest. Agents have no database: their `[audit]` lines are only in their log.
 - All cutoff math is computed in JS/UTC (`date_trunc('hour', ("timestamp" AT TIME ZONE 'UTC'), 'UTC')`), verified under non-UTC PostgreSQL `TimeZone` (`Asia/Taipei`).
 
 ## Alert Notification Delivery Flow

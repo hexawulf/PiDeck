@@ -11,7 +11,8 @@ import { cachedLogs, getLogById, validateReadableFile, type LogItem } from '../s
 import { followLog } from '../services/log-follow';
 import { DOWNLOAD_LIMITS, lastLines, LogReadError, logText, searchLog, takeReadSlot } from '../services/log-reader';
 import { hubSources, MAX_SOURCE_LINES } from '../services/hub-log-sources';
-import { clientKey } from '../middleware/rateLimitLogin';
+import { audit } from '../services/audit';
+import { auditActor } from '../middleware/audit-actor';
 import { sanitizeLogValue } from '../services/log-sanitize';
 
 export { LOG_ID_RE } from '../services/host-logs';
@@ -34,12 +35,8 @@ async function openLog(id: string): Promise<OpenLog> {
 /** A journald unit or container of the hub itself; files come first, so they keep their ids. */
 const isSource = async (id: string) => hubSources.has(id) && !(await cachedLogs()).some((l) => l.id === id);
 
-function audit(req: Request<Params>, action: 'read' | 'download' | 'search', log: Pick<LogItem, 'id'>): void {
-  const sessionUser = (req.session as { userId?: number } | undefined)?.userId ?? '?';
-  console.log(
-    `[audit] local-log action=${action} id=${sanitizeLogValue(log.id, 80)} user=${sessionUser} ip=${sanitizeLogValue(clientKey(req), 64)}`,
-  );
-}
+const auditLog = (req: Request<Params>, action: 'read' | 'download' | 'search', log: Pick<LogItem, 'id'>): void =>
+  audit({ area: 'local-log', action, fields: { id: sanitizeLogValue(log.id, 80) } }, auditActor(req));
 
 /** Aborts when the browser goes away before the answer is complete. */
 function closed(res: Response): AbortSignal {
@@ -82,7 +79,7 @@ r.get('/:id/download', route(async (req, res) => {
   const release = takeReadSlot();
   const text = logText(file, { signal: closed(res) });
   try {
-    audit(req, 'download', log);
+    auditLog(req, 'download', log);
     // Read the first piece before the headers go out: a damaged file still gets a proper answer.
     const first = req.method === 'HEAD' ? { done: true as const, value: undefined } : await text.next();
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -104,7 +101,7 @@ r.get('/:id/search', route(async (req, res) => {
   linesFilter(req.query.q); // a bad pattern is refused before anything is read
   const release = takeReadSlot();
   try {
-    audit(req, 'search', log);
+    auditLog(req, 'search', log);
     res.json(await searchLog(file, req.query.q, { signal: closed(res) }));
   } finally {
     release();
@@ -128,7 +125,7 @@ r.get('/:id/follow', route(async (req, res) => {
   const after = typeof req.query.after === 'string' ? req.query.after : undefined;
   const { lines, pending, ...rest } = await follow(id, after, tailParam(req.query.tail));
   // One audit line per follow, not one every 3 seconds: a cursor only comes from an answer that has one.
-  if (after === undefined || rest.restarted) audit(req, 'read', { id });
+  if (after === undefined || rest.restarted) auditLog(req, 'read', { id });
   const matches = keep?.(lines.map((l) => l.text)) ?? lines.map(() => true);
   const shown = (from: number, to: number) => lines.slice(from, to).filter((_, i) => matches[from + i]);
   const final = shown(0, lines.length - pending);
@@ -156,7 +153,7 @@ async function sendSource(req: Request<Params>, res: Response): Promise<void> {
   linesFilter(req.query.grep); // a bad pattern, also one given twice, is refused before anything is read
   const wanted = tailParam(req.query.tail);
   const tail = await hubSources.tail(id, wanted, req.query.grep as string | undefined);
-  audit(req, 'read', { id });
+  auditLog(req, 'read', { id });
   res.setHeader('X-PiDeck-Truncated', tail.truncated || wanted > MAX_SOURCE_LINES ? '1' : '0');
   res.setHeader('X-PiDeck-Redacted', String(tail.redacted));
   res.type('text/plain').send(tail.lines.join('\n'));
@@ -181,7 +178,7 @@ r.get('/:id', route(async (req, res) => {
   res.setHeader('X-PiDeck-Redacted', String(shown.reduce((n, l) => n + l.count, 0)));
   const download = req.query.download === '1';
   if (download) res.setHeader('Content-Disposition', `attachment; filename="${open.log.name.replace(/[^a-zA-Z0-9._-]/g, '_')}.log"`);
-  audit(req, download ? 'download' : 'read', open.log);
+  auditLog(req, download ? 'download' : 'read', open.log);
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.send(shown.map((l) => l.text).join('\n'));
 }));

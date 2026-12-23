@@ -22,13 +22,14 @@ export type View =
   | { kind: "tab"; tab: string }
   | { kind: "hosts" }
   | { kind: "alerts" }
+  | { kind: "audit" }
   | { kind: "remote"; hostId: string; tab: string };
 
 /** The current page id used for aria-current: host tab name, or the hub page. */
 export function viewId(view: View): string {
   if (view.kind === "tab") return view.tab;
   if (view.kind === "remote") return view.tab;
-  return view.kind; // "hosts" | "alerts"
+  return view.kind; // "hosts" | "alerts" | "audit"
 }
 
 /** Sidebar host list = the host switcher (kept testids: host-switcher, data-host). */

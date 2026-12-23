@@ -30,6 +30,7 @@ const CronManager = lazy(() => import("@/components/cron-manager"));
 const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const AlertsPage = lazy(() => import("@/pages/alerts"));
+const AuditPage = lazy(() => import("@/pages/audit"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
 // Rarely used, heavier parts: the About dialog loads on first click; the
 // migration banner only when there is one; the toast outlet right after the shell.
@@ -127,7 +128,7 @@ function AboutButton({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
   );
 }
 
-const PAGE_LABELS: Record<string, string> = { hosts: "Fleet", alerts: "Alerts", settings: "Settings", apps: "Apps", logs: "Logs", cron: "Cron" };
+const PAGE_LABELS: Record<string, string> = { hosts: "Fleet", alerts: "Alerts", audit: "Audit log", settings: "Settings", apps: "Apps", logs: "Logs", cron: "Cron" };
 
 /** Phones have no sidebar: the top bar names the selected host and opens the host list. */
 function PhoneHostButton() {
@@ -168,6 +169,8 @@ export default function AppShell({ view }: { view: View }) {
       ? HostsOverview
       : view.kind === "alerts"
         ? AlertsPage
+        : view.kind === "audit"
+        ? AuditPage
         : view.kind === "tab"
           ? TABS.find((t) => t.id === view.tab)?.component ?? Dashboard
           : current === "logs"

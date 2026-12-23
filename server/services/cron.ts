@@ -256,3 +256,16 @@ export function runCronEntry(
     });
   });
 }
+
+const INTERPRETER = /^(?:.*\/)?(?:env|sudo|nice|ionice|(?:ba|da|z)?sh|python[\d.]*|node|perl|php|ruby)$/;
+/**
+ * The program a crontab command starts, without its arguments: those can hold
+ * passwords, tokens and addresses. For `bash /path/x.sh` it is the script.
+ */
+export function programOf(command: string): string {
+  const words = command.trim().split(/\s+/).filter((w, i, all) => !(/^\w+=/.test(w) && all.slice(0, i).every((v) => /^\w+=/.test(v))));
+  const plain = (w: string | undefined) => w !== undefined && /^[\w./~+-]{1,200}$/.test(w) && !w.startsWith("-");
+  if (!plain(words[0])) return "a command";
+  if (INTERPRETER.test(words[0]) && plain(words[1]) && words[1].includes("/")) return words[1];
+  return words[0];
+}

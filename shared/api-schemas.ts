@@ -271,6 +271,12 @@ const _alertHistoryResponseSchema = z.object({
   hosts: z.nullable(z.array(z.object({ id: z.string(), label: z.string() }))),
 });
 export const alertHistoryResponseSchema = asClassic(_alertHistoryResponseSchema);
+/** GET /api/audit. actor and address are null for the row that counts left-out sign-ins. */
+const _auditResponseSchema = z.object({
+  items: z.array(z.object({ id: num, at: z.string(), actor: strOrNull, action: z.string(), target: strOrNull, result: z.string(), address: strOrNull })),
+  next: strOrNull, total: numOrNull,
+});
+export const auditResponseSchema = asClassic(_auditResponseSchema);
 /** GET /api/system/alerts keeps the 2.4 shape. */
 const _legacyAlertsResponseSchema = z.array(
   z.object({ id: z.string(), message: z.string(), timestamp: z.string(), type: z.string() }),
