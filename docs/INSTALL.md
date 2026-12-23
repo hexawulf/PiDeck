@@ -80,7 +80,7 @@ Missing optional pieces don't break anything: their widgets show a calm
    only **append missing keys** and never change a value you set. Whenever
    the file changes, a timestamped `.env.bak.<ts>` is kept and a one-line
    `+added / -removed` summary is printed.
-6. **Dependencies**: `npm ci`.
+6. **Dependencies**: `npm ci --ignore-scripts` (no package runs its own install script on your host).
 7. **Schema**: `npm run db:migrate` ([migrations](#database-migrations-and-backups)).
    A fresh database gets every migration; a database from PiDeck ≤ 2.4 is
    recognised, its baseline is recorded without running any DDL, and only the
@@ -340,8 +340,8 @@ recorded in `public.__drizzle_migrations`. The session table
    current build, and the installer prints the restore command, like:
 
 ```bash
-pg_restore --clean --if-exists --no-owner \
-  --dbname "$(sed -n 's/^DATABASE_URL=//p' .env)" ~/backups/pideck-db-<ts>.dump
+DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env)" \
+  node scripts/install-helper.mjs db-restore ~/backups/pideck-db-<ts>.dump
 ```
 
 The first 2.5 update of a 2.x database records its baseline (logged as
@@ -357,7 +357,7 @@ the hub starts while migrations are pending, it keeps serving, logs
 ./scripts/uninstall.sh --dry-run
 ./scripts/uninstall.sh            # remove the pm2 app / systemd unit and the sudoers file
 ./scripts/uninstall.sh --purge    # also drop the DB + role the installer created, delete .env and the password file
-./scripts/uninstall.sh --purge --purge-backups   # …and delete ~/backups/pideck-dist-*
+./scripts/uninstall.sh --purge --purge-backups   # …and delete ~/backups/pideck-dist-* and pideck-db-*.dump
 ```
 
 A plain uninstall keeps your data (database, `.env`, password file and
@@ -366,7 +366,9 @@ backups). `--purge` always asks you to type `purge`, even with `--yes`
 the database and role that `install.sh` itself created, as recorded in
 `~/.config/pideck/install-db`. A database or role that already existed, a
 `DATABASE_URL` you configured yourself, or a remote database is left alone.
-Backups are kept unless you add `--purge-backups`. The checkout itself is
+`--purge` also deletes the installer's copies of `.env` (`.env.bak.*`).
+Backups are kept unless you add `--purge-backups`; database dumps hold the
+password hashes and sessions, so delete them when you no longer need them. The checkout itself is
 never deleted.
 
 ## Add another machine (agent)

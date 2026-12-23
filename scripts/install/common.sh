@@ -66,6 +66,8 @@ install_file() {
     added=$("${pre[@]}" diff "$dest" "$src" | grep -c '^>' || true)
     removed=$("${pre[@]}" diff "$dest" "$src" | grep -c '^<' || true)
     run "back up $dest" "${pre[@]}" cp -p "$dest" "$dest.bak.$TS"
+    # cp -p keeps the old mode: a copy of a secret file is never looser than 0600.
+    if [ "$mode" = 600 ]; then run "chmod 600 $dest.bak.$TS" "${pre[@]}" chmod 600 "$dest.bak.$TS"; fi
     info "$dest: +$added / -$removed lines (backup: $dest.bak.$TS)"
   fi
   run "install $dest (mode $mode)" "${pre[@]}" install -m "$mode" "$src" "$dest"
@@ -87,6 +89,14 @@ env_get() { # env_get KEY → value from .env ("" if absent)
   [ -f "$ENV_FILE" ] || return 0
   sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1
 }
+# An .env made by hand (cp .env.example .env) is often readable by everyone.
+tighten_env() {
+  [ -f "$ENV_FILE" ] || return 0
+  case "$(stat -Lc %a "$ENV_FILE")" in
+    *00) ;;
+    *) run "$ENV_FILE can be read by other users: chmod 600" chmod 600 "$ENV_FILE" ;;
+  esac
+}
 env_has() { [ -f "$ENV_FILE" ] && grep -q "^$1=" "$ENV_FILE"; }
 
 osr() { sed -n "s/^$1=//p" /etc/os-release 2>/dev/null | tr -d '"' | head -n 1; }
@@ -94,6 +104,29 @@ node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
 have() { command -v "$1" >/dev/null 2>&1; }
 sbin_have() { have "$1" || [ -x "/usr/sbin/$1" ] || [ -x "/sbin/$1" ]; }
 tool_path() { command -v "$1" 2>/dev/null || { [ -x "/usr/sbin/$1" ] && echo "/usr/sbin/$1"; } || { [ -x "/sbin/$1" ] && echo "/sbin/$1"; } || true; }
+
+# root_owned PATH — it and every directory above belong to root, and nobody else can write them.
+root_owned() {
+  local p perm
+  p="$(realpath -e -- "$1" 2>/dev/null)" || return 1
+  while :; do
+    [ "$(stat -c %u "$p")" = 0 ] || return 1
+    perm="$(stat -c %a "$p")"
+    [ $(( 8#$perm & 8#22 )) = 0 ] || return 1
+    [ "$p" = / ] && return 0
+    p="$(dirname "$p")"
+  done
+}
+# The path of a tool for a sudoers rule. Never from PATH: a rule that names a
+# file the user can write is a root shell. With the test hook PIDECK_ETC_DIR
+# the rule lands outside /etc, where sudo does not read it.
+root_tool() {
+  if [ "$ETC" != /etc ]; then tool_path "$1"; return; fi
+  local d
+  for d in /usr/sbin /usr/bin /sbin /bin; do
+    if [ -x "$d/$1" ] && root_owned "$d" && root_owned "$d/$1"; then echo "$d/$1"; return; fi
+  done
+}
 
 local_pg_running() { have pg_lsclusters && pg_lsclusters --no-header 2>/dev/null | grep -q ' online '; }
 

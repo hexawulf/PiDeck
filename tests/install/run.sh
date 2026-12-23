@@ -112,7 +112,8 @@ EOF
 #!/usr/bin/env bash
 echo "npm \$*" >> "$S/calls"
 case "\$1" in
-  ci) mkdir -p node_modules ;;
+  ci) mkdir -p node_modules/bcrypt; [ -e "$S/no-bcrypt" ] || echo > node_modules/bcrypt/index.js ;;
+  rebuild) echo > node_modules/bcrypt/index.js ;;
   run) [ "\$2" = build ] && mkdir -p dist/public/assets && echo "build \$(date +%s%N)" > dist/index.js && echo fake > dist/public/assets/fake-1.js && echo gz > dist/public/assets/fake-1.js.gz && echo br > dist/public/assets/fake-1.js.br ;;
 esac
 EOF
@@ -221,6 +222,16 @@ check "creates nothing (no log dir in \$HOME)" test ! -e "$W/home/logs"
 if FAKE_UID=0 uninst --dry-run; then bad "uninstall exit status"; else ok "uninstall refuses root too"; fi
 cleanup
 
+new_sandbox "sudoers rules only name root's own tools"
+# shellcheck disable=SC2016  # expanded by the inner bash
+probe() { PATH="$W/bin:$PATH" ETC=/etc bash -c '. "$1"; shift; "$@"' _ "$ROOT/scripts/install/common.sh" "$@"; }
+check "a tool that only exists on the user's PATH is not used" test -z "$(printf '#!/bin/sh\n' > "$W/bin/pideck-tool"; chmod +x "$W/bin/pideck-tool"; probe root_tool pideck-tool)"
+check "PATH does not win over the system directories" test "$(probe root_tool env)" = "$(for d in /usr/sbin /usr/bin /sbin /bin; do [ -x "$d/env" ] && { echo "$d/env"; break; }; done)"
+if probe root_owned "$W/bin/sudo"; then bad "a user-owned file is refused"; else ok "a user-owned file is refused"; fi
+ln -s "$W/bin" "$W/link"
+if probe root_owned "$W/link/sudo"; then bad "also through a link"; else ok "also through a link"; fi
+cleanup
+
 new_sandbox "--dry-run changes nothing"
 before="$(tree_sum)"
 inst --dry-run "${STD[@]}" --sudoers --lan-http --nvme-device /dev/nvme0 || bad "dry run exit $?"
@@ -319,15 +330,20 @@ inst "${STD[@]}" || bad "install exit $?"
 check "marker says nothing was created" bash -c "grep -qx CREATED_ROLE=0 '$W/home/.config/pideck/install-db' && grep -qx CREATED_DB=0 '$W/home/.config/pideck/install-db'"
 : > "$W/state/psql.sql"
 mkdir -p "$W/home/backups/pideck-dist-20260101-000000"
+touch "$W/home/backups/pideck-db-20260101-000000.dump"
 PIDECK_PURGE_CONFIRM=purge uninst --yes --purge --purge-backups || bad "purge exit $?"
+check "--purge-backups deletes the database dumps" test ! -e "$W/home/backups/pideck-db-20260101-000000.dump"
 check "pre-existing role/db left alone" bash -c "! grep -q 'DROP ' '$W/state/psql.sql' && grep -q 'already existed before install.sh' '$W/out'"
 check "--purge-backups deletes ~/backups/pideck-dist-*" test ! -e "$W/home/backups/pideck-dist-20260101-000000"
 cleanup
 
 new_sandbox "existing .env is only appended to"
 printf '# my settings\nPORT=7000\nSESSION_SECRET=keep-this-session-secret-value\nDATABASE_URL=postgresql://me:mine@localhost:5432/mydb\nFOO=bar\n' > "$APP/.env"
-chmod 600 "$APP/.env"; cp "$APP/.env" "$W/orig.env"
+chmod 644 "$APP/.env"; cp "$APP/.env" "$W/orig.env"; touch "$W/state/no-bcrypt"
 inst --yes --service pm2 --lan-http || bad "install exit $?"
+check "a readable .env and its backup become 0600" bash -c "test \"\$(stat -c %a '$APP/.env' '$APP'/.env.bak.* | sort -u)\" = 600 && grep -q 'can be read by other users' '$W/out'"
+check "npm ci runs no install scripts; bcrypt alone is built when there is no prebuilt" bash -c "grep -q '^npm ci --ignore-scripts' '$W/state/calls' && grep -qx 'npm rebuild bcrypt' '$W/state/calls'"
+mkdir -p "$W/home/backups"; touch "$W/home/backups/pideck-db-20260101-000000.dump"
 check "original lines are an untouched prefix" cmp -s "$W/orig.env" <(head -n "$(wc -l < "$W/orig.env")" "$APP/.env")
 check "missing keys appended" bash -c "grep -q '^PIDECK_INSECURE_HTTP=1$' '$APP/.env' && grep -q '^TRUST_PROXY=false$' '$APP/.env' && grep -q '^CSP_ENFORCE=true$' '$APP/.env'"
 check "existing values win (PORT 7000, one SESSION_SECRET)" bash -c "test \"\$(grep -c '^PORT=' '$APP/.env')\" = 1 && grep -q '^PORT=7000$' '$APP/.env' && test \"\$(grep -c '^SESSION_SECRET=' '$APP/.env')\" = 1"
@@ -337,6 +353,7 @@ check "one-line diff summary" grep -qE '\.env: \+[0-9]+ / -0 lines \(backup: ' "
 check "health check used plain HTTP (LAN mode)" grep -q 'login round-trip' "$W/out"
 check "no install-db marker (installer created no database)" test ! -e "$W/home/.config/pideck/install-db"
 PIDECK_PURGE_CONFIRM=purge uninst --yes --purge || bad "purge exit $?"
+check "purge deletes the .env copies, keeps and names the database dump" bash -c "! ls '$APP'/.env.bak.* 2>/dev/null | grep -q . && test -e '$W/home/backups/pideck-db-20260101-000000.dump' && grep -q 'kept .*pideck-db-20260101-000000.dump: a database dump' '$W/out'"
 check "purge leaves an operator's own database alone" bash -c "! grep -q 'DROP ' '$W/state/psql.sql' 2>/dev/null && grep -q 'not created by install.sh' '$W/out'"
 cleanup
 
@@ -374,7 +391,7 @@ check "npm ci + build + pm2 restart" bash -c "grep -q '^npm ci' '$W/state/calls'
 check "prints the rollback command" grep -q 'git reset --keep' "$W/out"
 line() { grep -nx "$1" "$W/state/calls" | head -n 1 | cut -d: -f1; }
 check "order: npm ci → pg_dump → db:migrate → build → restart" bash -c "a=\$(grep -n '^npm ci' '$W/state/calls' | cut -d: -f1); b=\$(grep -nx 'helper db-dump' '$W/state/calls' | cut -d: -f1); c=\$(grep -nx migrate '$W/state/calls' | cut -d: -f1); d=\$(grep -n '^npm run build' '$W/state/calls' | cut -d: -f1); e=\$(grep -n '^pm2 restart pideck' '$W/state/calls' | cut -d: -f1); [ -n \"\$a\" ] && [ \"\$a\" -lt \"\$b\" ] && [ \"\$b\" -lt \"\$c\" ] && [ \"\$c\" -lt \"\$d\" ] && [ \"\$d\" -lt \"\$e\" ]"
-check "database dump in ~/backups (0600) and the restore command printed" bash -c "f=\$(ls '$W'/home/backups/pideck-db-*.dump) && test \"\$(stat -c %a \"\$f\")\" = 600 && grep -q 'pg_restore --clean --if-exists' '$W/out'"
+check "database dump in ~/backups (0600) and the restore command printed" bash -c "f=\$(ls '$W'/home/backups/pideck-db-*.dump) && test \"\$(stat -c %a \"\$f\")\" = 600 && grep -q 'install-helper.mjs db-restore' '$W/out'"
 check "the build records its commit in dist/.build-commit" bash -c "test \"\$(cat '$APP/dist/.build-commit')\" = \"\$(git -C '$APP' rev-parse HEAD)\""
 # Someone pulls by hand before --update: the rollback must target the commit that built dist/.
 built="$(git -C "$APP" rev-parse --short HEAD)"
@@ -410,7 +427,7 @@ check "a pulled scripts/install/*.sh module also re-execs once" bash -c "grep -q
 touch "$W/state/migrate-fail"; : > "$W/state/calls"
 if inst --update; then bad "a failing migration was accepted"; else ok "a failing migration stops the update"; fi
 check "…before the build and without any restart (old build keeps running)" bash -c "grep -qx migrate '$W/state/calls' && ! grep -q '^npm run build' '$W/state/calls' && ! grep -qE '^(pm2 (restart|start)|systemctl)' '$W/state/calls'"
-check "…and says how to restore / go back" bash -c "grep -q 'keeps running its current build' '$W/out' && grep -q 'pg_restore' '$W/out' && grep -q 'git reset --keep' '$W/out'"
+check "…and says how to restore / go back" bash -c "grep -q 'keeps running its current build' '$W/out' && grep -q 'db-restore' '$W/out' && grep -q 'git reset --keep' '$W/out'"
 rm -f "$W/state/migrate-fail"; : > "$W/state/calls"
 inst --update --no-db-backup || bad "update --no-db-backup exit $?"
 check "--no-db-backup: migrates without a dump" bash -c "grep -qx migrate '$W/state/calls' && ! grep -qx 'helper db-dump' '$W/state/calls'"

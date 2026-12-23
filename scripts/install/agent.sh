@@ -116,6 +116,7 @@ agent_env() {
     [ "$(env_get PIDECK_MODE)" = agent ] \
       || die "this checkout is set up as a hub (.env has SESSION_SECRET/DATABASE_URL); install the agent from a separate checkout"
   fi
+  tighten_env
   local tmp="$TMP_DIR/env" added=() k
   if [ -f "$ENV_FILE" ]; then cp "$ENV_FILE" "$tmp"
   elif [ -f "$APP_DIR/.env.example" ]; then sed -E 's/^([A-Z][A-Z0-9_]*=)/# \1/' "$APP_DIR/.env.example" > "$tmp"
