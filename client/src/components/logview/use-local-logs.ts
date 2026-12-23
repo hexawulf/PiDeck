@@ -4,12 +4,11 @@ import { clientFetch, isDemoInterceptorActive } from "@/lib/queryClient";
 import { useHostLogs, type LogEntry } from "@/hooks/use-host-logs";
 import { markLogMissing, markLogPresent } from "@/hooks/use-log-pins";
 import type { Pin as LogPin } from "@/prefs/prefs";
-
-/** Follow refresh interval for local logs. */
-export const FOLLOW_MS = 3000;
+import { useFollowLog, type Follow, type Followed } from "./use-follow-log";
 
 /** About the lines on screen; `filter` is the one they were read with, not the text being typed. */
-const NOT_READ = { redacted: 0, truncated: false, filter: "" };
+const NOT_READ = { redacted: 0, truncated: false, filter: "", note: null as string | null };
+const notBlank = (line: string) => line.trim() !== "";
 
 export function useLocalLogs() {
   const logsQuery = useHostLogs();
@@ -21,7 +20,8 @@ export function useLocalLogs() {
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [logContent, setLogContent] = useState<string[]>([]);
   const [readInfo, setReadInfo] = useState(NOT_READ);
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [follow, setFollow] = useState<Follow | null>(null);
+  const isFollowing = follow !== null;
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState(() => {
@@ -58,12 +58,10 @@ export function useLocalLogs() {
   );
 
   const fetchLogContent = useCallback(
-    async (logId: string, quiet: boolean, grep = searchFilter) => {
+    async (logId: string, grep = searchFilter) => {
       const seq = ++requestSeq.current;
-      if (!quiet) {
-        setIsLoading(true);
-        setError(null);
-      }
+      setIsLoading(true);
+      setError(null);
       try {
         const params = new URLSearchParams({ tail: tailLines });
         if (grep) params.append("grep", grep);
@@ -75,23 +73,20 @@ export function useLocalLogs() {
         if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
         const text = await response.text();
         if (seq !== requestSeq.current) return;
-        setLogContent(text ? text.split("\n").filter((l) => l.trim()) : []);
+        setLogContent(text ? text.split("\n").filter(notBlank) : []);
         setReadInfo({
           redacted: Number(response.headers.get("X-PiDeck-Redacted")) || 0,
           truncated: response.headers.get("X-PiDeck-Truncated") === "1",
           filter: grep.trim(),
+          note: null,
         });
         setError(null);
       } catch (err) {
         if (seq !== requestSeq.current) return;
-        if (quiet) {
-          setIsFollowing(false);
-        } else {
-          console.error("Error fetching log:", err);
-        }
+        console.error("Error fetching log:", err);
         setError(err instanceof Error ? err.message : "Failed to fetch log content");
       } finally {
-        if (!quiet && seq === requestSeq.current) setIsLoading(false);
+        if (seq === requestSeq.current) setIsLoading(false);
       }
     },
     [searchFilter, tailLines],
@@ -99,13 +94,13 @@ export function useLocalLogs() {
 
   const handleLogSelect = useCallback(
     async (log: LogEntry, grep = searchFilter) => {
-      setIsFollowing(false);
+      setFollow(null);
       setSelectedLog(log);
       setLogContent([]);
       setReadInfo(NOT_READ);
       setError(null);
       localStorage.setItem(`${storagePrefix}logViewer:lastId`, log.id);
-      await fetchLogContent(log.id, false, grep);
+      await fetchLogContent(log.id, grep);
     },
     [fetchLogContent, searchFilter, storagePrefix],
   );
@@ -147,38 +142,42 @@ export function useLocalLogs() {
     };
   }, [logs, search, entryFor, handleLogSelect, navigate, storagePrefix]);
 
-  useEffect(() => {
-    if (!isFollowing || !selectedLog) return;
-    const id = selectedLog.id;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      void fetchLogContent(id, true);
-    }, FOLLOW_MS);
-    return () => clearInterval(timer);
-  }, [isFollowing, selectedLog, fetchLogContent]);
+  const followFilter = follow?.grep ?? "";
+  const onLines = useCallback((now: Followed) => {
+    setLogContent(now.lines.filter(notBlank));
+    setReadInfo({ redacted: now.redacted, truncated: now.truncated, filter: followFilter, note: now.note });
+    setError(null);
+  }, [followFilter]);
+  const onStop = useCallback((message: string) => {
+    setFollow(null);
+    setError(message);
+  }, []);
+  useFollowLog(follow, onLines, onStop);
+
+  const startFollowing = (log: LogEntry) => {
+    requestSeq.current++; // an answer still on its way would replace the followed lines
+    setIsLoading(false);
+    setFollow({ id: log.id, grep: searchFilter.trim(), tail: Math.min(Math.max(Number.parseInt(tailLines, 10) || 1000, 1), 5000) });
+  };
+  const stopFollowing = () => setFollow(null);
 
   const handleFollowToggle = () => {
-    if (isFollowing) {
-      setIsFollowing(false);
-    } else if (selectedLog) {
-      setIsFollowing(true);
-      void fetchLogContent(selectedLog.id, true);
-    }
+    if (isFollowing) stopFollowing();
+    else if (selectedLog) startFollowing(selectedLog);
   };
-
-  const stopFollowing = () => setIsFollowing(false);
 
   const handleRefresh = () => {
     if (selectedLog) {
       setLogContent([]);
-      void fetchLogContent(selectedLog.id, false);
+      void fetchLogContent(selectedLog.id);
     }
   };
 
   const handleApplyFilters = () => {
     if (!selectedLog) return;
     setLogContent([]);
-    void fetchLogContent(selectedLog.id, false);
+    if (isFollowing) startFollowing(selectedLog);
+    else void fetchLogContent(selectedLog.id);
   };
 
   return {

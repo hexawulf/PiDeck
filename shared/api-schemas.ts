@@ -352,6 +352,12 @@ const _hostLogSearchResponseSchema = z.object({
   matches: z.array(z.object({ line: num, text: z.string() })), more: z.boolean(), scanned: num, stopped: z.nullable(z.enum(["size", "time"])),
 });
 export const hostLogSearchResponseSchema = asClassic(_hostLogSearchResponseSchema);
+/** lines are final; pending ones may still turn into key material and are replaced by the next answer. cursor goes back as ?after=. */
+const _hostLogFollowResponseSchema = z.object({
+  lines: z.array(z.string()), pending: z.array(z.string()), redacted: num, pendingRedacted: num,
+  unchanged: z.boolean(), restarted: z.nullable(z.enum(["rotated", "shortened", "behind", "expired"])), truncated: z.boolean(), cursor: z.string(),
+});
+export const hostLogFollowResponseSchema = asClassic(_hostLogFollowResponseSchema);
 
 const _agentInfoResponseSchema = z.looseObject({
   version: z.string(), protocolVersion: z.number(),
