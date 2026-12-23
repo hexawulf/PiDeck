@@ -87,6 +87,24 @@ export type HubOptions = {
   maxBytes?: number;
 };
 
+/** Real answers are about 5 levels deep. Thousands of levels overflow the stack when encoded again. */
+const MAX_JSON_DEPTH = 32;
+
+/** Without recursion, so the check itself cannot overflow. */
+export function nestedDeeperThan(value: unknown, max: number): boolean {
+  let level: unknown[] = [value];
+  for (let depth = 0; level.length; depth++) {
+    const next: unknown[] = [];
+    for (const v of level) {
+      if (!v || typeof v !== "object") continue;
+      if (depth >= max) return true;
+      for (const child of Object.values(v)) if (child && typeof child === "object") next.push(child);
+    }
+    level = next;
+  }
+  return false;
+}
+
 export function createHostHub({
   hosts,
   fetchImpl = fetch,
@@ -157,7 +175,7 @@ export function createHostHub({
           const msg = typeof body?.message === "string" ? body.message.replace(/[\u0000-\u001f]/g, " ").slice(0, 200) : `Agent answered ${res.status}`;
           return { kind: "status", status: res.status, message: msg };
         }
-        return { kind: "ok", body };
+        return nestedDeeperThan(body, MAX_JSON_DEPTH) ? { kind: "bad" } : { kind: "ok", body };
       } catch {
         return { kind: "bad" };
       }

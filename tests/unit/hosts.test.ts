@@ -175,6 +175,12 @@ describe("GET /api/hosts/:id/* (proxy)", () => {
     const declared = hub(async () => new Response("{}", { headers: { "content-type": "application/json", "content-length": String(2 * 1024 * 1024) } }));
     expect((await declared.h.proxy("pi-media", "/api/hosts/pi-media/metrics/ram")).body).toMatchObject({ badResponse: true });
   });
+  it("rejects JSON nested so deeply that encoding it again could overflow the stack (API-002)", async () => {
+    const nested = (n: number) => '{"a":'.repeat(n) + "1" + "}".repeat(n);
+    const answer = (n: number) => hub(async () => new Response(nested(n), { headers: { "content-type": "application/json" } })).h.proxy("pi-media", "/api/hosts/pi-media/metrics/ram");
+    expect((await answer(5000)).body).toMatchObject({ badResponse: true });
+    expect((await answer(20)).status).toBe(200);
+  });
   it("a good answer brings an offline host back online", async () => {
     let up = false;
     const { h } = hub(async () => { if (!up) throw new TypeError("down"); return json({ version: "2.4.0" }); });
