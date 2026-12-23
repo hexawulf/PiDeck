@@ -1,5 +1,5 @@
-import { CheckCircle2 } from "lucide-react";
-import type { LogEntry } from "@/hooks/use-host-logs";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { isLogFile, type LogEntry } from "@/hooks/use-host-logs";
 
 function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -32,6 +32,8 @@ export function LogListItem({
   onClick: () => void | Promise<void>;
   compact?: boolean;
 }) {
+  const Icon = log.unreadable ? AlertCircle : CheckCircle2;
+  const about = log.unreadable ?? (isLogFile(log) ? `${relativeTime(log.mtime)} · ${formatSize(log.size)}` : log.source === "docker" ? "container on this hub" : "unit on this hub");
   return (
     <button
       onClick={() => void onClick()}
@@ -42,9 +44,9 @@ export function LogListItem({
       }`}
     >
       <div className="flex items-center gap-2 min-w-0">
-        <CheckCircle2
+        <Icon
           className={`h-3 w-3 flex-shrink-0 ${
-            selected ? "text-pi-on-accent" : "text-pi-success"
+            selected ? "text-pi-on-accent" : log.unreadable ? "text-pi-text-muted" : "text-pi-success"
           }`}
         />
         <div className="flex-1 min-w-0">
@@ -57,7 +59,7 @@ export function LogListItem({
                 selected ? "text-pi-on-accent opacity-95" : "text-pi-text-muted"
               }`}
             >
-              {relativeTime(log.mtime)} · {formatSize(log.size)}
+              {about}
             </div>
           )}
         </div>

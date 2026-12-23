@@ -139,10 +139,10 @@ export const ENV_VARS: EnvVarDoc[] = [
       if (!isDemoFixtureHostId(v)) return `PIDECK_AGENT_FIXTURE must be one of: ${DEMO_FIXTURE_HOST_IDS.join(", ")} (got "${v.slice(0, 32)}")`;
       return null;
     } },
-  { name: "PIDECK_AGENT_LOGS", section: "Multi-host (agent)", summary: "Remote logs: on = the hub's Logs tab shows this agent's logs (read-only, redacted on the agent). Off by default.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_JOURNAL_UNITS", section: "Multi-host (agent)", summary: "journald units as log sources (user:<unit> for user units), comma-separated.", placeholder: "pideck-agent", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_DOCKER_LOGS", section: "Multi-host (agent)", summary: "Every Docker container's logs via the Engine API (two read-only calls only).", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_DOCKER_SOCKET", section: "Multi-host (agent)", summary: "Docker socket path for agent log reads.", def: "/var/run/docker.sock", placeholder: "/var/run/docker.sock", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_LOGS", section: "Multi-host (agent)", summary: "Remote logs: on = the hub's Logs tab shows this agent's logs (read-only, redacted on the agent). Off by default. On the hub itself: on = its Logs tab also shows the hub's own units and containers from the next two settings.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_JOURNAL_UNITS", section: "Multi-host (agent)", summary: "journald units as log sources (user:<unit> for user units), comma-separated. Hub and agents.", placeholder: "pideck-agent", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_DOCKER_LOGS", section: "Multi-host (agent)", summary: "Every Docker container's logs via the Engine API (two read-only calls only). Hub and agents.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_DOCKER_SOCKET", section: "Multi-host (agent)", summary: "Docker socket path for log reads. Hub and agents.", def: "/var/run/docker.sock", placeholder: "/var/run/docker.sock", readAt: "server/services/agent-logs/sources.ts" },
   { name: "PIDECK_DISK_MOUNT", section: "Multi-host (agent)", summary: "Mount point whose usage the hub samples for this host (overview tile, history). Must be an absolute path without \"..\". On a Synology use /volume1 (/ is DSM's small system partition). Hub or agent.", def: "/", placeholder: "/volume1", readAt: "server/config.ts:diskMount",
     validate: (raw) => {
       const v = raw?.trim();

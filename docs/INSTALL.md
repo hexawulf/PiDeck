@@ -296,6 +296,22 @@ logs and PiDeck's own pm2 logs are always offered.
 PIDECK_HOST_LOGS=myapp_out:My App Output=/var/log/myapp/out.log,myapp_err:My App Error=/var/log/myapp/error.log
 ```
 
+The hub's own journald units and Docker containers can be shown too (4.1). This
+is off by default and uses the same settings as an
+[agent](#remote-logs-26):
+
+```
+PIDECK_AGENT_LOGS=on
+PIDECK_AGENT_JOURNAL_UNITS=pideck,nginx,user:backup
+PIDECK_AGENT_DOCKER_LOGS=on
+```
+
+Only the units you list can be read. PiDeck's user must be in `systemd-journal`
+(or `adm`) for system units, and in `docker` for containers. Membership of
+`docker` gives full control over Docker, so turn that on only if you want it.
+PiDeck itself makes two read-only calls. These logs are read from their end, up
+to 2,000 lines.
+
 After editing `.env`, restart PiDeck (`pm2 restart pideck` or
 `sudo systemctl restart pideck`): the app reads `.env` at start.
 

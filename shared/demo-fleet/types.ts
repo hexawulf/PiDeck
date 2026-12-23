@@ -123,7 +123,7 @@ export type DemoHostLogEntry = {
   path: string;
   size: number;
   mtime: string;
-  source: "home" | "nginx" | "pm2" | "project";
+  source: "home" | "nginx" | "pm2" | "project" | "journal" | "docker";
   gz?: boolean;
 };
 

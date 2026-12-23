@@ -121,6 +121,14 @@ describe("secrets", () => {
     await r.poll();
     expect(r.text).toEqual(["before", REDACTED, REDACTED, REDACTED, REDACTED, pem("END"), "after"]);
   });
+  it("nor when only few lines are shown and its BEGIN is not one of them", async () => {
+    add(`${pem("BEGIN")}\n${`${FULL}\n`.repeat(30)}`);
+    const r = reader(5);
+    await r.poll();
+    add(`${FULL}\n`);
+    await r.poll();
+    expect(r.text.join("\n")).not.toMatch(/FAKE/);
+  });
   it("lines after a BEGIN that isn't a key come back once that is clear", async () => {
     const r = reader();
     add(`${pem("BEGIN")}\n${"x".repeat(20)} no key\n`);

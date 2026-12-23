@@ -3299,7 +3299,9 @@
                           "home",
                           "nginx",
                           "pm2",
-                          "project"
+                          "project",
+                          "journal",
+                          "docker"
                         ]
                       },
                       "size": {
@@ -3313,6 +3315,9 @@
                       },
                       "gz": {
                         "type": "boolean"
+                      },
+                      "unreadable": {
+                        "type": "string"
                       }
                     },
                     "required": [

@@ -11,7 +11,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs/promises";
 import { constants } from "node:fs";
-import { createLineRedactor, type Redacted } from "./agent-logs/redact";
+import { createLineRedactor, MAX_PEM_LINES, type Redacted, type RedactorState } from "./agent-logs/redact";
 import { LogReadError } from "./log-reader";
 
 /** More than this between two answers is not caught up with: the reader gets the end of the log instead. */
@@ -42,7 +42,8 @@ export type FollowResult = {
   cursor: string;
 };
 
-const mac = (data: string | Buffer) => createHmac("sha256", KEY).update(data).digest("base64url");
+/** Keyed, so that a cursor can neither be made up nor used to guess what the lines behind it hold. */
+export const mac = (data: string | Buffer) => createHmac("sha256", KEY).update(data).digest("base64url");
 
 function encode(logId: string, c: Cursor): string {
   const body = [c.file, c.pos, c.end, c.seen, c.body ? 1 : 0, c.print].join(".");
@@ -84,8 +85,8 @@ function split(buf: Buffer, at: number): { lines: Line[]; end: number; rest: str
   return { lines, end: at + start, rest: buf.toString("utf8", start) };
 }
 
-/** Redact `lines`; `rest` is an unfinished last line to show (as pending). */
-async function answer(fh: fs.FileHandle, logId: string, file: string, part: { lines: Line[]; end: number; rest?: string }, from?: { seen: number; lastIsBody: boolean }) {
+/** Redact `lines`; `rest` is an unfinished last line to show (as pending); at most the last `show` lines go out. */
+async function answer(fh: fs.FileHandle, logId: string, file: string, part: { lines: Line[]; end: number; rest?: string }, { from, show = Infinity }: { from?: RedactorState; show?: number } = {}) {
   const redactor = createLineRedactor(from);
   const final = redactor.push(part.lines.map((l) => l.text));
   const { state } = redactor.open();
@@ -94,7 +95,8 @@ async function answer(fh: fs.FileHandle, logId: string, file: string, part: { li
     file, pos: part.lines[final.length]?.start ?? part.end, end: part.end,
     seen: state.seen, body: state.lastIsBody, print: await print(fh, part.end),
   };
-  return { lines: [...final, ...last], pending: last.length, cursor: encode(logId, cursor) };
+  const lines = [...final, ...last].slice(-show);
+  return { lines, pending: Math.min(last.length, lines.length), cursor: encode(logId, cursor) };
 }
 
 /** The last `n` lines, reading only the end of the file. */
@@ -103,10 +105,10 @@ async function startAtEnd(fh: fs.FileHandle, logId: string, file: string, size: 
   const buf = await read(fh, from, size);
   const skip = from > 0 ? buf.indexOf(10) + 1 : 0; // the first line is not whole
   const part = split(buf.subarray(skip), from + skip);
-  const keep = part.rest ? n - 1 : n;
-  const lines = keep > 0 ? part.lines.slice(-keep) : [];
-  const truncated = from > 0 || lines.length < part.lines.length;
-  return { ...(await answer(fh, logId, file, { ...part, lines })), unchanged: false, restarted, truncated };
+  // Redact from further back than is shown: the BEGIN of a key may stand there.
+  const lines = part.lines.slice(-(n + MAX_PEM_LINES));
+  const truncated = from > 0 || part.lines.length + (part.rest ? 1 : 0) > n;
+  return { ...(await answer(fh, logId, file, { ...part, lines }, { show: n })), unchanged: false, restarted, truncated };
 }
 
 /** What `after` still has to get of this log, or its last `n` lines without one. */
@@ -130,7 +132,7 @@ export async function followLog(path: string, logId: string, after: string | und
     const part = split(await read(fh, c.pos, size), c.pos);
     // Only whole lines: half a line can hold half a secret, which no rule recognises.
     if (part.end <= c.end) return quiet;
-    return { ...(await answer(fh, logId, file, { lines: part.lines, end: part.end }, { seen: c.seen, lastIsBody: c.body })), unchanged: false, restarted: null, truncated: false };
+    return { ...(await answer(fh, logId, file, { lines: part.lines, end: part.end }, { from: { seen: c.seen, lastIsBody: c.body } })), unchanged: false, restarted: null, truncated: false };
   } finally {
     await fh.close();
   }

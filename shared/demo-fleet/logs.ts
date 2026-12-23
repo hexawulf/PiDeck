@@ -41,6 +41,12 @@ function generateRawLines(hostId: DemoHostId, sourceId: string, nowMs: number, s
       "192.0.2.41 - - [TS] \"GET /assets/index.js HTTP/2.0\" 304 0 \"-\" \"Mozilla/5.0\"",
       "192.0.2.88 - - [TS] \"GET /healthz HTTP/2.0\" 204 0 \"-\" \"UptimeMonitor/2.0\"",
     ],
+    journal_pideck: [
+      "[TS] HOST pideck[812]: INFO hub listening on 127.0.0.1:5006",
+      "[TS] HOST pideck[812]: INFO sampler tick: 4 hosts in 148ms",
+      "[TS] HOST pideck[812]: WARN notification channel ntfy answered 503, trying again; token=demo_tok_1207",
+      "[TS] HOST systemd[1]: pideck.service: Consumed 2min 11.204s CPU time.",
+    ],
     nginx_access_log_2_gz: [
       "192.0.2.41 - - [TS] \"GET /api/history HTTP/2.0\" 200 9120 \"-\" \"Mozilla/5.0\"",
       "192.0.2.60 - - [TS] \"GET /favicon.ico HTTP/2.0\" 404 0 \"-\" \"Mozilla/5.0\"",
@@ -137,6 +143,8 @@ export function getDemoHostLogs(nowMs: number): DemoHostLogEntry[] {
     { id: "nginx_error", name: "error.log", label: "Nginx Error Log", path: "/var/log/nginx/error.log", size: 18_940, mtime, source: "nginx" },
     { id: "pm2_pideck_out", name: "pideck-out.log", label: "PM2 PiDeck Output", path: "/home/pi/.pm2/logs/pideck-out.log", size: 112_640, mtime, source: "pm2" },
     { id: "app_backup", name: "backup.log", label: "Nightly Backup Log", path: "/home/pi/logs/backup.log", size: 42_110, mtime, source: "home" },
+    { id: "journal_pideck", name: "pideck · journal", label: "pideck · journal", path: "", size: 0, mtime, source: "journal" },
+    { id: "docker_caddy", name: "caddy", label: "caddy", path: "", size: 0, mtime, source: "docker" },
   ];
 }
 
