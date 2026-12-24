@@ -1,5 +1,6 @@
 // What reaches the audit log through the real routes (marker values), and /api/audit itself.
 import fs from "node:fs";
+import net from "node:net";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import bcrypt from "bcrypt";
@@ -37,9 +38,11 @@ vi.mock("../../server/services/cron", async (original) => ({
 vi.mock("../../server/services/firebase-auth", () => ({ getFirebasePublicConfig: () => null, verifyFirebaseLogin: vi.fn(async () => { throw Object.assign(new Error("bad token MARKER-idtoken"), { status: 401 }); }) }));
 
 import { audit } from "../../server/services/audit";
+import { rememberAddress } from "../../server/middleware/audit-actor";
 import { registerAppActionRoutes } from "../../server/routes/apps";
 import { registerAuditRoutes } from "../../server/routes/audit";
-import { registerAuthRoutes } from "../../server/routes/auth";
+import { rateLimitLogin } from "../../server/middleware/rateLimitLogin";
+import { createChangePasswordHandler, registerAuthRoutes } from "../../server/routes/auth";
 import { registerCronRoutes } from "../../server/routes/cron";
 import { registerNotificationRoutes } from "../../server/routes/notifications";
 import { memoryNotificationStore } from "../../server/services/notifications/store";
@@ -50,6 +53,7 @@ let server: Server;
 let base = "";
 let cookie = "";
 let log: string[] = [];
+let slow = false;
 const stored = Array.from({ length: 70 }, (_, i) => ({ id: 70 - i, at: new Date(Date.UTC(2026, 11, 24, 8, 0) - i * 60_000), actor: i ? "user 1" : "=cmd|' /C calc'!A0", action: "docker.restart", target: "nginx", result: "ok", address: "198.51.100.7" }));
 const page = vi.fn(async (_f: unknown, before: { id: number } | null, limit: number) => stored.filter((r) => !before || r.id < before.id).slice(0, limit));
 
@@ -57,9 +61,12 @@ beforeAll(async () => {
   h.hash = await bcrypt.hash(PASSWORD, 4);
   const app = express();
   app.set("trust proxy", 1);
+  app.use(rememberAddress);
   app.use(express.json());
+  app.use((_req, res, next) => (slow ? setTimeout(next, 150) : next())); // as the session lookup in the database
   app.use(session({ secret: "x".repeat(32), resave: false, saveUninitialized: false }));
   const requireAuth = registerAuthRoutes(app, { historyHours: 24, rollupDays: 90 } as Parameters<typeof registerAuthRoutes>[1]);
+  app.post("/api/auth/change-password", requireAuth, rateLimitLogin, createChangePasswordHandler()); // as in server/routes.ts
   registerAppActionRoutes(app, requireAuth);
   registerCronRoutes(app, requireAuth);
   registerNotificationRoutes(app, requireAuth, { store: memoryNotificationStore() } as never);
@@ -109,6 +116,24 @@ describe("what the entries hold", () => {
     expect(results.length).toBeLessThanOrEqual(10);
     expect(log.filter((l) => l.includes("[audit] rate-limit result=429 ip=203.0.113.50 path=/api/auth/login"))).toHaveLength(2);
   });
+  it("a password change refused by the limit is the signed-in user's", async () => {
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((await send("POST", "/api/auth/change-password", { currentPassword: "wrong", newPassword: "x" }, "203.0.113.78")).status);
+    expect(statuses.at(-1)).toBe(429);
+    expect((await rows()).at(-1)).toMatchObject({ action: "auth.password-change", result: "rate-limited", actor: "user 1", address: "203.0.113.78" });
+  });
+  it("who hangs up right away still leaves the address", async () => {
+    slow = true;
+    const { port } = new URL(base);
+    const socket = net.connect(Number(port), "127.0.0.1", () => {
+      const body = "{}";
+      socket.write(`POST /api/docker/containers/nginx/restart HTTP/1.1\r\nhost: x\r\ncookie: ${cookie}\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\n\r\n${body}`);
+      setTimeout(() => socket.destroy(), 40);
+    });
+    await vi.waitFor(async () => expect(await rows()).toHaveLength(1), { timeout: 3000 });
+    slow = false;
+    expect(h.rows[0]).toMatchObject({ action: "docker.restart", address: "127.0.0.1" });
+  });
   it("with the database down the action still works and the line is written", async () => {
     h.broken = true;
     expect((await send("POST", "/api/docker/containers/nginx/restart")).status).toBe(200);
@@ -127,7 +152,7 @@ describe("/api/audit", () => {
     const second = auditResponseSchema.parse(await (await send("GET", `/api/audit?before=${first.next}`)).json());
     expect([...first.items, ...second.items].map((i) => i.id)).toEqual(stored.map((s) => s.id));
     expect(second).toMatchObject({ next: null, total: null });
-    for (const bad of ["area=x", "result=x", "q=", `q=${"a".repeat(101)}`, "q=%00", "from=1", "before=a", "limit=500", "order=asc"]) expect((await send("GET", `/api/audit?${bad}`)).status, bad).toBe(400);
+    for (const bad of ["area=x", "result=x", "q=", `q=${"a".repeat(101)}`, "q=%00", "from=1", "from=0000-01-01T00:00:00Z", "before=a", "before=999999999999999-1", "limit=500", "order=asc"]) expect((await send("GET", `/api/audit?${bad}`)).status, bad).toBe(400);
   });
   it("exports CSV with formulas made harmless, and NDJSON", async () => {
     const csv = (await (await send("GET", "/api/audit.csv")).text()).split("\r\n");

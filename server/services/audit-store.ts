@@ -3,7 +3,7 @@
 import type { SQL } from "drizzle-orm";
 import { AUDIT_OK_RESULTS } from "@shared/audit";
 import type { AuditEventRow } from "@shared/schema";
-import type { PagePoint } from "./keyset";
+import { olderThan, type PagePoint } from "./keyset";
 
 export type NewAuditRow = Omit<AuditEventRow, "id">;
 export type AuditFilter = {
@@ -28,7 +28,7 @@ async function tables() {
 }
 type Tables = Awaited<ReturnType<typeof tables>>;
 
-function where({ t, and, eq, gte, ilike, inArray, like, lt, lte, notInArray, or }: Tables, f: AuditFilter, before: PagePoint | null = null): SQL | undefined {
+function where({ t, and, eq, gte, ilike, inArray, like, lte, notInArray, or }: Tables, f: AuditFilter, before: PagePoint | null = null): SQL | undefined {
   const part = f.q === undefined ? "" : `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
   return and(
     f.area === undefined ? undefined : or(eq(t.action, f.area), like(t.action, `${f.area}.%`)),
@@ -36,7 +36,7 @@ function where({ t, and, eq, gte, ilike, inArray, like, lt, lte, notInArray, or 
     part === "" ? undefined : or(ilike(t.actor, part), ilike(t.target, part), ilike(t.address, part)),
     f.from === undefined ? undefined : gte(t.at, f.from),
     f.to === undefined ? undefined : lte(t.at, f.to),
-    before === null ? undefined : or(lt(t.at, before.at), and(eq(t.at, before.at), lt(t.id, before.id))),
+    before === null ? undefined : olderThan(t.at, t.id, before),
   );
 }
 

@@ -18,6 +18,7 @@ import { hubRuntime } from "./runtime";
 import { checkSchema, schemaReady, schemaState } from "./db-schema";
 import { installCsp, installSecurityHeaders } from "./security";
 import { createErrorHandler } from "./middleware/errorHandler";
+import { rememberAddress } from "./middleware/audit-actor";
 import { throttleTouch } from "./session-touch";
 import { cookieSecure, corsOrigins, hubBind, insecureHttp, resolveSessionSecret, trustProxy } from "./config";
 
@@ -49,6 +50,7 @@ app.disable("etag");
 // HSTS, nosniff, Referrer-Policy, frame options, … (PD-12). HSTS only when the
 // session cookie is Secure too, i.e. production over HTTPS.
 installSecurityHeaders(app, { https: cookieSecure() });
+app.use(rememberAddress);
 app.use(express.json()); // JSON only: no form posts (a cross-site form can't send JSON)
 
 // E2E-only: validate every JSON response against the OpenAPI registry.

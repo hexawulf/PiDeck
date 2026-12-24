@@ -111,6 +111,19 @@ describe("follow", () => {
     expect(r.text.join("\n")).not.toMatch(/FAKE/);
     expect(r.text.at(-1)).toBe("after");
   });
+  it("2,000 very long lines don't hold up the hub, and only the new line is sent", async () => {
+    const line = (i: number) => `${i} ${"long ".repeat(6400)}`;
+    log = Array.from({ length: 2000 }, (_, i) => line(i));
+    const r = reader(1000);
+    await r.poll();
+    log.push(line(2000));
+    const t = performance.now();
+    const next = await r.poll();
+    expect(performance.now() - t).toBeLessThan(1500); // 7 s before
+    expect(next.restarted).toBeNull();
+    expect(next.lines.map((l) => l.text.slice(0, 5))).toEqual(["1999 ", "2000 "]); // the last one was still pending
+    expect((await r.poll()).unchanged).toBe(true);
+  });
   it("made-up cursors get the end of the log", async () => {
     const s = createHubSources(env(ON), { exec });
     for (const c of ["", "a.b.c", "x.-1.y", "x.99999.y", "x.1e9.y"]) expect((await s.follow(ID, c, 10)).lines, c).toHaveLength(5);

@@ -38,9 +38,10 @@ const isSource = async (id: string) => hubSources.has(id) && !(await cachedLogs(
 const auditLog = (req: Request<Params>, action: 'read' | 'download' | 'search', log: Pick<LogItem, 'id'>): void =>
   audit({ area: 'local-log', action, fields: { id: sanitizeLogValue(log.id, 80) } }, auditActor(req));
 
-/** Aborts when the browser goes away before the answer is complete. */
+/** Aborts when the browser goes away before the answer is complete. Ask for it first: it may already be gone. */
 function closed(res: Response): AbortSignal {
   const ctrl = new AbortController();
+  if (res.closed || res.destroyed || res.req.socket.destroyed) ctrl.abort();
   res.once('close', () => ctrl.abort());
   return ctrl.signal;
 }
@@ -75,9 +76,10 @@ const fileName = (log: LogItem) => log.name.replace(/\.gz$/, '').replace(/[^a-zA
 
 // GET /api/hostlogs/:id/download - The whole log, .gz unpacked
 r.get('/:id/download', route(async (req, res) => {
+  const signal = closed(res);
   const { log, file } = await openLog(req.params.id);
   const release = takeReadSlot();
-  const text = logText(file, { signal: closed(res) });
+  const text = logText(file, { signal });
   try {
     auditLog(req, 'download', log);
     // Read the first piece before the headers go out: a damaged file still gets a proper answer.
@@ -97,12 +99,13 @@ r.get('/:id/download', route(async (req, res) => {
 
 // GET /api/hostlogs/:id/search?q= - Search the whole log
 r.get('/:id/search', route(async (req, res) => {
+  const signal = closed(res);
   const { log, file } = await openLog(req.params.id);
   linesFilter(req.query.q); // a bad pattern is refused before anything is read
   const release = takeReadSlot();
   try {
     auditLog(req, 'search', log);
-    res.json(await searchLog(file, req.query.q, { signal: closed(res) }));
+    res.json(await searchLog(file, req.query.q, { signal }));
   } finally {
     release();
   }
@@ -161,6 +164,7 @@ async function sendSource(req: Request<Params>, res: Response): Promise<void> {
 
 // GET /api/hostlogs/:id - Get log content
 r.get('/:id', route(async (req, res) => {
+  const signal = closed(res);
   if (await isSource(req.params.id)) return sendSource(req, res);
   const open = await openLog(req.params.id);
   // Validate the filter before reading anything: substring by default,
@@ -171,7 +175,7 @@ r.get('/:id', route(async (req, res) => {
   // The same reader and redaction as the agents (PD-16): whole lines from the
   // end of the file, secrets replaced before the filter sees them (a filter
   // must never match a secret's value), and say when older lines aren't shown.
-  const { lines, truncated } = await readTail(open, tail, closed(res));
+  const { lines, truncated } = await readTail(open, tail, signal);
   const matches = keep?.(lines.map((l) => l.text));
   const shown = matches ? lines.filter((_, i) => matches[i]) : lines;
   res.setHeader('X-PiDeck-Truncated', truncated ? '1' : '0');

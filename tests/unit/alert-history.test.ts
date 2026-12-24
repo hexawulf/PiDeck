@@ -60,7 +60,7 @@ describe("GET /api/alerts/history", () => {
     filters.length = 0;
     await get("?host=nas&type=service&severity=critical&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00.000Z");
     expect(filters[0]).toEqual({ host: "nas", type: "service", severity: "critical", from: new Date("2026-12-01T00:00:00Z"), to: new Date("2026-12-02T00:00:00Z") });
-    for (const bad of ["host=../x", "host=a&host=b", "type=x", "severity=info", "from=yesterday", "limit=0", "limit=201", "before=x", "before=1-99999999999", "sql=1"]) expect((await get(`?${bad}`)).status, bad).toBe(400);
+    for (const bad of ["host=../x", "host=a&host=b", "type=x", "severity=info", "from=yesterday", "limit=0", "limit=201", "before=x", "before=1-99999999999", "before=999999999999999-1", "from=0000-01-01T00:00:00Z", "to=0000-01-01T00:00:00Z", "sql=1"]) expect((await get(`?${bad}`)).status, bad).toBe(400);
     expect((await get(".csv?before=1-1")).status).toBe(400);
   });
 });
@@ -87,8 +87,8 @@ describe("CSV", () => {
     fail = null;
   });
   it.each([
-    ["=1+1", "'=1+1"], ["+1", "'+1"], ["-1", "'-1"], ["@SUM(A1)", "'@SUM(A1)"], ["\t=1", "'\t=1"], ["\r=1", `"'\r=1"`], ["\n=1", `"'\n=1"`], [" =1", "' =1"],
-    ["a\nb", '"a\nb"'], ['say "hi"', '"say ""hi"""'], ["a,b", '"a,b"'], ["a;=b", '"a;=b"'], ["plain -1", "plain -1"], ["", ""], ["\0=1", "'=1"],
+    ["=1+1", "'=1+1"], ["+1", "'+1"], ["-1", "'-1"], ["@SUM(A1)", "'@SUM(A1)"], ["\t=1", "'\t=1"], ["\r=1", `"'\r'=1"`], ["\n=1", `"'\n'=1"`], [" =1", "' =1"],
+    ["a\nb", '"a\nb"'], ['say "hi"', '"say ""hi"""'], ["a,b", '"a,b"'], ["a;=b", `"a;'=b"`], ['x;"=1', `"x;""'=1"`], ["x\n -1", `"x\n '-1"`], ["a; b", '"a; b"'], ["plain -1", "plain -1"], ["", ""], ["\0=1", "'=1"],
   ])("cell %j", (raw, want) => {
     expect(csvCell(raw)).toBe(want);
   });

@@ -3,13 +3,16 @@
 /**
  * One cell. A spreadsheet runs a cell that starts with = + - or @ (also after a
  * tab or a line break) as a formula, and these texts come from hosts and people
- * who sign in: an apostrophe in front makes it plain text.
+ * who sign in: an apostrophe in front makes it plain text. Also in the middle of
+ * a cell: where the list separator is ";", this file is split there and at line
+ * breaks, whatever the quotes say.
  */
 export function csvCell(value: string | number | null): string {
   if (value === null) return "";
   if (typeof value === "number") return String(value);
   const text = value.replace(/\0/g, "");
-  const safe = /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+  const start = /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+  const safe = start.replace(/([;\r\n][\s\uFEFF"]*)([=+\-@])/g, "$1'$2");
   return /[",\r\n;]/.test(safe) || safe !== safe.trim() ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

@@ -1,6 +1,7 @@
 // GET /api/hostlogs on real files: ids, redaction across lines, truncation (4.0.4).
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -155,6 +156,18 @@ describe("GET /:id/download", () => {
     expect((await read("exact.log")).status).toBe(200); // the end of a plain log is always available
     for (const c of ctrls) c.abort();
     await vi.waitFor(async () => expect((await download("exact.log")).status).toBe(200), { timeout: 3000 });
+  });
+  it("a browser that is gone before the read begins takes no place", async () => {
+    const late = http.createServer(express().use((_req, _res, next) => void setTimeout(next, 100)).use("/logs", (await import("../../server/routes/hostLogs")).default)).listen(0, "127.0.0.1");
+    await new Promise((r) => late.once("listening", r));
+    const { port } = late.address() as AddressInfo;
+    for (let i = 0; i < 2; i++) {
+      const socket = net.connect(port, "127.0.0.1", () => socket.write(`GET /logs/${id("huge.log")}/search?q=nothing HTTP/1.1\r\nhost: x\r\n\r\n`));
+      setTimeout(() => socket.destroy(), 40);
+    }
+    await new Promise((r) => setTimeout(r, 160)); // both would be reading now, for a second or more
+    expect((await download("exact.log")).status).toBe(200);
+    late.close();
   });
   it("HEAD reads nothing", async () => {
     const res = await fetch(`${base}/${id("huge.log")}/download`, { method: "HEAD" });

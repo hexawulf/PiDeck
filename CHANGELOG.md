@@ -21,7 +21,12 @@ All notable changes to PiDeck will be documented in this file.
 - The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.
 
 ### Security
+- Logs, on the hub and on agents: a private key whose lines end with a carriage return only, and one that begins on the line where another ends, were shown in part.
 - Logs, on the hub and on agents: a secret on the 8 kB limit of a very long line could be shown in part, because the line was cut before it was redacted. It is now redacted first.
+
+### Upgrade
+- One migration (a table for the audit log, a column and an index for alerts). It takes well under a second. 4.0.5 agents work with this hub; update them too for the log fixes.
+- If you go back to 4.0.5, no restore is needed, but 4.0.5 deletes resolved alerts older than `PIDECK_HISTORY_HOURS` (24 h). Export the alert history first.
 
 ## [4.0.5] - 2026-12-23
 

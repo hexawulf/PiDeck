@@ -69,22 +69,18 @@ export function TimeRange({ onChange }: { onChange: (range: { from: string; to: 
   );
 }
 
-/** The browser saves the file while it arrives; the demo has no server, so it answers from the page. */
+/** The browser saves the file while it arrives; the demo has no server, so it answers from the page, and without a link that a new tab could open. */
 export function ExportLink({ href, format, fileName, disabled }: { href: string; format: string; fileName: string; disabled: boolean }) {
-  const demoSave = async (e: React.MouseEvent) => {
-    if (!isDemoInterceptorActive()) return;
-    e.preventDefault();
+  const demoSave = async () => {
     const res = await clientFetch(href);
     if (!res.ok) return void toast({ title: "Could not export", variant: "destructive" });
     saveText(await res.text(), fileName);
   };
   const label = <><Download className="mr-1 h-4 w-4" aria-hidden /> {format}</>;
   if (disabled) return <Button variant="outline" disabled aria-label={`Export as ${format}`}>{label}</Button>;
-  return (
-    <Button variant="outline" asChild>
-      <a href={href} download onClick={(e) => void demoSave(e)} aria-label={`Export as ${format}`} data-testid={`export-${format.toLowerCase()}`}>{label}</a>
-    </Button>
-  );
+  const names = { "aria-label": `Export as ${format}`, "data-testid": `export-${format.toLowerCase()}` };
+  if (isDemoInterceptorActive()) return <Button variant="outline" onClick={() => void demoSave()} {...names}>{label}</Button>;
+  return <Button variant="outline" asChild><a href={href} download {...names}>{label}</a></Button>;
 }
 
 /** What is shown of how many, and the older ones. */

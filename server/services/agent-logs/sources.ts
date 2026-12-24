@@ -11,6 +11,7 @@
 // traverse. Lines are cut at 8 kB, the answer at 2,000 lines / 1 MB,
 // every line is redacted, and only then filtered.
 import { execFile } from "node:child_process";
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseHostLogs } from "../../config";
@@ -240,9 +241,12 @@ export function parseTailQuery(q: Record<string, unknown>): { lines: number; fil
  * requested line if that is more). `truncated`: the file has older lines.
  */
 export async function tailFile(file: string, n: number): Promise<{ lines: string[]; truncated: boolean }> {
-  const fh = await fs.open(file, "r");
+  // The caller checked the path; a symlink or a pipe put there since is refused.
+  const fh = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const { size } = await fh.stat();
+    const stat = await fh.stat();
+    if (!stat.isFile()) throw new SourceError(404, "Log file is no longer available");
+    const { size } = stat;
     const budget = Math.min(size, Math.max(MAX_ANSWER_BYTES * 2, n * 1024));
     const start = size - budget;
     const buf = Buffer.alloc(budget);

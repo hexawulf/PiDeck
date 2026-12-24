@@ -180,6 +180,32 @@ describe("redactLines: across lines", () => {
   it("colour codes can't split a key from its value", () => {
     expect(text(["\u001b[32mtoken\u001b[0m=abc123", "pass\u001b(Bword\u001b[m: abc123"])).toEqual([`token=${R}`, `password: ${R}`]);
   });
+  it("a key whose lines end with CR only, and a second key on the line where the first ends", () => {
+    const [begin, end] = ["BEGIN", "END"].map((e) => `-----${e} PRIVATE ${"KEY"}-----`);
+    const body = "FAKEKEYBODY00000".repeat(4);
+    expect(redactLines([`${begin}\r${body}\rFAKEshort=\r${end}`]).map((r) => r.text).join()).not.toContain("FAKE");
+    const two = redactLines([begin, body, "FAKEcut=", `${end}${begin}`, body, "FAKEcut=", end, "after"]).map((r) => r.text);
+    expect(two.join("\n")).not.toContain("FAKE");
+    expect(two.at(-1)).toBe("after");
+  });
+  it("a secret that goes on behind the cut of a long line", () => {
+    const lead = "x ".repeat(3990);
+    for (const [open, value, close] of [['client-key-data: "', "FAKE".repeat(1100), '"'], ["password='", "FAKE two words ".repeat(400), "'"], ['\\"token\\":\\"', "FAKE".repeat(1500), '\\"'], ["", `eyJ${"FAKE".repeat(9)}.${"FAKE".repeat(1500)}.sig`, ""]]) {
+      const [r] = redactLines([`${lead}${open}${value}${close} end`]);
+      expect(r.text, open).not.toContain("FAKE");
+      expect(r.text).toMatch(/\[line cut\]$/);
+      expect(r.count).toBe(1);
+    }
+    // One that is closed is replaced, and the text after it stays.
+    expect(redactLines([`password="FAKE" ${"y ".repeat(9000)}`])[0].text).toMatch(/^password="\[REDACTED\]" y y /);
+  });
+  it("stays fast on a cut line full of open values", () => {
+    for (const s of [`token="`, `token="\\`, "eyJaaaaaaaa.", `password='"`]) {
+      const t = performance.now();
+      redactLines(Array.from({ length: 20 }, () => s.repeat(4000)));
+      expect(performance.now() - t, s).toBeLessThan(1000);
+    }
+  });
   it("stays fast on 5000 END markers with long base64 before them (INJECTION-003)", () => {
     const start = performance.now();
     redactLines(Array.from({ length: 5000 }, () => `${"A".repeat(1000)} ${pem("END")}`));

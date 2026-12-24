@@ -6,7 +6,8 @@ import { z } from "@shared/zod";
 import { pgAlertHistory, type AlertFilter, type AlertHistory } from "../services/alert-history";
 import type { Alert } from "../services/alerts";
 import { sendExport } from "../services/export";
-import { decodePoint, encodePoint, exportRows, type PagePoint } from "../services/keyset";
+import { errorText } from "../services/log-sanitize";
+import { decodePoint, encodePoint, exportRows, queryTime, type PagePoint } from "../services/keyset";
 import type { HostHub } from "../hosts";
 
 const MAX_EXPORT_ROWS = 100_000;
@@ -14,8 +15,8 @@ const filterShape = {
   host: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/).optional(),
   type: z.enum(["temperature", "disk", "offline", "service"]).optional(),
   severity: z.enum(["warning", "critical"]).optional(),
-  from: z.iso.datetime().optional(),
-  to: z.iso.datetime().optional(),
+  from: queryTime.optional(),
+  to: queryTime.optional(),
 };
 const csvQuery = z.object(filterShape).strict();
 const pageQuery = z.object({
@@ -40,7 +41,7 @@ export function registerAlertHistoryRoutes(
     startedAt: a.startedAt.toISOString(), resolvedAt: a.resolvedAt?.toISOString() ?? null, notification: a.notification ?? null,
   });
   const failed = (res: Response, error: unknown) => {
-    console.error("[alerts] history failed:", error instanceof Error ? error.message : "unknown");
+    console.error("[alerts] history failed:", errorText(error));
     if (res.headersSent) return void res.destroy();
     res.status(500).json({ message: "Failed to read the alert history" });
   };

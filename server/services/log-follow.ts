@@ -28,6 +28,8 @@ type Cursor = {
   end: number; // end of the last whole line read
   seen: number; // redactor state, see RedactorState
   body: boolean;
+  /** `end` is inside a line whose start was not read: what comes up to the next line break is its rest, and isn't sent. */
+  mid: boolean;
   print: string; // of the bytes before `end`: a file emptied and written again looks different
 };
 export type FollowResult = {
@@ -46,7 +48,7 @@ export type FollowResult = {
 export const mac = (data: string | Buffer) => createHmac("sha256", KEY).update(data).digest("base64url");
 
 function encode(logId: string, c: Cursor): string {
-  const body = [c.file, c.pos, c.end, c.seen, c.body ? 1 : 0, c.print].join(".");
+  const body = [c.file, c.pos, c.end, c.seen, c.body ? 1 : 0, c.mid ? 1 : 0, c.print].join(".");
   return `${body}.${mac(`${logId}\n${body}`)}`;
 }
 
@@ -56,8 +58,8 @@ function decode(logId: string, raw: string): Cursor | null {
   const given = Buffer.from(raw.slice(cut + 1));
   const want = Buffer.from(mac(`${logId}\n${body}`));
   if (cut < 0 || given.length !== want.length || !timingSafeEqual(given, want)) return null;
-  const [file, pos, end, seen, isBody, print] = body.split(".");
-  return { file, pos: Number(pos), end: Number(end), seen: Number(seen), body: isBody === "1", print };
+  const [file, pos, end, seen, isBody, mid, print] = body.split(".");
+  return { file, pos: Number(pos), end: Number(end), seen: Number(seen), body: isBody === "1", mid: mid === "1", print };
 }
 
 async function read(fh: fs.FileHandle, from: number, to: number): Promise<Buffer> {
@@ -86,14 +88,14 @@ function split(buf: Buffer, at: number): { lines: Line[]; end: number; rest: str
 }
 
 /** Redact `lines`; `rest` is an unfinished last line to show (as pending); at most the last `show` lines go out. */
-async function answer(fh: fs.FileHandle, logId: string, file: string, part: { lines: Line[]; end: number; rest?: string }, { from, show = Infinity }: { from?: RedactorState; show?: number } = {}) {
+async function answer(fh: fs.FileHandle, logId: string, file: string, part: { lines: Line[]; end: number; rest?: string; mid?: boolean }, { from, show = Infinity }: { from?: RedactorState; show?: number } = {}) {
   const redactor = createLineRedactor(from);
   const final = redactor.push(part.lines.map((l) => l.text));
   const { state } = redactor.open();
   const last = [...(part.rest ? redactor.push([part.rest]) : []), ...redactor.end({ hideOpen: true })];
   const cursor: Cursor = {
     file, pos: part.lines[final.length]?.start ?? part.end, end: part.end,
-    seen: state.seen, body: state.lastIsBody, print: await print(fh, part.end),
+    seen: state.seen, body: state.lastIsBody, mid: part.mid ?? false, print: await print(fh, part.end),
   };
   const lines = [...final, ...last].slice(-show);
   return { lines, pending: Math.min(last.length, lines.length), cursor: encode(logId, cursor) };
@@ -103,6 +105,8 @@ async function answer(fh: fs.FileHandle, logId: string, file: string, part: { li
 async function startAtEnd(fh: fs.FileHandle, logId: string, file: string, size: number, n: number, restarted: Restart | null): Promise<FollowResult> {
   const from = size - Math.min(size, Math.max(MAX_READ_BYTES, n * 1024));
   const buf = await read(fh, from, size);
+  // One line longer than all of that: its start, with the name of a secret perhaps, is out of reach.
+  if (from > 0 && !buf.includes(10)) return { ...(await answer(fh, logId, file, { lines: [], end: size, mid: true })), unchanged: false, restarted, truncated: true };
   const skip = from > 0 ? buf.indexOf(10) + 1 : 0; // the first line is not whole
   const part = split(buf.subarray(skip), from + skip);
   // Redact from further back than is shown: the BEGIN of a key may stand there.
@@ -132,6 +136,7 @@ export async function followLog(path: string, logId: string, after: string | und
     const part = split(await read(fh, c.pos, size), c.pos);
     // Only whole lines: half a line can hold half a secret, which no rule recognises.
     if (part.end <= c.end) return quiet;
+    if (c.mid) part.lines.shift();
     return { ...(await answer(fh, logId, file, { lines: part.lines, end: part.end }, { from: { seen: c.seen, lastIsBody: c.body } })), unchanged: false, restarted: null, truncated: false };
   } finally {
     await fh.close();
