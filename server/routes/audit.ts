@@ -7,7 +7,8 @@ import type { AuditEventRow } from "@shared/schema";
 import { z } from "@shared/zod";
 import { pgAuditStore, type AuditFilter, type AuditStore } from "../services/audit-store";
 import { sendExport } from "../services/export";
-import { decodePoint, encodePoint, exportRows } from "../services/keyset";
+import { errorText } from "../services/log-sanitize";
+import { decodePoint, encodePoint, exportRows, queryTime } from "../services/keyset";
 
 const MAX_EXPORT_ROWS = 500_000;
 const filterShape = {
@@ -15,8 +16,8 @@ const filterShape = {
   result: z.enum(["ok", "failed"]).optional(),
   // eslint-disable-next-line no-control-regex -- Postgres text can't hold NUL
   q: z.string().min(1).max(100).regex(/^[^\u0000]*$/).optional(),
-  from: z.iso.datetime().optional(),
-  to: z.iso.datetime().optional(),
+  from: queryTime.optional(),
+  to: queryTime.optional(),
 };
 const exportQuery = z.object(filterShape).strict();
 const pageQuery = z.object({ ...filterShape, before: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }).strict();
@@ -33,7 +34,7 @@ export function registerAuditRoutes(
 ) {
   const failed = (res: Response, error: unknown) => {
     if (res.destroyed) return;
-    console.error("[audit-log] read failed:", error instanceof Error ? error.message : "unknown");
+    console.error("[audit-log] read failed:", errorText(error));
     if (res.headersSent) return void res.destroy();
     res.status(500).json({ message: "Failed to read the audit log" });
   };

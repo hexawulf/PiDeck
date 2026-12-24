@@ -195,7 +195,8 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       logger.warn(`[notifications] result of alert ${alertId} not stored: ${scrubNotificationError(err instanceof Error ? err.message : "unknown")}`);
     });
   }
-  const releasing = new Set<number>();
+  // Held alerts that are being sent now: turn still to come, ended before its turn, or on its way.
+  const releasing = new Map<number, "waiting" | "ended" | Promise<unknown>>();
 
   async function retryRound(openIds: ReadonlySet<number>): Promise<number> {
     const channels = new Map((await store.listChannels()).filter((c) => c.enabled).map((c) => [c.id, c]));
@@ -223,8 +224,11 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
   const kumaLast = new Map<number, { status: "up" | "down"; alertKeys: string; ok: boolean }>();
 
   async function dispatchAlert(event: "opened" | "resolved", alert: Alert, hostLabel = alert.hostId): Promise<NotificationDeliveryRow[]> {
+    const release = event === "resolved" ? releasing.get(alert.id) : undefined;
+    if (release === "waiting") releasing.set(alert.id, "ended");
+    if (release instanceof Promise) await release; // first that it opened, then that it is over
     // Nobody was told that it opened (quiet window), so nobody needs to know that it is over.
-    if (event === "resolved" && alert.notification === "suppressed") return [];
+    else if (event === "resolved" && alert.notification === "suppressed") return [];
     // Kuma channels mirror the whole fleet's state in pushState() instead of per-event messages.
     const channels = (await store.listChannels()).filter((c) => c.enabled && c.type !== "kuma");
     if (channels.length === 0) {
@@ -278,7 +282,7 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       const isHeld = (a: Alert) => a.notification === "suppressed" || [...(results.get(a.id)?.values() ?? [])].includes("suppressed");
       const held = open.filter((a) => isHeld(a) && !releasing.has(a.id));
       if (held.length === 0) return 0;
-      for (const a of held) releasing.add(a.id);
+      for (const a of held) releasing.set(a.id, "waiting");
       try {
         const windows = await loadQuietWindows(now());
         const perHost = new Map<string, number>();
@@ -290,8 +294,13 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
             perHost.set(a.hostId, n);
             return n <= maxPerMinute;
           });
-        for (const a of due) await dispatchAlert("opened", a, labelOf(a.hostId));
-        return due.length;
+        for (const a of due) {
+          if (releasing.get(a.id) === "ended") continue;
+          const sending = dispatchAlert("opened", a, labelOf(a.hostId));
+          releasing.set(a.id, sending.catch(() => undefined)); // for "resolved" only; an error goes to the caller
+          await sending;
+        }
+        return due.filter((a) => releasing.get(a.id) instanceof Promise).length;
       } finally {
         for (const a of held) releasing.delete(a.id);
       }

@@ -129,6 +129,23 @@ describe("the end of a quiet window", () => {
     expect(sent.map((m) => new URL(m.channel).hostname)).toEqual(["c0.example.org", "c1.example.org"]);
     expect(s.result()).toEqual(["sent"]);
   });
+  it("alerts that end while the held ones are being sent: no message for one whose turn is still to come, a second one for the other", async () => {
+    const s = setup();
+    windows = [quiet()];
+    await s.set("nas", "disk", true);
+    await s.set("vps", "disk", true);
+    windows = [];
+    let over: Promise<unknown> | undefined;
+    answer = () => {
+      over ??= Promise.all([s.set("nas", "disk", false), s.set("vps", "disk", false)]); // while the first is on its way
+      return true;
+    };
+    await s.tick();
+    await over;
+    expect(sent.map((m) => /nas|vps/.exec(m.text)![0])).toEqual(["nas", "nas"]);
+    expect(sent[1].text).toMatch(/resolved/i);
+    expect(s.result()).toEqual(["sent", "suppressed"]);
+  });
   it("two at once (a tick, and a window ended by hand) send it once", async () => {
     const s = setup();
     windows = [quiet()];

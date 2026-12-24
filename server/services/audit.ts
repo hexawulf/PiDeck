@@ -91,12 +91,16 @@ export function createAudit({ store = null, now = Date.now, keepDays = auditDays
       const rows = queue.splice(0, BATCH);
       try {
         await to.add(rows);
-        if (now() - lastPrune >= PRUNE_EVERY_MS) {
-          lastPrune = now();
-          await to.prune(new Date(now() - keepDays() * DAY_MS));
-        }
       } catch (err) {
         notStored(rows.length, errorText(err));
+        continue;
+      }
+      if (now() - lastPrune < PRUNE_EVERY_MS) continue;
+      lastPrune = now();
+      try {
+        await to.prune(new Date(now() - keepDays() * DAY_MS));
+      } catch (err) {
+        (logger ?? console).warn(`[audit-log] old entries not removed, next try in an hour: ${errorText(err)}`);
       }
     }
   }

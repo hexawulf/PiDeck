@@ -1,7 +1,7 @@
 // The alerts of the last PIDECK_ALERT_DAYS, newest first (4.1).
 import type { SQL } from "drizzle-orm";
 import { alertFromRow, type Alert } from "./alerts";
-import type { PagePoint } from "./keyset";
+import { olderThan, type PagePoint } from "./keyset";
 
 export type AlertFilter = {
   host?: string | undefined;
@@ -22,14 +22,14 @@ export interface AlertHistory {
 async function tables() {
   const [{ getDb }, { alerts }, orm] = await Promise.all([import("../db"), import("@shared/schema"), import("drizzle-orm")]);
   const where = (f: AlertFilter, before: PagePoint | null = null): SQL | undefined => {
-    const { and, eq, gte, isNull, like, lt, lte, or } = orm;
+    const { and, eq, gte, isNull, like, lte, or } = orm;
     return and(
       f.host === undefined ? undefined : eq(alerts.hostId, f.host),
       f.type === undefined ? undefined : f.type === "service" ? like(alerts.type, "service:%") : eq(alerts.type, f.type),
       f.severity === undefined ? undefined : eq(alerts.severity, f.severity),
       f.from === undefined ? undefined : or(isNull(alerts.resolvedAt), gte(alerts.resolvedAt, f.from)),
       f.to === undefined ? undefined : lte(alerts.startedAt, f.to),
-      before === null ? undefined : or(lt(alerts.startedAt, before.at), and(eq(alerts.startedAt, before.at), lt(alerts.id, before.id))),
+      before === null ? undefined : olderThan(alerts.startedAt, alerts.id, before),
     );
   };
   return { db: getDb(), t: alerts, where, ...orm };

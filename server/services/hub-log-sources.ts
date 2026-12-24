@@ -2,7 +2,7 @@
 // read by the same code and turned on by the same settings as on an agent.
 // Off until PIDECK_AGENT_LOGS=on. A request names an id from this list; what
 // journalctl and Docker are asked comes from the settings alone.
-import { createLineRedactor, MAX_PEM_LINES } from "./agent-logs/redact";
+import { createLineRedactor, MAX_PEM_LINES, openKeyBefore, RAW_LINE_CHARS } from "./agent-logs/redact";
 import { agentLogConfig, listSources, MAX_ANSWER_BYTES, readRaw, readSource, SourceError, type AgentLogConfig, type Deps } from "./agent-logs/sources";
 import { mac, type FollowResult } from "./log-follow";
 import { LogReadError } from "./log-reader";
@@ -20,7 +20,16 @@ const forHub = (hint: string) => hint.replace("the agent user", "PiDeck's user")
 const asReadError = (err: unknown): never => {
   throw err instanceof SourceError ? new LogReadError(err.status, forHub(err.message)) : err;
 };
-const hash = (lines: readonly string[]) => mac(JSON.stringify(lines));
+/** Raw text looked at for one follow answer, newest first: more than an answer can hold, and quick to redact. */
+const MAX_FOLLOW_CHARS = 4 * MAX_ANSWER_BYTES;
+const hash = (hashes: readonly string[]) => mac(hashes.join());
+
+function newest(raw: readonly string[]): string[] {
+  let from = raw.length;
+  for (let chars = 0; from > 0 && (chars += Math.min(raw[from - 1].length, RAW_LINE_CHARS + 1)) <= MAX_FOLLOW_CHARS; ) from--;
+  const begin = openKeyBefore(raw.slice(0, from)); // else its lines wouldn't be known as a key's
+  return [...(begin === undefined ? [] : [begin]), ...raw.slice(from)].map((l) => l.slice(0, RAW_LINE_CHARS + 1)); // the redactor cuts there too
+}
 
 export function createHubSources(cfg: AgentLogConfig, deps: Deps = {}) {
   // Files have their own list on the hub (services/host-logs.ts).
@@ -61,20 +70,23 @@ export function createHubSources(cfg: AgentLogConfig, deps: Deps = {}) {
       // Further back than is shown: the BEGIN of a key may stand there.
       const wanted = Math.min(n + MAX_PEM_LINES, MAX_SOURCE_LINES);
       const show = Math.min(n, MAX_SOURCE_LINES);
-      const { raw, truncated } = await readRaw(own, id, wanted, deps).catch(asReadError);
+      const read = await readRaw(own, id, wanted, deps).catch(asReadError);
+      const raw = newest(read.raw);
+      const truncated = read.truncated || raw.length < read.raw.length;
+      const hashes = raw.map(mac); // each line once: the search below compares short texts
       const [anchor = "", length = "0", whole = ""] = after?.split(".") ?? [];
-      const now = hash(raw);
+      const now = hash(hashes);
       if (after !== undefined && whole === now) return { lines: [], pending: 0, unchanged: true, restarted: null, truncated: false, cursor: after };
       const redactor = createLineRedactor();
       const final = redactor.push(raw);
       const open = redactor.end({ hideOpen: true });
-      const last = raw.slice(Math.max(final.length - ANCHOR_LINES, 0), final.length);
+      const last = hashes.slice(Math.max(final.length - ANCHOR_LINES, 0), final.length);
       const cursor = `${hash(last)}.${last.length}.${now}`;
 
       const size = Number(length);
       const places: number[] = [];
       if (Number.isInteger(size) && size > 0 && size <= ANCHOR_LINES) {
-        for (let end = size; end <= final.length && places.length < 2; end++) if (hash(raw.slice(end - size, end)) === anchor) places.push(end);
+        for (let end = size; end <= final.length && places.length < 2; end++) if (hash(hashes.slice(end - size, end)) === anchor) places.push(end);
       }
       // Lines without a time can repeat: if the place isn't certain, the end of the log is sent again.
       const known = after !== undefined && places.length === 1;
@@ -85,7 +97,7 @@ export function createHubSources(cfg: AgentLogConfig, deps: Deps = {}) {
       lines = lines.slice(from);
       return {
         lines, pending: Math.min(open.length, lines.length), unchanged: false, cursor,
-        restarted: after === undefined || known ? null : raw.length >= wanted && places.length === 0 && size > 0 ? "behind" : "expired",
+        restarted: after === undefined || known ? null : (read.raw.length >= wanted || truncated) && places.length === 0 && size > 0 ? "behind" : "expired",
         truncated: truncated || from > 0 || (!known && raw.length > lines.length),
       };
     },

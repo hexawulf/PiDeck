@@ -62,5 +62,15 @@ describe.skipIf(!hasPg)("audit log in Postgres", () => {
     const start = performance.now();
     await Promise.all([store.page({}, null, 51), store.count({})]);
     expect(performance.now() - start).toBeLessThan(100);
+    // Deep in an export: the index leads to the place, the newer rows aren't read again.
+    const { olderThan } = await import("../../server/services/keyset");
+    const { auditEvents: t } = await import("@shared/schema");
+    const { getDb } = await import("../../server/db");
+    const { desc, sql } = await import("drizzle-orm");
+    const point = { at: new Date("2026-02-05T00:00:00Z"), id: 5760 };
+    const plan = JSON.stringify((await getDb().execute(sql`EXPLAIN (ANALYZE, FORMAT JSON) ${getDb().select().from(t).where(olderThan(t.at, t.id, point)).orderBy(desc(t.at), desc(t.id)).limit(1000)}`)).rows);
+    expect(plan).toContain('"Index Cond"');
+    expect(plan).not.toContain("Rows Removed by Filter");
+    expect((await store.page({}, point, 2)).map((r) => r.target)).toEqual(["c5759", "c5758"]);
   });
 });

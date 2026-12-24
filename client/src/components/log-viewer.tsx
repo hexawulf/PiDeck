@@ -124,12 +124,12 @@ export default function LogViewer() {
         <Card className="bg-pi-card border-pi-border h-full flex flex-col overflow-hidden">
           <CardHeader className="flex-shrink-0 pb-3">
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-lg truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="min-w-0 text-lg truncate">
                   {selectedLog ? selectedLog.name : "Select a log to view"}
                 </CardTitle>
                 {selectedLog && (
-                  <div className="flex items-center gap-2 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     {!found && readInfo.redacted > 0 && (
                       <span
                         className="inline-flex items-center gap-1 rounded-full bg-pi-warning-soft px-2 py-0.5 text-xs text-pi-text"

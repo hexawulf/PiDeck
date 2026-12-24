@@ -1,6 +1,7 @@
 // Remote logs on the agent (docs/plans/multi-host-h3.md › Track B): source
 // config, file tails and caps, journald via an injected exec, the Docker
 // client against a fake socket, and the HTTP endpoints.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import http from "node:http";
@@ -195,6 +196,14 @@ describe("tails, caps, redaction, filter", () => {
     const p = write("huge.log", `${"old line\n".repeat(400_000)}last\n`);
     const t = await tailFile(p, 2);
     expect(t).toEqual({ lines: ["old line", "last"], truncated: true });
+  });
+  it("tailFile refuses a symlink or a pipe that was put there after the check", async () => {
+    const real = path.join(tmp, "real.log"), link = path.join(tmp, "swapped.log");
+    fs.writeFileSync(real, "x\n");
+    fs.symlinkSync(real, link);
+    await expect(tailFile(link, 5)).rejects.toMatchObject({ code: "ELOOP" });
+    execFileSync("mkfifo", [path.join(tmp, "pipe.log")]);
+    await expect(tailFile(path.join(tmp, "pipe.log"), 5)).rejects.toMatchObject({ status: 404 });
   });
   it("tailFile says whether older lines exist, for small files too", async () => {
     const p = write("four.log", "1\n2\n3\n4\n");

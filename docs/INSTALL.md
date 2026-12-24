@@ -345,6 +345,11 @@ every installer build in `dist/.build-commit` — not the checkout's `HEAD`,
 which is already the new code if someone ran `git pull` by hand first (the
 installer says so when the two differ).
 
+**From 4.1 back to 4.0.x** the database needs no restore: 4.0.x ignores the
+audit log table and the new column. But it deletes resolved alerts older than
+`PIDECK_HISTORY_HOURS` (24 by default, at most 168) within a minute of its
+start. Export the alert history as CSV first, or keep the database dump.
+
 ### Database migrations and backups
 
 Since 2.5 the schema is managed by migrations in `migrations/`

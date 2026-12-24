@@ -66,8 +66,20 @@ for (const [width, colorScheme] of [[390, "dark"], [1440, "light"]] as const) {
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
+    // The list scrolls in itself and never lies under the viewer; every button of the viewer is inside its card.
+    const layout = await page.getByTestId("search-whole-log").evaluate((el) => {
+      const list = document.querySelector('input[placeholder="Search logs..."]')!.closest(".flex-shrink-0.transition-all")!;
+      const lastItem = Array.from(list.querySelectorAll(".custom-scrollbar button")).at(-1)!;
+      lastItem.scrollIntoView({ block: "nearest" });
+      const last = lastItem.getBoundingClientRect(), box = list.getBoundingClientRect();
+      const buttons = Array.from(el.closest(".gap-3")!.querySelectorAll("button, a")).map((b) => b.getBoundingClientRect());
+      return { listInside: last.bottom <= box.bottom + 1, right: Math.max(...buttons.map((b) => b.right)), cardRight: el.closest(".h-full")!.getBoundingClientRect().right };
+    });
+    expect(layout.listInside).toBe(true);
+    expect(layout.right).toBeLessThanOrEqual(layout.cardRight - 8);
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-whole-log").click()]);
     expect(fs.readFileSync(await download.path(), "utf8").split("\n")).toHaveLength(2001);
+    await expect(page.locator('a[href^="/api/"]')).toHaveCount(0); // a link opened in a new tab would ask the real hub
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/whole-log-${width}-${colorScheme}.png` });

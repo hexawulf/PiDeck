@@ -72,6 +72,8 @@ describe("a cron command's target is the program, never its arguments", () => {
     ["/usr/local/bin/backup.sh --token abc", "/usr/local/bin/backup.sh"], ["TOKEN=abc PW='x' curl -fsS https://hc.example.org/uuid", "curl"],
     ["bash /opt/x.sh secret", "/opt/x.sh"], ["bash -c 'curl https://x'", "bash"], ["sudo /usr/bin/apt update", "/usr/bin/apt"], ["$(cat /etc/key) x", "a command"],
     ["curl -u me:pw https://x", "curl"], ["A=1", "a command"], ["", "a command"], ["python3 /srv/job.py --key=1", "/srv/job.py"], ["cd /srv && ./run", "cd"],
+    ['PASSWORD="correct horse battery" /usr/bin/backup', "a command"], ["PW='a horse b' x", "a command"], ["PW=my\\ horse /usr/bin/x", "a command"], ["PW=$(cat horse x) /usr/bin/x", "a command"], ["PW=`cat horse` x", "a command"],
+    ["A=1;/usr/bin/login horse", "a command"], ["A=1&&/usr/bin/login horse", "a command"], ["A=1|/usr/bin/login horse", "a command"],
   ])("%j → %s", (command, want) => {
     expect(programOf(command)).toBe(want);
   });
@@ -95,6 +97,14 @@ describe("a database that is down", () => {
     audit({ area: "docker", action: "stop", fields: { container: "c6" }, result: "ok" }, WHO);
     await audit.settled();
     expect(rows.map((r) => r.target)).toEqual(["c6"]);
+  });
+  it("if only the clean-up fails, nothing is said to be missing", async () => {
+    const said: string[] = [];
+    const audit = createAudit({ store: { add: async (r) => void rows.push(...r), prune: async () => { throw new Error("lock timeout"); }, page: async () => [], count: async () => 0 }, logger: { log() {}, warn: (m: string) => void said.push(m) } });
+    audit({ area: "cron", action: "run" }, WHO);
+    await audit.settled();
+    expect(rows).toHaveLength(1);
+    expect(said).toEqual(["[audit-log] old entries not removed, next try in an hour: lock timeout"]);
   });
   it("one that hangs keeps a bounded number of rows", async () => {
     let go = () => {};

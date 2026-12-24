@@ -138,6 +138,29 @@ describe("secrets", () => {
     await r.poll();
     expect(r.text[1]).toBe(`${"x".repeat(20)} no key`);
   });
+  it("a line longer than what is read: neither its end nor its rest is shown, the next line is", async () => {
+    const secret = "FAKEsecret";
+    add(`start password="${secret.repeat(300_000)}`);
+    const r = reader(10);
+    expect(await r.poll()).toMatchObject({ truncated: true, restarted: null });
+    expect(r.text).toEqual([]);
+    add(secret);
+    expect((await r.poll()).unchanged).toBe(true);
+    add(`${secret}" end\nnext\nhalf`);
+    await r.poll();
+    expect(r.text).toEqual(["next"]);
+    add(" whole\n");
+    await r.poll();
+    expect(r.text).toEqual(["next", "half whole"]);
+  });
+  it("the same when a log that is followed grows such a line", async () => {
+    add("one\n");
+    const r = reader(10);
+    await r.poll();
+    add(`password="${"FAKEsecret".repeat(300_000)}`);
+    expect(await r.poll()).toMatchObject({ restarted: "behind", truncated: true });
+    expect(r.text).toEqual([]);
+  });
   it("a cursor that was changed, or is for another log, just starts again", async () => {
     add("password=\nhunter2\nnext\n");
     const r = reader();
