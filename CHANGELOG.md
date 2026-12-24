@@ -4,6 +4,10 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-24
+
+Search and download whole logs, look back at a year of alerts, and see who did what.
+
 ### Added
 - Logs on the hub: **Search all** looks through the whole file, not only the lines shown, and gives line numbers (up to 1,000 matches). The button next to it downloads the whole file. Both replace secrets first, so part of a password finds nothing.
 - Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
