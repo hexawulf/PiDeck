@@ -18,7 +18,7 @@ import { hubRuntime } from "./runtime";
 import { checkSchema, schemaReady, schemaState } from "./db-schema";
 import { installCsp, installSecurityHeaders } from "./security";
 import { createErrorHandler } from "./middleware/errorHandler";
-import { rememberAddress } from "./middleware/audit-actor";
+import { keepPeerAddress } from "./middleware/audit-actor";
 import { throttleTouch } from "./session-touch";
 import { cookieSecure, corsOrigins, hubBind, insecureHttp, resolveSessionSecret, trustProxy } from "./config";
 
@@ -50,7 +50,6 @@ app.disable("etag");
 // HSTS, nosniff, Referrer-Policy, frame options, … (PD-12). HSTS only when the
 // session cookie is Secure too, i.e. production over HTTPS.
 installSecurityHeaders(app, { https: cookieSecure() });
-app.use(rememberAddress);
 app.use(express.json()); // JSON only: no form posts (a cross-site form can't send JSON)
 
 // E2E-only: validate every JSON response against the OpenAPI registry.
@@ -141,6 +140,7 @@ app.get("/healthz", (_req, res) => res.sendStatus(204));
 
   // Register your API routes (includes auth endpoints and protected routes)
   const server = await registerRoutes(app);
+  keepPeerAddress(server);
 
   // Unknown API path: JSON 404, never the HTML page (PD-14). Anonymous
   // callers were already answered 401 by the first protected router.

@@ -184,11 +184,34 @@ export type RedactorState = { seen: number; lastIsBody: boolean };
 /** Is this a line that comes back shorter than it is? */
 export const isCut = (r: Redacted): boolean => r.text.endsWith(LINE_CUT);
 
-/** What only a cut line has: a value whose closing quote, or a token whose end, is behind the cut. */
-const OPEN_VALUE = /((?:password|passwd|passphrase|[_-]pass|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|encryption[_-]?key|client-key-data|session[_-]?id)\\*["']?\s*(?:=>|[=:])\s*\\*(["']))((?:\\.|(?!\2)[^\\])*\\?)$/i;
+// What only a cut line has: a value whose closing quote, or a token whose end, is behind the cut.
+const VALUE_START = /(?:password|passwd|passphrase|[_-]pass|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|encryption[_-]?key|client-key-data|session[_-]?id)\\*["']?\s*(?:=>|[=:])\s*(\\*)(["'])/gi;
 const OPEN_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
+
+/** Where the last quote stands that can end a value opened by `escapes` backslashes and this quote. */
+function lastClosing(text: string, quote: string, escapes: number): number {
+  for (let i = text.lastIndexOf(quote); i > 0; i = text.lastIndexOf(quote, i - 1)) {
+    let from = i;
+    while (from > 0 && text[from - 1] === "\\") from--;
+    if (i - from <= escapes || (escapes === 0 && (i - from) % 2 === 0)) return i;
+    if (from === 0) break;
+  }
+  return 0;
+}
+/** Looks once for each kind of quote, not once for each key: a long line can be made of keys. */
 function redactOpen({ text, count }: Redacted): Redacted {
-  const out = text.replace(OPEN_VALUE, `$1${REDACTED}`).replace(OPEN_JWT, REDACTED);
+  const last = new Map<string, number>();
+  let out = text;
+  for (const m of text.matchAll(VALUE_START)) {
+    const [, slashes, quote] = m;
+    const kind = `${slashes.length}${quote}`;
+    if (!last.has(kind)) last.set(kind, lastClosing(text, quote, slashes.length));
+    const opened = m.index + m[0].length;
+    if (last.get(kind)! >= opened) continue;
+    out = `${text.slice(0, opened)}${REDACTED}`;
+    break;
+  }
+  out = out.replace(OPEN_JWT, REDACTED);
   return { text: out, count: count + (out === text ? 0 : 1) };
 }
 
@@ -205,8 +228,20 @@ const redactBody = (line: string): Redacted => {
   return { text: rest.text, count: rest.count + (text === line ? 0 : 1) };
 };
 
-const redactPending = ({ text: line, body, cut }: Pending): Redacted => {
+/** Key text right in front of END, without a line break between them. */
+const KEY_CHAR = /[A-Za-z0-9+/=\r]/;
+function redactBeforeEnd(line: string): string {
+  if (!closesKey(line)) return line;
+  const end = line.search(PEM_END);
+  let from = end;
+  while (from > 0 && KEY_CHAR.test(line[from - 1])) from--;
+  return from === end ? line : `${line.slice(0, from)}${REDACTED}${line.slice(end)}`;
+}
+
+const redactPending = ({ text, body, cut }: Pending): Redacted => {
+  const line = redactBeforeEnd(text);
   const whole = body ? redactBody(line) : redactLine(line);
+  if (line !== text) whole.count++;
   const r = cut ? redactOpen(whole) : whole;
   // The end of a cut line may hold half a secret that no rule can recognise.
   const end = Math.min(MAX_LINE_CHARS, cut ? Math.max(r.text.length - CUT_MARGIN, 0) : Infinity);
@@ -302,4 +337,14 @@ export function createLineRedactor(from: RedactorState = { seen: 0, lastIsBody: 
 export function redactLines(raw: readonly string[]): Redacted[] {
   const redactor = createLineRedactor();
   return [...redactor.push(raw), ...redactor.end()];
+}
+
+/** The line of `raw` (all of it in front of what is redacted) that begins a key which didn't end there. */
+export function openKeyBefore(raw: readonly string[]): string | undefined {
+  for (let i = raw.length - 1; i >= 0 && raw.length - i <= MAX_PEM_LINES; i--) {
+    const line = pending(raw[i], false).text;
+    if (opensKey(line)) return raw[i];
+    if (PEM_END.test(line)) return undefined;
+  }
+  return undefined;
 }

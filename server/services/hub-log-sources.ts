@@ -2,7 +2,7 @@
 // read by the same code and turned on by the same settings as on an agent.
 // Off until PIDECK_AGENT_LOGS=on. A request names an id from this list; what
 // journalctl and Docker are asked comes from the settings alone.
-import { createLineRedactor, MAX_PEM_LINES, RAW_LINE_CHARS } from "./agent-logs/redact";
+import { createLineRedactor, MAX_PEM_LINES, openKeyBefore, RAW_LINE_CHARS } from "./agent-logs/redact";
 import { agentLogConfig, listSources, MAX_ANSWER_BYTES, readRaw, readSource, SourceError, type AgentLogConfig, type Deps } from "./agent-logs/sources";
 import { mac, type FollowResult } from "./log-follow";
 import { LogReadError } from "./log-reader";
@@ -27,7 +27,8 @@ const hash = (hashes: readonly string[]) => mac(hashes.join());
 function newest(raw: readonly string[]): string[] {
   let from = raw.length;
   for (let chars = 0; from > 0 && (chars += Math.min(raw[from - 1].length, RAW_LINE_CHARS + 1)) <= MAX_FOLLOW_CHARS; ) from--;
-  return raw.slice(from).map((l) => l.slice(0, RAW_LINE_CHARS + 1)); // the redactor cuts there too
+  const begin = openKeyBefore(raw.slice(0, from)); // else its lines wouldn't be known as a key's
+  return [...(begin === undefined ? [] : [begin]), ...raw.slice(from)].map((l) => l.slice(0, RAW_LINE_CHARS + 1)); // the redactor cuts there too
 }
 
 export function createHubSources(cfg: AgentLogConfig, deps: Deps = {}) {

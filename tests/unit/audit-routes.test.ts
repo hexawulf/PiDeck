@@ -38,7 +38,7 @@ vi.mock("../../server/services/cron", async (original) => ({
 vi.mock("../../server/services/firebase-auth", () => ({ getFirebasePublicConfig: () => null, verifyFirebaseLogin: vi.fn(async () => { throw Object.assign(new Error("bad token MARKER-idtoken"), { status: 401 }); }) }));
 
 import { audit } from "../../server/services/audit";
-import { rememberAddress } from "../../server/middleware/audit-actor";
+import { keepPeerAddress } from "../../server/middleware/audit-actor";
 import { registerAppActionRoutes } from "../../server/routes/apps";
 import { registerAuditRoutes } from "../../server/routes/audit";
 import { rateLimitLogin } from "../../server/middleware/rateLimitLogin";
@@ -61,7 +61,6 @@ beforeAll(async () => {
   h.hash = await bcrypt.hash(PASSWORD, 4);
   const app = express();
   app.set("trust proxy", 1);
-  app.use(rememberAddress);
   app.use(express.json());
   app.use((_req, res, next) => (slow ? setTimeout(next, 150) : next())); // as the session lookup in the database
   app.use(session({ secret: "x".repeat(32), resave: false, saveUninitialized: false }));
@@ -72,6 +71,7 @@ beforeAll(async () => {
   registerNotificationRoutes(app, requireAuth, { store: memoryNotificationStore() } as never);
   registerAuditRoutes(app, requireAuth, { store: { page, count: async () => stored.length }, now: () => Date.UTC(2026, 11, 24) });
   await new Promise<void>((r) => { server = app.listen(0, "127.0.0.1", () => r()); });
+  keepPeerAddress(server); // as in server/hub.ts
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   cookie = (await send("POST", "/api/auth/login", { password: PASSWORD })).headers.get("set-cookie")!.split(";")[0];
 });
@@ -130,9 +130,19 @@ describe("what the entries hold", () => {
       socket.write(`POST /api/docker/containers/nginx/restart HTTP/1.1\r\nhost: x\r\ncookie: ${cookie}\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\n\r\n${body}`);
       setTimeout(() => socket.destroy(), 40);
     });
-    await vi.waitFor(async () => expect(await rows()).toHaveLength(1), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 60));
+    // Gone as soon as the connection is accepted, before the request is read.
+    for (let i = 0; i < 5; i++) {
+      const early = net.connect(Number(port), "127.0.0.1", () => {
+        early.write(`POST /api/docker/containers/web/restart HTTP/1.1\r\nhost: x\r\ncookie: ${cookie}\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}`);
+      });
+      server.once("connection", () => early.resetAndDestroy());
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    await vi.waitFor(async () => expect((await rows()).length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 300));
     slow = false;
-    expect(h.rows[0]).toMatchObject({ action: "docker.restart", address: "127.0.0.1" });
+    expect(new Set((await rows()).map((r) => r.address))).toEqual(new Set(["127.0.0.1"]));
   });
   it("with the database down the action still works and the line is written", async () => {
     h.broken = true;

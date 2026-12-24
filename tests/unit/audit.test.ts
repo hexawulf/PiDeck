@@ -73,6 +73,7 @@ describe("a cron command's target is the program, never its arguments", () => {
     ["bash /opt/x.sh secret", "/opt/x.sh"], ["bash -c 'curl https://x'", "bash"], ["sudo /usr/bin/apt update", "/usr/bin/apt"], ["$(cat /etc/key) x", "a command"],
     ["curl -u me:pw https://x", "curl"], ["A=1", "a command"], ["", "a command"], ["python3 /srv/job.py --key=1", "/srv/job.py"], ["cd /srv && ./run", "cd"],
     ['PASSWORD="correct horse battery" /usr/bin/backup', "a command"], ["PW='a horse b' x", "a command"], ["PW=my\\ horse /usr/bin/x", "a command"], ["PW=$(cat horse x) /usr/bin/x", "a command"], ["PW=`cat horse` x", "a command"],
+    ["A=1;/usr/bin/login horse", "a command"], ["A=1&&/usr/bin/login horse", "a command"], ["A=1|/usr/bin/login horse", "a command"],
   ])("%j → %s", (command, want) => {
     expect(programOf(command)).toBe(want);
   });

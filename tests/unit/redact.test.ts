@@ -187,6 +187,13 @@ describe("redactLines: across lines", () => {
     const two = redactLines([begin, body, "FAKEcut=", `${end}${begin}`, body, "FAKEcut=", end, "after"]).map((r) => r.text);
     expect(two.join("\n")).not.toContain("FAKE");
     expect(two.at(-1)).toBe("after");
+    // The last line of a key without a line break before END, alone or before the next key.
+    for (const line of [`${body}${end}`, `${body}${end}${begin}`]) {
+      const glued = redactLines([begin, body, line, body, end]);
+      expect(glued.map((r) => r.text).join("\n"), line).not.toContain("FAKE");
+    }
+    expect(redactLines([`${body}${end}`])[0].text).not.toContain("FAKE");
+    expect(redactLines([`12:00 host app: ${end}`])[0].text).toBe(`12:00 host app: ${end}`);
   });
   it("a secret that goes on behind the cut of a long line", () => {
     const lead = "x ".repeat(3990);
@@ -196,14 +203,19 @@ describe("redactLines: across lines", () => {
       expect(r.text).toMatch(/\[line cut\]$/);
       expect(r.count).toBe(1);
     }
+    // JSON in JSON: what is closed doesn't hide the rest of the line.
+    const nested = `{"m":"{\\"token\\":\\"FAKE\\",\\"n\\":1}"} ${"y ".repeat(9000)}`;
+    expect(redactLines([nested])[0].text.startsWith(`{"m":"{\\"token\\":\\"${REDACTED}\\",\\"n\\":1}"} y y `)).toBe(true);
     // One that is closed is replaced, and the text after it stays.
     expect(redactLines([`password="FAKE" ${"y ".repeat(9000)}`])[0].text).toMatch(/^password="\[REDACTED\]" y y /);
   });
   it("stays fast on a cut line full of open values", () => {
-    for (const s of [`token="`, `token="\\`, "eyJaaaaaaaa.", `password='"`]) {
+    for (const s of [`token="`, `token="\\`, "eyJaaaaaaaa.", `password='"`, `pwd=\\"\r`, `pwd=\\\\\\"`, "pwd= ", `secret\\`]) for (const last of ["", '"', "'"]) {
+      const line = s.repeat(Math.floor(12_250 / s.length)) + last;
+      const lines = Array.from({ length: 40 }, () => line + "x".repeat(9000));
       const t = performance.now();
-      redactLines(Array.from({ length: 20 }, () => s.repeat(4000)));
-      expect(performance.now() - t, s).toBeLessThan(1000);
+      redactLines(lines);
+      expect(performance.now() - t, `${s} ${last}`).toBeLessThan(700); // the fifth took 2.4 s
     }
   });
   it("stays fast on 5000 END markers with long base64 before them (INJECTION-003)", () => {

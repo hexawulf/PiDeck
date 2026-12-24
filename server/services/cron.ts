@@ -266,7 +266,7 @@ export function programOf(command: string): string {
   const all = command.trim().split(/\s+/);
   const first = all.findIndex((w) => !/^\w+=/.test(w));
   // PASSWORD="two words" program: where the value ends takes a shell to tell.
-  if (!all.slice(0, first).every((w) => /^\w+=(?:"[^"\\`$]*"|'[^']*'|[^"'\\`$(]*)$/.test(w))) return "a command";
+  if (!all.slice(0, first).every((w) => /^\w+=(?:"[^"\\`$]*"|'[^']*'|[^"'\\`$(;&|]*)$/.test(w))) return "a command";
   const words = first < 0 ? [] : all.slice(first);
   const plain = (w: string | undefined) => w !== undefined && /^[\w./~+-]{1,200}$/.test(w) && !w.startsWith("-");
   if (!plain(words[0])) return "a command";

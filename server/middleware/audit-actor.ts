@@ -1,17 +1,19 @@
-import type { NextFunction, Request, Response } from "express";
+import type { Server } from "node:http";
+import type { Request } from "express";
 import type { AuditActor } from "../services/audit";
 import { clientKey } from "./rateLimitLogin";
 
-const addresses = new WeakMap<object, string>();
-
-/** Runs before anything that waits: once the browser has hung up, a request has no address any more. */
-export function rememberAddress(req: Request, _res: Response, next: NextFunction): void {
-  addresses.set(req, clientKey(req));
-  next();
+/**
+ * Ask every connection for its address at once: Node keeps the answer, while a
+ * socket that is first asked after the browser hung up has none any more. (One
+ * that is reset before it is accepted never had one: "unknown".)
+ */
+export function keepPeerAddress(server: Pick<Server, "on">): void {
+  server.on("connection", (socket) => void socket.remoteAddress);
 }
 
 /** Who asked: the signed-in user and the address. */
 export function auditActor(req: Pick<Request, "session" | "headers" | "ip">): AuditActor {
   const s = req.session as { userId?: number; email?: string } | undefined;
-  return { user: s?.userId, email: s?.email, ip: addresses.get(req) ?? clientKey(req) };
+  return { user: s?.userId, email: s?.email, ip: clientKey(req) };
 }

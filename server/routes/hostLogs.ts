@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type Response } from 'express';
 import { linesFilter, LogFilterError } from '../services/log-filter';
-import { tailFile } from '../services/agent-logs/sources';
+import { SourceError, tailFile } from '../services/agent-logs/sources';
 import { redactLines } from '../services/agent-logs/redact';
 import { cachedLogs, getLogById, validateReadableFile, type LogItem } from '../services/host-logs';
 import { followLog } from '../services/log-follow';
@@ -53,10 +53,12 @@ const route = (handler: (req: Request<Params>, res: Response) => Promise<void>) 
   } catch (error) {
     if (res.destroyed) return;
     if (res.headersSent) return void res.destroy();
-    const status = error instanceof LogFilterError || error instanceof LogReadError ? error.status : 500;
+    const known = error instanceof LogFilterError || error instanceof LogReadError || error instanceof SourceError;
+    const swapped = (error as NodeJS.ErrnoException).code === 'ELOOP'; // a symlink since the check
+    const status = known ? error.status : swapped ? 404 : 500;
     if (status === 429) res.setHeader('Retry-After', '10');
     if (status === 500) console.error('Error getting log content:', error);
-    res.status(status).json({ message: status === 500 ? 'Failed to get log content' : (error as Error).message });
+    res.status(status).json({ message: known ? error.message : swapped ? 'Log file is no longer available' : 'Failed to get log content' });
   }
 };
 
