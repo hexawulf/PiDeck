@@ -8,7 +8,7 @@ import { isDemoInterceptorActive } from "@/lib/queryClient";
 import { useHost, useHosts, type HostSummary } from "./HostProvider";
 import { HOST_ID_RE, LOCAL_HOST } from "./host-path";
 
-const FLEET_PAGES = ["hosts", "alerts", "settings"];
+const FLEET_PAGES = ["hosts", "alerts", "audit", "settings"];
 /** Fleet-wide pages by page id ("hosts" is Fleet). */
 export const isFleetPage = (id: string) => FLEET_PAGES.includes(id);
 

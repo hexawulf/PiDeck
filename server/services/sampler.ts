@@ -11,7 +11,7 @@
  *                           │             offline/auth/bad/old agent → no row
  *                           ├─ rates = ratesBetween(previous, current)  (reset → no row)
  *                           └─ advisory lock ours? ─ no → skip writes (other instance)
- *                                 ├─ insert rows, prune rows + resolved alerts > PIDECK_HISTORY_HOURS
+ *                                 ├─ insert rows, prune rows > PIDECK_HISTORY_HOURS, resolved alerts > PIDECK_ALERT_DAYS
  *                                 └─ alerts per host: temperature (> 70 °C), offline (> PIDECK_OFFLINE_ALERT_MINUTES)
  *
  *  Off when NODE_ENV=test or PIDECK_SAMPLER=off (scripts/e2e-server.sh sets
@@ -27,7 +27,7 @@ import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./c
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
-import { hubNotifications } from "./notifications";
+import { notifyTick } from "./notifications";
 import { errorText } from "./log-sanitize";
 import { DEFAULT_ALERT_POLICY, getAlertPolicy, pruneExpiredQuietWindows } from "./alert-policies";
 import { createInventorySnapshot, memoryInventoryStore, pgInventoryStore, recordInventorySnapshots, INVENTORY_RETENTION_MS, type InventoryStore } from "./fleet-inventory";
@@ -137,7 +137,7 @@ const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
 const MAX_LISTED_SERVICES = 100;
 
 export type TickDeps = {
-  runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays">>;
+  runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays" | "alertDays">>;
   history?: Pick<HistoryStore, "insert" | "prune" | "latestPerHost">;
   rollups?: Pick<RollupStore, "rollupSince" | "backfill" | "prune">;
   readLocal?: () => Promise<RawCounters>;
@@ -150,7 +150,7 @@ export type TickDeps = {
   loadAlertPolicy?: typeof getAlertPolicy;
   pruneQuietWindows?: typeof pruneExpiredQuietWindows;
   inventoryStore?: InventoryStore;
-  /** Once per tick: mirror the open alerts to Uptime Kuma push channels (3.2) and send what could not be sent before. */
+  /** Once per tick: mirror the open alerts to Uptime Kuma push channels (3.2) send what could not be sent before, and what a quiet window held back. */
   pushAlertState?: (open: Alert[], labelOf: (hostId: string) => string) => Promise<unknown>;
 };
 
@@ -169,10 +169,7 @@ export function createSampleTick({
   loadAlertPolicy = process.env.NODE_ENV === "test" ? async () => DEFAULT_ALERT_POLICY : getAlertPolicy,
   pruneQuietWindows = process.env.NODE_ENV === "test" ? async () => {} : pruneExpiredQuietWindows,
   inventoryStore = process.env.NODE_ENV === "test" ? memoryInventoryStore() : pgInventoryStore,
-  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : async (open, labelOf) => {
-    const notifications = hubNotifications();
-    await Promise.all([notifications.pushState(open, labelOf), notifications.retryUndelivered(open)]);
-  },
+  pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : notifyTick,
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
   const prev = new Map<string, RawCounters>();
@@ -185,6 +182,7 @@ export function createSampleTick({
   let seeded = false;
   let rollupsBackfilled = false;
   let tickCount = 0;
+  const alertKeepDays = runtime.alertDays ?? 365;
   const rollupKeepDays = runtime.rollupDays ?? 90;
 
   async function pollOne(id: string): Promise<Poll> {
@@ -369,7 +367,7 @@ export function createSampleTick({
       const keepMs = runtime.historyHours * 3_600_000;
       await history.prune(utcCutoff(keepMs, t)); // UTC ISO cutoff computed here, never now() in SQL
       await rollups.prune(new Date(t - rollupKeepDays * 86_400_000));
-      await alerts.pruneResolved(new Date(t - keepMs));
+      await alerts.pruneResolved(new Date(t - alertKeepDays * 86_400_000));
       await pruneQuietWindows(new Date(t));
       await recordInventorySnapshots(inventory, inventoryStore, new Date(t)).catch(async () => {
         for (const row of inventory) await attempt(`inventory of ${row.hostId}`, () => recordInventorySnapshots([row], inventoryStore, new Date(t)));

@@ -8,6 +8,7 @@
 // are loaded into memory at start, so alerts survive a hub restart. The
 // partial unique index allows at most one open alert per (host, type).
 // Times are timestamptz written from JS (never a database default).
+import type { AlertRow, NotificationResult } from "@shared/schema";
 import { getDb } from "../db";
 
 /** service:<unit> / service:user:<unit> (2.8): free text in the table, one open alert per (host, type). */
@@ -21,8 +22,10 @@ export type Alert = {
   message: string;
   startedAt: Date;
   resolvedAt: Date | null;
+  /** What became of the "opened" message; missing = not known. */
+  notification?: NotificationResult | null;
 };
-export type NewAlert = Omit<Alert, "id" | "resolvedAt">;
+export type NewAlert = Omit<Alert, "id" | "resolvedAt" | "notification">;
 
 /** Answer size of listRecent(): an agent with flapping services can make thousands of rows. */
 const MAX_RECENT = 1000;
@@ -32,6 +35,7 @@ export interface AlertStore {
   open(a: NewAlert): Promise<Alert>;
   update(id: number, message: string): Promise<void>;
   resolve(id: number, at: Date): Promise<void>;
+  setNotification(id: number, result: NotificationResult): Promise<void>;
   /** Open alerts plus those resolved at or after `since`, oldest first, at most the newest MAX_RECENT. */
   listRecent(since: Date): Promise<Alert[]>;
   pruneResolved(before: Date): Promise<void>;
@@ -80,18 +84,18 @@ async function lazy() {
   const [{ alerts }, { and, eq, gte, isNull, isNotNull, lt, or, asc, desc }] = await Promise.all([import("@shared/schema"), import("drizzle-orm")]);
   return { db: getDb(), t: alerts, and, eq, gte, isNull, isNotNull, lt, or, asc, desc };
 }
-const fromRow = (r: { id: number; hostId: string; type: string; severity: string; message: string; startedAt: Date; resolvedAt: Date | null }): Alert =>
-  ({ ...r, type: r.type as AlertType, severity: r.severity as Severity });
+export const alertFromRow = (r: AlertRow): Alert =>
+  ({ ...r, type: r.type as AlertType, severity: r.severity as Severity, notification: r.notification as NotificationResult | null });
 
 export const pgAlertStore: AlertStore = {
   async listOpen() {
     const { db, t, isNull, asc } = await lazy();
-    return (await db.select().from(t).where(isNull(t.resolvedAt)).orderBy(asc(t.startedAt))).map(fromRow);
+    return (await db.select().from(t).where(isNull(t.resolvedAt)).orderBy(asc(t.startedAt))).map(alertFromRow);
   },
   async open(a) {
     const { db, t } = await lazy();
     const [row] = await db.insert(t).values({ ...a, resolvedAt: null }).returning();
-    return fromRow(row);
+    return alertFromRow(row);
   },
   async update(id, message) {
     const { db, t, eq } = await lazy();
@@ -101,9 +105,13 @@ export const pgAlertStore: AlertStore = {
     const { db, t, eq } = await lazy();
     await db.update(t).set({ resolvedAt: at }).where(eq(t.id, id));
   },
+  async setNotification(id, result) {
+    const { db, t, eq } = await lazy();
+    await db.update(t).set({ notification: result }).where(eq(t.id, id));
+  },
   async listRecent(since) {
     const { db, t, or, isNull, gte, desc } = await lazy();
-    return (await db.select().from(t).where(or(isNull(t.resolvedAt), gte(t.resolvedAt, since))).orderBy(desc(t.startedAt)).limit(MAX_RECENT)).map(fromRow).reverse();
+    return (await db.select().from(t).where(or(isNull(t.resolvedAt), gte(t.resolvedAt, since))).orderBy(desc(t.startedAt)).limit(MAX_RECENT)).map(alertFromRow).reverse();
   },
   async pruneResolved(before) {
     const { db, t, and, isNotNull, lt } = await lazy();
@@ -126,6 +134,7 @@ export function memoryAlertStore(seed: Alert[] = []): AlertStore & { rows: Alert
     },
     async update(id, message) { const r = rows.find((x) => x.id === id); if (r) r.message = message; },
     async resolve(id, at) { const r = rows.find((x) => x.id === id); if (r) r.resolvedAt = at; },
+    async setNotification(id, result) { const r = rows.find((x) => x.id === id); if (r) r.notification = result; },
     async listRecent(since) { return rows.filter((a) => !a.resolvedAt || a.resolvedAt >= since).map((a) => ({ ...a })); },
     async pruneResolved(before) {
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i].resolvedAt && rows[i].resolvedAt! < before) rows.splice(i, 1);
@@ -196,6 +205,12 @@ export function createAlertManager({
     /** Open alerts (all hosts, or one). */
     openAlerts(hostId?: string): Alert[] {
       return [...open.values()].filter((a) => hostId === undefined || a.hostId === hostId).map((a) => ({ ...a }));
+    },
+
+    /** Keep what became of an alert's "opened" message: for the history, and for the end of a quiet window. */
+    async setNotification(id: number, result: NotificationResult): Promise<void> {
+      for (const a of open.values()) if (a.id === id) a.notification = result;
+      await store.setNotification(id, result);
     },
 
     listRecent: (since: Date) => store.listRecent(since),

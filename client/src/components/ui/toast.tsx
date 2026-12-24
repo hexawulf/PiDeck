@@ -34,7 +34,7 @@ const toastVariants = cva(
           "destructive group border-destructive bg-destructive text-destructive-foreground",
         // 4.0 calmer alert toast: card surface + error border + icon, not solid red
         alert:
-          "group border-pi-error bg-pi-card text-pi-text",
+          "group whitespace-pre-line border-pi-error bg-pi-card p-3 pr-9 text-pi-text",
       },
     },
     defaultVariants: {

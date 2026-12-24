@@ -18,6 +18,7 @@ import { hubRuntime } from "./runtime";
 import { checkSchema, schemaReady, schemaState } from "./db-schema";
 import { installCsp, installSecurityHeaders } from "./security";
 import { createErrorHandler } from "./middleware/errorHandler";
+import { keepPeerAddress } from "./middleware/audit-actor";
 import { throttleTouch } from "./session-touch";
 import { cookieSecure, corsOrigins, hubBind, insecureHttp, resolveSessionSecret, trustProxy } from "./config";
 
@@ -139,6 +140,7 @@ app.get("/healthz", (_req, res) => res.sendStatus(204));
 
   // Register your API routes (includes auth endpoints and protected routes)
   const server = await registerRoutes(app);
+  keepPeerAddress(server);
 
   // Unknown API path: JSON 404, never the HTML page (PD-14). Anonymous
   // callers were already answered 401 by the first protected router.

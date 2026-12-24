@@ -139,6 +139,9 @@ function DemoRoutes() {
       <Route path="/alerts">
         <AppShell view={{ kind: "alerts" }} />
       </Route>
+      <Route path="/audit">
+        <AppShell view={{ kind: "audit" }} />
+      </Route>
       <Route path="/h/:hostId/:tab">
         {(params) => <DemoRemoteHost hostId={params.hostId} tab={params.tab} />}
       </Route>

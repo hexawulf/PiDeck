@@ -1,9 +1,10 @@
 // /alerts (4.0 shell): open and recent alerts across the fleet, active quiet
-// windows, and the alert policy. One /api/alerts?host=all feed (live channel
+// windows, and the alert policy; ?tab=history: all alerts of the last year. One /api/alerts?host=all feed (live channel
 // topic "alerts"), the same data the toasts use.
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod/mini";
+import { Link, useSearch } from "wouter";
 import { Bell, CheckCircle2 } from "lucide-react";
 import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
 import { useAllAlerts, alertText } from "@/hooks/use-alerts";
@@ -16,6 +17,7 @@ import { useOverview } from "@/hosts/overview";
 import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+const AlertHistory = lazy(() => import("@/components/alert-history"));
 const fetchJson = getQueryFn<unknown>({ on401: "throw" });
 const quietWindowsSchema = z.array(z.object({ id: z.number(), hostId: z.nullable(z.string()), startsAt: z.string(), endsAt: z.string() }));
 
@@ -29,7 +31,10 @@ function useQuietWindows() {
   });
 }
 
+const TABS = [["", "Now"], ["history", "History"]] as const;
+
 export default function AlertsPage() {
+  const tab = new URLSearchParams(useSearch()).get("tab") === "history" ? "history" : "";
   const { data: alerts } = useAllAlerts();
   const overview = useOverview();
   const quiet = useQuietWindows();
@@ -72,8 +77,22 @@ export default function AlertsPage() {
         {quieted > 0 && (
           <span className="rounded-full bg-pi-card-hover px-2.5 py-0.5 text-xs font-medium text-pi-text" data-testid="alerts-quieted-count">{quieted} quieted</span>
         )}
+        <nav aria-label="Alerts" className="ml-auto flex gap-1 rounded-lg border border-pi-border bg-pi-card p-1">
+          {TABS.map(([id, label]) => (
+            <Link key={id} href={id ? `/alerts?tab=${id}` : "/alerts"} aria-current={tab === id ? "page" : undefined}
+              className={cn("rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent", tab === id ? "bg-pi-accent text-pi-on-accent" : "text-pi-text-muted hover:text-pi-text")}>
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
 
+      {tab === "history" ? (
+        <Suspense fallback={<p className="text-sm text-pi-text-muted">Loading…</p>}>
+          <AlertHistory />
+        </Suspense>
+      ) : (
+      <>
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-pi-text"><Bell className="h-4 w-4" aria-hidden /> Open</h2>
         {open.length === 0 ? (
@@ -99,7 +118,7 @@ export default function AlertsPage() {
       <div className="rounded-[var(--radius)] border border-pi-border bg-pi-card p-4 pi-elevated">
         <h2 className="mb-2 text-sm font-semibold text-pi-text">Quiet windows</h2>
         {activeQuiet.length === 0 ? (
-          <p className="text-sm text-pi-text-muted">No active quiet windows. “Quiet alerts for 1 hour” on a host in Fleet starts one.</p>
+          <p className="text-sm text-pi-text-muted">No active quiet windows. “Quiet alerts for 1 hour” in the menu of a host in Fleet starts one.</p>
         ) : (
           <ul className="divide-y divide-pi-border" data-testid="quiet-windows">
             {activeQuiet.map(({ w, until }) => (
@@ -137,6 +156,8 @@ export default function AlertsPage() {
       </div>
 
       <AlertPolicyEditor />
+      </>
+      )}
     </section>
   );
 }

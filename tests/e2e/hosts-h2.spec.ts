@@ -6,7 +6,7 @@
 // and the real agent → hub tick in tests/unit/agent.test.ts.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, pollingOnly, test } from "./fixtures";
+import { expect, pollingOnly, stubFromServer, test } from "./fixtures";
 
 const card = (page: Page, id: string) => page.locator(`[data-widget="${id}"]`);
 const tile = (page: Page, id: string) => page.getByTestId(`host-tile-${id}`);
@@ -85,10 +85,9 @@ test.describe("multi-host H2", () => {
 
   test("an agent older than 2.5 is amber: 'update the agent for history', not offline", async ({ page }) => {
     await pollingOnly(page);
-    await page.route(isPath("/api/overview"), async (route) => {
-      const body = await (await route.fetch()).json();
+    await stubFromServer<{ hosts: { id: string }[] }>(page, "/api/overview", (body) => {
       for (const h of body.hosts) if (h.id === "e2e-agent") Object.assign(h, { version: "2.4.0", history: "unsupported" });
-      return route.fulfill({ json: body });
+      return body;
     });
     await page.goto("/hosts");
     await expect(tile(page, "e2e-agent")).toContainText("update the agent for history");

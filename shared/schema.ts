@@ -165,7 +165,10 @@ export const alerts = pgTable("alerts", {
   message: text("message").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull(),
   resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+  /** What became of its "opened" message (4.1), see NOTIFICATION_RESULTS; null = not known (older alerts). */
+  notification: text("notification"),
 }, (t) => [
+  index("alerts_started_at_idx").on(t.startedAt.desc().nullsFirst(), t.id.desc().nullsFirst()), // history, newest first
   uniqueIndex("alerts_one_open_per_host_type").on(t.hostId, t.type).where(sql`${t.resolvedAt} IS NULL`),
   index("alerts_resolved_at_idx").on(t.resolvedAt),
 ]);
@@ -312,6 +315,22 @@ export const quietWindowCreateSchema = z.object({
 
 export type AlertPolicy = z.infer<typeof alertPolicySchema>;
 export type QuietWindow = typeof quietWindows.$inferSelect;
+
+/** sent to every channel, to some, to none; not sent: over the limit, in a quiet window, no channel. */
+export const NOTIFICATION_RESULTS = ["sent", "partial", "failed", "rate_limited", "suppressed", "none"] as const;
+export type NotificationResult = (typeof NOTIFICATION_RESULTS)[number];
+
+/** Who did what (4.1, server/services/audit.ts). Only added to; pruned after PIDECK_AUDIT_DAYS. */
+export const auditEvents = pgTable("audit_events", {
+  id: serial("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
+  actor: text("actor"), // null = not signed in
+  action: text("action").notNull(), // "docker.restart"
+  target: text("target"),
+  result: text("result").notNull(),
+  address: text("address"),
+}, (t) => [index("audit_events_at_idx").on(t.at.desc().nullsFirst(), t.id.desc().nullsFirst())]);
+export type AuditEventRow = typeof auditEvents.$inferSelect;
 
 export type AlertRow = typeof alerts.$inferSelect;
 

@@ -13,3 +13,4 @@ c5b2cb51c1388c5dc3639246d9057c9343296652:tests/unit/redact.test.ts:private-key:1
 e20542949938f1111bb7a16ca974dcb27abdd632:tests/unit/hub-sampler.test.ts:generic-api-key:14
 377b10ae3482d84bf29799346fd5383faabb20dd:tests/unit/error-sanitization.test.ts:generic-api-key:77
 6b954b00e2c9f532ef489d7095213db863bb6b49:tests/unit/redact.test.ts:generic-api-key:57
+16de12572c5ddfa10ee3c889e3a0de3c2b723c8a:tests/unit/audit.test.ts:curl-auth-user:72

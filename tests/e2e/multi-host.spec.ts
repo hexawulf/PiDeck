@@ -7,7 +7,7 @@
 // no spec waits for a poll interval.
 import AxeBuilder from "@axe-core/playwright";
 import { request as pwRequest, type Page } from "@playwright/test";
-import { expect, pollingOnly, test } from "./fixtures";
+import { expect, pollingOnly, stubFromServer, test, type OverviewStub } from "./fixtures";
 
 const switcher = (page: Page) => page.getByTestId("host-switcher");
 // The 4.0 sidebar host list starts expanded; the toggle collapses it (Escape also closes).
@@ -133,11 +133,8 @@ test.describe("multi-host", () => {
 
   test("mixed 3.x hub and 2.x agent remain online", async ({ page }) => {
     await pollingOnly(page);
-    await page.route("**/api/hosts", async (route) => {
-      const res = await route.fetch();
-      const hosts = (await res.json()) as { id: string; status: string; version: string | null }[];
-      await route.fulfill({ response: res, json: hosts.map((h) => h.id === "local" ? { ...h, version: "3.0.0" } : h.id === "e2e-agent" ? { ...h, status: "online", version: "2.14.1" } : h) });
-    });
+    await stubFromServer<{ id: string; status: string; version: string | null }[]>(page, "/api/hosts", (hosts) =>
+      hosts.map((h) => h.id === "local" ? { ...h, version: "3.0.0" } : h.id === "e2e-agent" ? { ...h, status: "online", version: "2.14.1" } : h));
     await page.goto("/dashboard");
     await openSwitcher(page);
     // the sidebar shares tileState() with the fleet cards: a reachable 2.x agent is
@@ -150,11 +147,9 @@ test.describe("multi-host", () => {
 
   test("hosts view explains agent capabilities and last contact", async ({ page }) => {
     await pollingOnly(page);
-    await page.route("**/api/overview", async (route) => {
-      const res = await route.fetch();
-      const overview = await res.json();
-      overview.hosts = overview.hosts.map((h: { id: string; version: string | null }) => h.id === "e2e-agent" ? { ...h, version: "2.14.1" } : h);
-      await route.fulfill({ response: res, json: overview });
+    await stubFromServer<OverviewStub>(page, "/api/overview", (overview) => {
+      overview.hosts = overview.hosts.map((h) => h.id === "e2e-agent" ? { ...h, version: "2.14.1" } : h);
+      return overview;
     });
     await page.goto("/hosts");
     const diagnostics = page.getByTestId("agent-capabilities-e2e-agent");
@@ -167,11 +162,9 @@ test.describe("multi-host", () => {
 
   test("fleet summary filters stale samples, prioritizes attention, and deep-links metric alerts", async ({ page }) => {
     await pollingOnly(page);
-    await page.route("**/api/overview", async (route) => {
-      const res = await route.fetch();
-      const overview = await res.json();
+    await stubFromServer<OverviewStub>(page, "/api/overview", (overview) => {
       const staleAt = new Date(Date.now() - 120_000).toISOString();
-      overview.hosts = overview.hosts.map((h: { id: string; sample: { at: string } | null; alerts: unknown[] }) => {
+      overview.hosts = overview.hosts.map((h) => {
         if (h.id === "e2e-agent") return {
           ...h,
           sample: h.sample ? { ...h.sample, at: staleAt } : { at: staleAt, cpu: 12, memory: 42, temperature: 54, diskUsage: 70, rxKBs: null, txKBs: null },
@@ -185,7 +178,7 @@ test.describe("multi-host", () => {
         };
         return { ...h, status: "offline", sample: null, alerts: [] };
       });
-      await route.fulfill({ response: res, json: overview });
+      return overview;
     });
     await page.goto("/hosts");
     await expect(page.getByTestId("fleet-summary")).toContainText("Attention");

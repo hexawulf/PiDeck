@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, pollingOnly, test } from "./fixtures";
+import { expect, pollingOnly, stubFromServer, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" }); // one fake Docker socket for the file
 
@@ -138,11 +138,7 @@ test("the hub proxy validates queries; unknown sources are 404 after auth", asyn
 
 test("the Logs link is off for an agent without the logs capability", async ({ page }) => {
   await pollingOnly(page);
-  await page.route((u) => u.pathname === "/api/hosts", async (route) => {
-    const hosts = await (await route.fetch()).json();
-    for (const h of hosts) if (h.id === "e2e-agent") h.logs = false;
-    return route.fulfill({ json: hosts });
-  });
+  await stubFromServer<{ id: string; logs: boolean }[]>(page, "/api/hosts", (hosts) => hosts.map((h) => (h.id === "e2e-agent" ? { ...h, logs: false } : h)));
   await page.goto("/h/e2e-agent/dashboard");
   await expect(nav(page).locator('a[href^="/h/e2e-agent/"]')).toHaveCount(2); // Dashboard + Apps; no Logs
   await expect(nav(page).getByRole("link", { name: "Logs" })).toHaveCount(0);

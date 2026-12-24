@@ -139,10 +139,10 @@ export const ENV_VARS: EnvVarDoc[] = [
       if (!isDemoFixtureHostId(v)) return `PIDECK_AGENT_FIXTURE must be one of: ${DEMO_FIXTURE_HOST_IDS.join(", ")} (got "${v.slice(0, 32)}")`;
       return null;
     } },
-  { name: "PIDECK_AGENT_LOGS", section: "Multi-host (agent)", summary: "Remote logs: on = the hub's Logs tab shows this agent's logs (read-only, redacted on the agent). Off by default.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_JOURNAL_UNITS", section: "Multi-host (agent)", summary: "journald units as log sources (user:<unit> for user units), comma-separated.", placeholder: "pideck-agent", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_DOCKER_LOGS", section: "Multi-host (agent)", summary: "Every Docker container's logs via the Engine API (two read-only calls only).", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
-  { name: "PIDECK_AGENT_DOCKER_SOCKET", section: "Multi-host (agent)", summary: "Docker socket path for agent log reads.", def: "/var/run/docker.sock", placeholder: "/var/run/docker.sock", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_LOGS", section: "Multi-host (agent)", summary: "Remote logs: on = the hub's Logs tab shows this agent's logs (read-only, redacted on the agent). Off by default. On the hub itself: on = its Logs tab also shows the hub's own units and containers from the next two settings.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_JOURNAL_UNITS", section: "Multi-host (agent)", summary: "journald units as log sources (user:<unit> for user units), comma-separated. Hub and agents.", placeholder: "pideck-agent", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_DOCKER_LOGS", section: "Multi-host (agent)", summary: "Every Docker container's logs via the Engine API (two read-only calls only). Hub and agents.", def: "off", placeholder: "on", readAt: "server/services/agent-logs/sources.ts" },
+  { name: "PIDECK_AGENT_DOCKER_SOCKET", section: "Multi-host (agent)", summary: "Docker socket path for log reads. Hub and agents.", def: "/var/run/docker.sock", placeholder: "/var/run/docker.sock", readAt: "server/services/agent-logs/sources.ts" },
   { name: "PIDECK_DISK_MOUNT", section: "Multi-host (agent)", summary: "Mount point whose usage the hub samples for this host (overview tile, history). Must be an absolute path without \"..\". On a Synology use /volume1 (/ is DSM's small system partition). Hub or agent.", def: "/", placeholder: "/volume1", readAt: "server/config.ts:diskMount",
     validate: (raw) => {
       const v = raw?.trim();
@@ -157,7 +157,9 @@ export const ENV_VARS: EnvVarDoc[] = [
 
   // ── Background work / testing ──
   { name: "PIDECK_SAMPLER", section: "Background & testing", summary: "off = no 60s history/alert sampler for any host (also off when NODE_ENV=test).", def: "on", placeholder: "off", readAt: "server/services/sampler.ts" },
-  { name: "PIDECK_HISTORY_HOURS", section: "Background & testing", summary: "Hours of per-host history the hub keeps (resolved alerts are kept as long). Bad values fall back to the default with a warning.", def: "24 (1–168)", placeholder: "24", readAt: "server/config.ts:historyHours", validate: intRange("PIDECK_HISTORY_HOURS", 24, 1, 168) },
+  { name: "PIDECK_HISTORY_HOURS", section: "Background & testing", summary: "Hours of per-host history the hub keeps. Bad values fall back to the default with a warning.", def: "24 (1–168)", placeholder: "24", readAt: "server/config.ts:historyHours", validate: intRange("PIDECK_HISTORY_HOURS", 24, 1, 168) },
+  { name: "PIDECK_ALERT_DAYS", section: "Background & testing", summary: "Days a resolved alert stays in the alert history.", def: "365 (1–3650)", placeholder: "365", readAt: "server/config.ts:alertDays", validate: intRange("PIDECK_ALERT_DAYS", 365, 1, 3650) },
+  { name: "PIDECK_AUDIT_DAYS", section: "Background & testing", summary: "Days the audit log is kept.", def: "365 (1–3650)", placeholder: "365", readAt: "server/config.ts:auditDays", validate: intRange("PIDECK_AUDIT_DAYS", 365, 1, 3650) },
   { name: "PIDECK_ROLLUP_DAYS", section: "Background & testing", summary: "Days of hourly metric rollups kept per host for the 7d/30d/90d charts.", def: "90 (1–365)", placeholder: "90", readAt: "server/config.ts:rollupDays", validate: intRange("PIDECK_ROLLUP_DAYS", 90, 1, 365) },
   { name: "PIDECK_SESSION_MAX_DAYS", section: "Background & testing", summary: "Days a sign-in lasts at most, however active the tab (the 24-hour idle limit applies too).", def: "30", placeholder: "30", readAt: "server/session-policy.ts" },
   { name: "PIDECK_OFFLINE_ALERT_MINUTES", section: "Background & testing", summary: "Minutes an agent must fail every poll before its \"offline\" alert opens. A wrong token or an agent < 2.5 is never \"offline\".", def: "5 (1–1440)", placeholder: "5", readAt: "server/config.ts:offlineAlertMinutes", validate: intRange("PIDECK_OFFLINE_ALERT_MINUTES", 5, 1, 1440) },

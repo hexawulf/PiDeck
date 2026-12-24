@@ -16,6 +16,9 @@ import { updateRunner } from "./services/system-update";
 import { servicesHandler } from "./routes/services";
 import { registerFleetRoutes } from "./routes/fleet";
 import { registerAlertPolicyRoutes } from "./routes/alert-policies";
+import { registerAuditRoutes } from "./routes/audit";
+import { registerAlertHistoryRoutes } from "./routes/alert-history";
+import { hubNotifications } from "./services/notifications";
 import { registerNotificationRoutes } from "./routes/notifications";
 import { registerInventoryRoutes } from "./routes/inventory";
 import { registerDiagnosticRoutes } from "./routes/diagnostics";
@@ -67,7 +70,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/metrics/nvme", requireAuth, nvmeRouter);
 
   // Multi-host fleet, alerting, notifications, inventory, diagnostics, proxy
-  registerAlertPolicyRoutes(app, requireAuth, runtime.hostHub);
+  registerAlertPolicyRoutes(app, requireAuth, runtime.hostHub, Date.now, () => hubNotifications().releaseQuieted(runtime.alerts.openAlerts(), runtime.hostHub.label));
+  registerAuditRoutes(app, requireAuth);
+  registerAlertHistoryRoutes(app, requireAuth, runtime.hostHub);
   registerNotificationRoutes(app, requireAuth);
   registerInventoryRoutes(app, requireAuth);
   registerDiagnosticRoutes(app, requireAuth, runtime);

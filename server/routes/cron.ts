@@ -1,8 +1,9 @@
 import type { Express, RequestHandler } from "express";
 import { SystemService } from "../services/system";
-import { CronRunConflictError, readCrontab, runCronEntry } from "../services/cron";
+import { CronRunConflictError, programOf, readCrontab, runCronEntry } from "../services/cron";
 import { sanitizeLogValue } from "../services/log-sanitize";
-import { auditActor } from "./auth";
+import { audit } from "../services/audit";
+import { auditActor } from "../middleware/audit-actor";
 
 export function registerCronRoutes(app: Express, requireAuth: RequestHandler) {
   app.get("/api/cron/jobs", requireAuth, async (_req, res) => {
@@ -24,24 +25,25 @@ export function registerCronRoutes(app: Express, requireAuth: RequestHandler) {
       const cmdLabel = sanitizeLogValue(requestedCommand, 120);
       const entry = (await readCrontab()).find((job) => job.command === requestedCommand);
       if (!entry) {
-        console.warn(`[audit] cron action=run command="${cmdLabel}" result=rejected ${auditActor(req)}`);
+        audit({ area: "cron", action: "run", fields: { command: `"${cmdLabel}"` }, target: "not in the crontab", result: "rejected", level: "warn" }, auditActor(req));
         return res.status(403).json({ message: "Invalid or not allowed cron command." });
       }
+      const target = programOf(entry.command); // arguments can hold passwords and URLs
       const result = await runCronEntry(entry);
       if (result.state === "running") {
-        console.log(`[audit] cron action=run command="${cmdLabel}" result=running ${auditActor(req)}`);
+        audit({ area: "cron", action: "run", fields: { command: `"${cmdLabel}"` }, target, result: "running" }, auditActor(req));
         return res.status(202).json({ message: "Cron job started; it is still running", ...result });
       }
-      console.log(`[audit] cron action=run command="${cmdLabel}" result=exit:${result.exitCode ?? "killed"} ${auditActor(req)}`);
+      audit({ area: "cron", action: "run", fields: { command: `"${cmdLabel}"` }, target, result: `exit:${result.exitCode ?? "killed"}` }, auditActor(req));
       if (result.exitCode === 0) return res.json({ message: "Cron job executed successfully", ...result });
       res.status(500).json({ message: `Cron job failed (exit code ${result.exitCode ?? "none: killed"})`, ...result });
     } catch (error) {
       if (error instanceof CronRunConflictError) {
-        console.warn(`[audit] cron action=run result=conflict ${auditActor(req)}`);
+        audit({ area: "cron", action: "run", result: "conflict", level: "warn" }, auditActor(req));
         return res.status(error.status).json({ message: error.message });
       }
       console.error("Run cron job error:", error);
-      console.warn(`[audit] cron action=run result=error ${auditActor(req)}`);
+      audit({ area: "cron", action: "run", result: "error", level: "warn" }, auditActor(req));
       res.status(500).json({ message: "Failed to execute cron job" });
     }
   });

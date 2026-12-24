@@ -261,6 +261,22 @@ export const overviewResponseSchema = asClassic(_overviewResponseSchema);
 
 const _alertsResponseSchema = z.array(alertViewSchema);
 export const alertsResponseSchema = asClassic(_alertsResponseSchema);
+/** notification: what became of the message; null for alerts from before 4.1. total and hosts come with the first page only. */
+const alertHistoryItemSchema = z.object({
+  id: num, hostId: z.string(), hostLabel: z.string(), type: z.string(), severity: z.string(), message: z.string(),
+  startedAt: z.string(), resolvedAt: strOrNull, notification: strOrNull,
+});
+const _alertHistoryResponseSchema = z.object({
+  items: z.array(alertHistoryItemSchema), next: strOrNull, total: numOrNull,
+  hosts: z.nullable(z.array(z.object({ id: z.string(), label: z.string() }))),
+});
+export const alertHistoryResponseSchema = asClassic(_alertHistoryResponseSchema);
+/** GET /api/audit. actor and address are null for the row that counts left-out sign-ins. */
+const _auditResponseSchema = z.object({
+  items: z.array(z.object({ id: num, at: z.string(), actor: strOrNull, action: z.string(), target: strOrNull, result: z.string(), address: strOrNull })),
+  next: strOrNull, total: numOrNull,
+});
+export const auditResponseSchema = asClassic(_auditResponseSchema);
 /** GET /api/system/alerts keeps the 2.4 shape. */
 const _legacyAlertsResponseSchema = z.array(
   z.object({ id: z.string(), message: z.string(), timestamp: z.string(), type: z.string() }),
@@ -339,14 +355,27 @@ const _pm2ActionResponseSchema = z.object({ message: z.string() });
 export const pm2ActionResponseSchema = asClassic(_pm2ActionResponseSchema);
 
 const hostLogEntrySchema = z.object({
-  id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project"]),
-  size: num, mtime: z.string(), large: z.optional(z.boolean()),
+  id: z.string(), label: z.string(), path: z.string(), name: z.string(), source: z.enum(["home", "nginx", "pm2", "project", "journal", "docker"]),
+  size: num, mtime: z.string(), large: z.optional(z.boolean()), gz: z.optional(z.boolean()),
+  /** Why a journald unit or container can't be read. */
+  unreadable: z.optional(z.string()),
 });
 const _hostLogsResponseSchema = z.array(hostLogEntrySchema);
 export const hostLogsResponseSchema = asClassic(_hostLogsResponseSchema);
 /** text/plain: the redacted lines joined with newlines. */
 const _hostLogContentResponseSchema = z.string();
 export const hostLogContentResponseSchema = asClassic(_hostLogContentResponseSchema);
+/** stopped: the limit that ended the search early; scanned: how many lines were looked at. */
+const _hostLogSearchResponseSchema = z.object({
+  matches: z.array(z.object({ line: num, text: z.string() })), more: z.boolean(), scanned: num, stopped: z.nullable(z.enum(["size", "time"])),
+});
+export const hostLogSearchResponseSchema = asClassic(_hostLogSearchResponseSchema);
+/** lines are final; pending ones may still turn into key material and are replaced by the next answer. cursor goes back as ?after=. */
+const _hostLogFollowResponseSchema = z.object({
+  lines: z.array(z.string()), pending: z.array(z.string()), redacted: num, pendingRedacted: num,
+  unchanged: z.boolean(), restarted: z.nullable(z.enum(["rotated", "shortened", "behind", "expired"])), truncated: z.boolean(), cursor: z.string(),
+});
+export const hostLogFollowResponseSchema = asClassic(_hostLogFollowResponseSchema);
 
 const _agentInfoResponseSchema = z.looseObject({
   version: z.string(), protocolVersion: z.number(),
