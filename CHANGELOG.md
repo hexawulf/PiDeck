@@ -20,6 +20,9 @@ All notable changes to PiDeck will be documented in this file.
 - Logs on the hub: **Follow** fetches only the lines written since the last time, not the whole end of the log every 3 seconds. It says when a log was rotated or emptied, and goes on after a short interruption.
 - The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.
 
+### Fixed
+- Logs on phones: a long list of logs lay under the log viewer and could not be scrolled, and the last button of the viewer was cut off.
+
 ### Security
 - Logs, on the hub and on agents: a private key whose lines end with a carriage return only, and one that begins on the line where another ends, were shown in part.
 - Logs, on the hub and on agents: a secret on the 8 kB limit of a very long line could be shown in part, because the line was cut before it was redacted. It is now redacted first.

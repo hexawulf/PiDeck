@@ -106,11 +106,11 @@ export function LogSidebar({
 
   return (
     <div
-      className={`flex-shrink-0 transition-all duration-200 max-h-[50vh] lg:max-h-none ${
+      className={`flex flex-col flex-shrink-0 transition-all duration-200 max-h-[50vh] lg:max-h-none ${
         collapsed ? "lg:w-12 w-full" : "lg:w-72 w-full"
       }`}
     >
-      <Card className="bg-pi-card border-pi-border h-full overflow-hidden flex flex-col">
+      <Card className="bg-pi-card border-pi-border h-full min-h-0 overflow-hidden flex flex-col">
         {collapsed ? (
           <div className="hidden lg:flex flex-col items-center py-3 gap-3">
             <Button
