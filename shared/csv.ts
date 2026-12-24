@@ -12,7 +12,7 @@ export function csvCell(value: string | number | null): string {
   if (typeof value === "number") return String(value);
   const text = value.replace(/\0/g, "");
   const start = /^[\s\uFEFF]*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
-  const safe = start.replace(/([;\r\n][\s\uFEFF"]{0,20})([=+\-@])/g, "$1'$2");
+  const safe = start.replace(/([;\r\n][\s\uFEFF"]*)([=+\-@])?/g, (_all, before: string, sign?: string) => (sign ? `${before}'${sign}` : before));
   return /[",\r\n;]/.test(safe) || safe !== safe.trim() ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

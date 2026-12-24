@@ -24,7 +24,7 @@ All notable changes to PiDeck will be documented in this file.
 - Logs on phones: a long list of logs lay under the log viewer and could not be scrolled, and the last button of the viewer was cut off.
 
 ### Security
-- Logs, on the hub and on agents: a private key whose lines end with a carriage return only, and one that begins on the line where another ends, were shown in part.
+- Logs, on the hub and on agents: a private key whose lines end with a carriage return only, one that begins on the line where another ends, and one without a line break before its END were shown in part.
 - Logs, on the hub and on agents: a secret on the 8 kB limit of a very long line could be shown in part, because the line was cut before it was redacted. It is now redacted first.
 
 ### Upgrade

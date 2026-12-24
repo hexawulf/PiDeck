@@ -102,3 +102,13 @@ it("a page point survives the round trip; nonsense doesn't", () => {
   expect(decodePoint(encodePoint(p))).toEqual(p);
   for (const bad of ["", "1", "-1-1", "1-1-1", "1e3-1", "99999999999999999-1"]) expect(decodePoint(bad), bad).toBeNull();
 });
+
+describe("a formula in the middle of a cell", () => {
+  it("gets its apostrophe, however much blank space is in front of it, and a long run stays fast", () => {
+    expect(csvCell(`x;${" ".repeat(25)}=1+1`)).toBe(`"x;${" ".repeat(25)}'=1+1"`);
+    expect(csvCell("x;;=1;\n@y;z")).toBe(`"x;;'=1;\n'@y;z"`);
+    const t = performance.now();
+    csvCell("x" + "\n".repeat(200_000));
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+});
