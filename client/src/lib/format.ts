@@ -14,6 +14,20 @@ export function formatClock(t: number): string {
   return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
+/** "24 Dec 2026, 16:05": a moment that can be months ago. */
+export function formatStamp(iso: string): string {
+  return new Date(iso).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+/** "under 1 min", "12 min", "3 h 5 min", "2 d 4 h". */
+export function formatDuration(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "under 1 min";
+  const [d, h, m] = [Math.floor(min / 1440), Math.floor(min / 60) % 24, min % 60];
+  const parts = d > 0 ? [`${d} d`, h && `${h} h`] : h > 0 ? [`${h} h`, m && `${m} min`] : [`${m} min`];
+  return parts.filter(Boolean).join(" ");
+}
+
 /** Axis label for multi-day ranges: "Tue 14:00". */
 export function formatDayClock(t: number): string {
   return new Date(t).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

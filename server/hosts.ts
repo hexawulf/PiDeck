@@ -30,6 +30,8 @@ export type HostSummary = {
   logs: boolean;
   /** The agent serves /api/services (capabilities.services, 2.8+); older agents: "update the agent". */
   services: boolean;
+  /** Listed in PIDECK_WORKSTATIONS: offline is normal, not a problem. */
+  workstation?: boolean;
   /** True when the remote agent reports synthetic fixture data (PIDECK_AGENT_FIXTURE). */
   fixture?: boolean;
   /** Wire protocol support is independent of the hub/agent application semver. */
@@ -230,7 +232,7 @@ export function createHostHub({
     const s = state.get(h.id)!;
     return {
       id: h.id, label: h.label, local: false, status: s.status, version: s.version, lastSeen: iso(s.lastSeen),
-      history: s.history, logs: s.logs, services: s.services, ...(s.fixture ? { fixture: true } : {}),
+      history: s.history, logs: s.logs, services: s.services, ...(s.fixture ? { fixture: true } : {}), ...(h.workstation ? { workstation: true } : {}),
       protocolVersion: s.protocolVersion,
       capabilities: { sample: s.history === "ok", logs: s.logs, services: s.services, paths: s.paths },
       platform: s.platform,

@@ -4,6 +4,45 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Workstations: list hosts that are switched off now and then in `PIDECK_WORKSTATIONS`. Offline is normal for them: no "offline" alert, not counted as a problem, and the Fleet page and the host's own pages show "Offline since …" with the time that has passed.
+
+### Fixed
+- Installer: `--agent` works on systems whose `hostname` has no `-I` option, such as Arch Linux. It said that the bind address was not an address of the host.
+
+## [4.1.0] - 2026-12-24
+
+Search and download whole logs, look back at a year of alerts, and see who did what.
+
+### Added
+- Logs on the hub: **Search all** looks through the whole file, not only the lines shown, and gives line numbers (up to 1,000 matches). The button next to it downloads the whole file. Both replace secrets first, so part of a password finds nothing.
+- Logs on the hub: packed logs (`.gz`) in `~/logs` and nginx's own rotated logs are listed and can be read, searched and downloaded.
+- Logs on the hub: its own journald units and Docker containers, in the same list. Off by default; the settings are the ones agents already have (`PIDECK_AGENT_LOGS`, `PIDECK_AGENT_JOURNAL_UNITS`, `PIDECK_AGENT_DOCKER_LOGS`).
+- Alerts: a **History** tab with every alert of the last 365 days (`PIDECK_ALERT_DAYS`): start, end, duration, and whether its message was sent. Filter by host, type, severity and time; export as CSV.
+- **Audit log**, a new page (Settings, or the command palette): sign-ins, failed ones too, restarts, cron runs, log reads, updates and changed settings, with who, when and from which address. Filters, and export as CSV and NDJSON. Kept for 365 days (`PIDECK_AUDIT_DAYS`). It holds no secrets, no command arguments and no log text.
+
+### Changed
+- Alerts: an alert that opens in a quiet window and is still open when the window ends is now sent then, once. One that is over by then sends nothing.
+- Alert pop-ups: never more than one, and several alerts are one summary, critical ones first. It moves to where it covers no button, and on phones stays above the navigation.
+- Fleet: "Quiet alerts for 1 hour", the diagnostic bundle and its log lines option are now in a menu (⋮) on each card.
+- Cron: every schedule is shown in words ("Every 15 minutes from 09:00 to 17:45, Monday to Friday"), also steps, lists, ranges, weekdays and `@daily` forms. One that PiDeck can't read is shown as it is.
+- Resolved alerts are kept for `PIDECK_ALERT_DAYS`, no longer for `PIDECK_HISTORY_HOURS`.
+- Logs on the hub: **Follow** fetches only the lines written since the last time, not the whole end of the log every 3 seconds. It says when a log was rotated or emptied, and goes on after a short interruption.
+- The dashboard loads less: 140 KB instead of 159 KB (compressed), because the hints of the header buttons are loaded when the first one is shown.
+
+### Fixed
+- Logs on phones: a long list of logs lay under the log viewer and could not be scrolled, and the last button of the viewer was cut off.
+
+### Security
+- Logs, on the hub and on agents: a private key whose lines end with a carriage return only, one that begins on the line where another ends, and one without a line break before its END were shown in part.
+- Logs, on the hub and on agents: a secret on the 8 kB limit of a very long line could be shown in part, because the line was cut before it was redacted. It is now redacted first.
+
+### Upgrade
+- One migration (a table for the audit log, a column and an index for alerts). It takes well under a second. 4.0.5 agents work with this hub; update them too for the log fixes.
+- If you go back to 4.0.5, no restore is needed, but 4.0.5 deletes resolved alerts older than `PIDECK_HISTORY_HOURS` (24 h). Export the alert history first.
+
+## [4.0.5] - 2026-12-23
+
 Fixes from a security audit of 4.0.4 ([report](docs/security/SECURITY_AUDIT_2026-12-23.md)). No critical or high finding. No migration. Update the agents too: they redact their own logs. If you used **Update System** or `--sudoers`, run the installer with `--sudoers` again so the rule is checked.
 
 ### Security

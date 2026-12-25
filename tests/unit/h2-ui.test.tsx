@@ -13,6 +13,7 @@ import { alertText, ALERTS_URL, resolvedText, type AlertView } from "@/hooks/use
 import { AlertToasts } from "@/components/app-shell";
 import HostsOverview from "@/pages/hosts";
 import { hostStatusText, needsAgentUpdate, tabOnHost } from "@/components/host-switcher";
+import { offlineSinceText } from "@/components/offline-since";
 import { resolveKey } from "@/shortcuts/shortcuts";
 import { buildActions, type PaletteContext } from "@/palette/actions";
 import { UiPrefsProvider } from "@/prefs/UiPrefsProvider";
@@ -53,6 +54,21 @@ describe("AlertToasts", () => {
     act(() => client.setQueryData([ALERTS_URL], [alert({ resolvedAt: "2026-09-29T00:20:00.000Z" })]));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     expect(toast.mock.calls[1][0].description).toBe("pi-media: temperature back to normal");
+  });
+  it("several alerts are one pop-up, critical ones first; one that comes later joins them (4.1)", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => new Promise(() => {}), retry: false } } });
+    const disk = alert({ id: 2, hostId: "nas", hostLabel: "nas", type: "disk", message: "Disk usage above 90%" });
+    const off = alert({ id: 3, hostId: "vps", hostLabel: "vps", type: "offline", severity: "critical", message: "x" });
+    client.setQueryData([ALERTS_URL], [alert({}), disk, off]);
+    render(<QueryClientProvider client={client}><AlertToasts /></QueryClientProvider>);
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast.mock.calls[0][0]).toMatchObject({ title: "3 alerts (1 critical)", type: "foreground" });
+    expect(toast.mock.calls[0][0].description.split("\n")).toEqual([expect.stringMatching(/^vps: offline since/), "pi-media: temperature above 70 °C (75.0 °C)", "nas: disk usage above 90%"]);
+    act(() => client.setQueryData([ALERTS_URL], [alert({}), { ...disk, resolvedAt: "2026-09-29T00:20:00.000Z" }, off, alert({ id: 4, hostLabel: "pi-2" })]));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(toast.mock.calls[1][0].title).toBe("3 alerts (1 critical), 1 resolved");
+    expect(toast.mock.calls[1][0].description).toContain("pi-2: temperature above");
+    expect(toast.mock.calls[1][0].description).not.toContain("nas");
   });
   it("never toasts 'resolved' for an alert it didn't see open", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => new Promise(() => {}) } } });
@@ -103,6 +119,42 @@ describe("/hosts overview", () => {
     const old = screen.getByTestId("host-tile-old");
     expect(old.textContent).toContain("update the agent for history");
     expect(old.className).toContain("border-pi-warning");
+  });
+});
+
+describe("workstations on the Fleet page", () => {
+  const show = async (hosts: unknown[]) => {
+    const body = { generatedAt: "2026-09-29T00:00:00.000Z", historyHours: 24, hosts };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { hook } = memoryLocation({ path: "/hosts" });
+    render(<QueryClientProvider client={client}><UiPrefsProvider><Router hook={hook}><HostsOverview /></Router></UiPrefsProvider></QueryClientProvider>);
+    return screen.findByTestId("host-tile-local");
+  };
+  const local = summary("local", "online", { sample: { at: "2026-09-29T00:00:00.000Z", cpu: 1, memory: 1, temperature: 40, diskUsage: 1, rxKBs: 1, txKBs: 2 } });
+
+  it("off: calm state, a counter since the last contact, its own count", async () => {
+    const lastSeen = new Date(Date.now() - (3 * 60 + 5) * 60_000).toISOString();
+    await show([local, summary("desk", "offline", { workstation: true, lastSeen })]);
+    const desk = screen.getByTestId("host-tile-desk");
+    expect(desk.querySelector("[data-state]")?.getAttribute("data-state")).toBe("away");
+    expect(screen.getByTestId("offline-since").textContent).toMatch(/^Offline since .+ · 3 h 5 min$/);
+    expect(screen.getByTestId("fleet-summary").textContent).toBe("Healthy1Attention0Offline0Off1");
+    expect(screen.getByRole("button", { name: "Off (1)" })).toBeTruthy();
+    expect(document.body.textContent).toContain("Switched off. That is normal for a workstation.");
+    expect(document.body.textContent).not.toContain("confirm the agent service is running");
+  });
+  it("no workstation: three counts, as before", async () => {
+    await show([local, summary("gone", "offline")]);
+    expect(screen.getByTestId("fleet-summary").textContent).toBe("Healthy1Attention0Offline1");
+    expect(screen.queryByTestId("offline-since")).toBeNull();
+  });
+  it("the counter text", () => {
+    const now = Date.parse("2026-09-29T12:00:00.000Z");
+    expect(offlineSinceText(null, now)).toBe("Offline, not seen yet");
+    expect(offlineSinceText("nonsense", now)).toBe("Offline, not seen yet");
+    expect(offlineSinceText("2026-09-27T08:00:00.000Z", now)).toMatch(/ · 2 d 4 h$/);
+    expect(offlineSinceText("2026-09-29T12:00:30.000Z", now)).toMatch(/ · under 1 min$/); // clocks differ
   });
 });
 

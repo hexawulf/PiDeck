@@ -54,7 +54,7 @@ To see everything:
 
 | Tag | What it is |
 |---|---|
-| `4.0.4`, `4.0` | The current release. Pin this in production. |
+| `4.1.0`, `4.1` | The current release. Pin this in production. |
 | `latest` | Always the newest release. |
 
 Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
@@ -87,8 +87,9 @@ Open `http://127.0.0.1:5006` and sign in with that password. Remove everything w
 - **Live dashboard:** CPU, memory, temperature, disks and network. Drag, resize or hide any widget.
 - **Your whole fleet:** read-only agents report to one hub; the Fleet page shows status, alerts and sparklines.
 - **90-day history:** 24 h of raw samples, then hourly rollups for the 7d, 30d and 90d charts.
-- **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor.
-- **Fast logs:** files, journald and Docker in a virtualised viewer with filters, search, follow mode and secret redaction.
+- **Alerts:** temperature, disk, service and offline rules with quiet windows, sent to ntfy, a signed webhook or an Uptime Kuma push monitor. A 365-day history with filters and CSV export.
+- **Fast logs:** files (packed `.gz` too), journald and Docker in a virtualised viewer with filters, follow mode and secret redaction. Search or download a whole file.
+- **Audit log:** sign-ins, restarts, cron runs and changed settings, with who, when and from where. Export as CSV or NDJSON.
 - **Apps and cron:** Docker, pm2, systemd services and readable cron schedules.
 
 ## Run the hub
@@ -98,7 +99,7 @@ Save this as `compose.yaml`:
 ```yaml
 services:
   hub:
-    image: 0xwulf/pideck:4.0.4
+    image: 0xwulf/pideck:4.1.0
     environment:
       NODE_ENV: production
       PORT: "5006"
@@ -200,7 +201,7 @@ servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/m
   an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
 
 ```sh
-gh attestation verify oci://index.docker.io/0xwulf/pideck:4.0.4 --repo hexawulf/PiDeck
+gh attestation verify oci://index.docker.io/0xwulf/pideck:4.1.0 --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).

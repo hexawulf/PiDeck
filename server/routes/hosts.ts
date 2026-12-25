@@ -1,6 +1,8 @@
 import type { Express, RequestHandler } from "express";
 import type { HostHub } from "../hosts";
 import { createRemoteLogAudit } from "../agent-api";
+import { auditActor } from "../middleware/audit-actor";
+import { audit } from "../services/audit";
 import type { AuthSession } from "./auth";
 
 export function registerHostProxyRoutes(app: Express, requireAuth: RequestHandler, hostHub: HostHub) {
@@ -20,7 +22,8 @@ export function registerHostProxyRoutes(app: Express, requireAuth: RequestHandle
           status,
         })
       : null;
-    if (line) console.log(line);
+    // One row per line: an open log that polls is one read (createRemoteLogAudit).
+    if (line) audit({ area: "remote-log", action: "read", line, target: `${req.params.id} ${logSource ?? ""}`, result: status === 200 ? "ok" : String(status) }, auditActor(req));
     res.status(status).json(body);
   });
 

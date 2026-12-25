@@ -8,11 +8,13 @@ import { alertText } from "@/hooks/use-alerts";
 import { hostHref, formatLastSeen } from "@/hosts/host-path";
 import { hostStatusText, needsAgentUpdate } from "@/components/host-switcher";
 import { StateIcon } from "@/components/status";
+import { OfflineSince } from "@/components/offline-since";
+import { CardMenu } from "@/components/hosts-overview/card-menu";
 import { HostHeatmap } from "@/components/hosts-overview/heatmap";
 import { formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/widgets/Sparkline";
-import { alertHref, sampleIsStale, tileState } from "@/hosts/fleet-view";
+import { alertHref, isAway, sampleIsStale, tileState } from "@/hosts/fleet-view";
 import { pct, type HostTile } from "@/hosts/overview";
 
 export function Stat({ label, value }: { label: string; value: string }) {
@@ -61,7 +63,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
   return (
     <li
       className={cn(
-        "flex flex-col rounded-xl border text-pi-text overflow-hidden",
+        "flex flex-col rounded-xl border text-pi-text",
         needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
         h.status === "offline" ? "border-dashed bg-pi-darker" : "bg-pi-card",
       )}
@@ -72,7 +74,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
         data-status={h.status}
         data-history={h.history}
         className={cn(
-          "block flex-1 p-4 transition-colors hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pi-accent",
+          "block flex-1 rounded-t-xl p-4 transition-colors hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pi-accent",
           needsAgentUpdate(h) ? "border-pi-warning" : h.status === "auth-error" ? "border-pi-error" : "border-pi-border",
           h.status === "offline" ? "bg-pi-darker" : "bg-pi-card",
         )}
@@ -120,6 +122,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
         {s && reachable && s.rxKBs !== null && s.txKBs !== null && (
           <p className="mt-2 text-xs text-pi-text-muted tabular-nums">↓ {formatRate(s.rxKBs)} · ↑ {formatRate(s.txKBs)}</p>
         )}
+        {isAway(h) && <p className="mt-3 text-sm text-pi-text"><OfflineSince lastSeen={h.lastSeen} /></p>}
         {h.status !== "offline" && (
           <p className="mt-3 text-xs text-pi-text-muted">
             {h.local ? "Sampled by the hub" : `Last seen ${formatLastSeen(h.lastSeen)}`}
@@ -144,7 +147,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
             href={hostHref(h.id, "apps")}
             data-testid={`services-chip-${h.id}`}
             data-tone={chip.tone}
-            aria-label={`Services on ${h.label}: ${chip.text}`}
+            aria-label={`Services: ${chip.text}, on ${h.label}`}
             className={cn(
               "block truncate rounded-full px-2.5 py-0.5 text-xs text-pi-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent",
               CHIP_TONE[chip.tone],
@@ -154,33 +157,21 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
           </Link>
         )}
         {h.quietUntil && <p className="text-xs text-pi-text-muted">Quiet until {new Date(h.quietUntil).toLocaleString([], { hourCycle: "h23" })}</p>}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <button
-            type="button"
-            disabled={quietMutation.isPending}
-            onClick={() => quietMutation.mutate()}
-            className="rounded-md border border-pi-border bg-pi-card px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent"
-            data-testid={`quiet-host-${h.id}`}
-          >
-            {quietMutation.isPending ? "Starting quiet window…" : "Quiet alerts for 1 hour"}
-          </button>
-          <button
-            type="button"
-            disabled={diagnosticMutation.isPending}
-            onClick={() => diagnosticMutation.mutate()}
-            className="rounded-md border border-pi-border bg-pi-card px-2 py-1 text-xs text-pi-text hover:bg-pi-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-pi-accent"
-            data-testid={`diagnostic-host-${h.id}`}
-          >
-            {diagnosticMutation.isPending ? "Preparing bundle…" : "Download redacted diagnostic bundle"}
-          </button>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1"><HostHeatmap hostId={h.id} label={h.label} /></div>
+          <CardMenu
+            label={`More for ${h.label}`}
+            testId={`tile-menu-${h.id}`}
+            items={[
+              { label: "Quiet alerts for 1 hour", testId: `quiet-host-${h.id}`, disabled: quietMutation.isPending, onSelect: () => quietMutation.mutate() },
+              { label: "Download redacted diagnostic bundle", testId: `diagnostic-host-${h.id}`, disabled: diagnosticMutation.isPending, onSelect: () => diagnosticMutation.mutate() },
+              ...(h.capabilities?.logs ? [{ label: "Include up to 50 redacted log lines", checked: includeLogs, onSelect: () => setIncludeLogs((on) => !on) }] : []),
+            ]}
+          />
         </div>
-        <HostHeatmap hostId={h.id} label={h.label} />
-        {h.capabilities?.logs && (
-          <label className="inline-flex items-center gap-2 text-xs text-pi-text-muted">
-            <input type="checkbox" checked={includeLogs} onChange={(e) => setIncludeLogs(e.target.checked)} />
-            Include up to 50 redacted log lines
-          </label>
-        )}
+        <p role="status" className="text-xs text-pi-text-muted empty:hidden">
+          {quietMutation.isPending ? "Starting quiet window…" : diagnosticMutation.isPending ? "Preparing bundle…" : null}
+        </p>
         {quietMutation.isError && <p role="alert" className="text-xs text-pi-error">Couldn't start quiet window: {quietMutation.error.message}</p>}
         {diagnosticMutation.isError && <p role="alert" className="text-xs text-pi-error">Couldn't create bundle: {diagnosticMutation.error.message}</p>}
       </div>

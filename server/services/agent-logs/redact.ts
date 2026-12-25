@@ -29,7 +29,7 @@ const RULES: Rule[] = [
   {
     // PEM private key markers and inline key blocks.
     name: "pem-private-key",
-    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[^\r\n]*(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----)?/g,
+    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[^\n]*/g,
     replace: () => REDACTED,
   },
   {
@@ -86,6 +86,14 @@ const RULES: Rule[] = [
 ];
 
 export type Redacted = { text: string; count: number };
+
+/** Longest line that is shown; the rest is cut off, after redaction. */
+const MAX_LINE_CHARS = 8 * 1024;
+/** Characters looked at past the cut: a secret that ends just after it is still recognised. */
+const CUT_MARGIN = 4 * 1024;
+/** Longest raw line (with colour codes) a reader has to keep. One character more says that it was longer. */
+export const RAW_LINE_CHARS = 64 * 1024;
+const LINE_CUT = " …[line cut]";
 
 const HEADER = /\b(?:(?:proxy-)?authorization|(?:set-)?cookie)(\\*["']?\s*(?:=>|[:=])\s*|\\*["']\s*,\s*(?=\\*["']))(\[\s*)?(\\*["'])?/gi;
 
@@ -146,12 +154,22 @@ export function redactLine(line: string): Redacted {
 /** Terminal colour, cursor, title and charset sequences (docker and pm2 logs are full of them). */
 // eslint-disable-next-line no-control-regex -- intentionally strip ANSI escape sequences
 const ANSI = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]/g;
-export const stripAnsi = (line: string): string => line.replace(ANSI, "");
+const stripAnsi = (line: string): string => line.replace(ANSI, "");
 
 const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+/** Does a key that began before end here? */
+const closesKey = (line: string): boolean => {
+  const end = line.search(PEM_END);
+  return end >= 0 && !PEM_BEGIN.test(line.slice(0, end));
+};
+/** Does a key begin here that doesn't end here too? */
+const opensKey = (line: string): boolean => {
+  const after = line.split(PEM_BEGIN);
+  return after.length > 1 && !PEM_END.test(after[after.length - 1]);
+};
 /** Longest key we look for: a 16384-bit RSA key has about 200 lines. */
-const MAX_PEM_LINES = 400;
+export const MAX_PEM_LINES = 400;
 /** Key material inside a BEGIN…END block (a line may carry a timestamp, unit or quotes around it). */
 const PEM_RUN = /[A-Za-z0-9+/=]{16,}/g;
 const PEM_LAST_WORD = /[A-Za-z0-9+/=]+(?=["',\\\s]*$)/;
@@ -159,43 +177,174 @@ const PEM_LAST_WORD = /[A-Za-z0-9+/=]+(?=["',\\\s]*$)/;
 const PEM_FULL_LINE = /[A-Za-z0-9+/=]{60,}/;
 const BASE64_ONLY = /^[A-Za-z0-9+/=]+$/;
 
-/** Which lines are the body of a private key? Also when the tail starts or the log stops inside one. */
-function pemBodyLines(lines: readonly string[]): Set<number> {
-  const body = new Set<number>();
-  for (let i = 0; i < lines.length; i++) {
-    const begin = PEM_BEGIN.exec(lines[i]);
-    if (begin && !PEM_END.test(lines[i].slice(begin.index))) {
-      const limit = Math.min(lines.length, i + 1 + MAX_PEM_LINES);
-      let end = i + 1;
-      while (end < limit && !PEM_END.test(lines[end]) && !PEM_BEGIN.test(lines[end])) end++;
-      if (end < limit && PEM_END.test(lines[end])) {
-        for (let k = i + 1; k < end; k++) body.add(k);
-        i = end;
-        continue;
+type Pending = { text: string; body: boolean; cut: boolean };
+/** Where a reader stopped: the first `seen` lines it reads again were already looked at, and is the last of them key material? */
+export type RedactorState = { seen: number; lastIsBody: boolean };
+
+/** Is this a line that comes back shorter than it is? */
+export const isCut = (r: Redacted): boolean => r.text.endsWith(LINE_CUT);
+
+// What only a cut line has: a value whose closing quote, or a token whose end, is behind the cut.
+const VALUE_START = /(?:password|passwd|passphrase|[_-]pass|pwd|token|secret|api[_-]?key|private[_-]?key|access[_-]?key|encryption[_-]?key|client-key-data|session[_-]?id)\\*["']?\s*(?:=>|[=:])\s*(\\*)(["'])/gi;
+const OPEN_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
+
+/** Where the last quote stands that can end a value opened by `escapes` backslashes and this quote. */
+function lastClosing(text: string, quote: string, escapes: number): number {
+  for (let i = text.lastIndexOf(quote); i > 0; i = text.lastIndexOf(quote, i - 1)) {
+    let from = i;
+    while (from > 0 && text[from - 1] === "\\") from--;
+    if (i - from <= escapes || (escapes === 0 && (i - from) % 2 === 0)) return i;
+    if (from === 0) break;
+  }
+  return 0;
+}
+/** Looks once for each kind of quote, not once for each key: a long line can be made of keys. */
+function redactOpen({ text, count }: Redacted): Redacted {
+  const last = new Map<string, number>();
+  let out = text;
+  for (const m of text.matchAll(VALUE_START)) {
+    const [, slashes, quote] = m;
+    const kind = `${slashes.length}${quote}`;
+    if (!last.has(kind)) last.set(kind, lastClosing(text, quote, slashes.length));
+    const opened = m.index + m[0].length;
+    if (last.get(kind)! >= opened) continue;
+    out = `${text.slice(0, opened)}${REDACTED}`;
+    break;
+  }
+  out = out.replace(OPEN_JWT, REDACTED);
+  return { text: out, count: count + (out === text ? 0 : 1) };
+}
+
+const pending = (raw: string, body: boolean): Pending => {
+  const text = stripAnsi(raw.slice(0, RAW_LINE_CHARS));
+  const cut = raw.length > RAW_LINE_CHARS || text.length > MAX_LINE_CHARS + CUT_MARGIN;
+  return { text: cut ? text.slice(0, MAX_LINE_CHARS + CUT_MARGIN) : text, body, cut };
+};
+
+const redactBody = (line: string): Redacted => {
+  const hidden = line.replace(PEM_RUN, REDACTED);
+  const text = hidden === line ? line.replace(PEM_LAST_WORD, REDACTED) : hidden;
+  const rest = redactLine(text);
+  return { text: rest.text, count: rest.count + (text === line ? 0 : 1) };
+};
+
+/** Key text right in front of END, without a line break between them. */
+const KEY_CHAR = /[A-Za-z0-9+/=\r]/;
+function redactBeforeEnd(line: string): string {
+  if (!closesKey(line)) return line;
+  const end = line.search(PEM_END);
+  let from = end;
+  while (from > 0 && KEY_CHAR.test(line[from - 1])) from--;
+  return from === end ? line : `${line.slice(0, from)}${REDACTED}${line.slice(end)}`;
+}
+
+const redactPending = ({ text, body, cut }: Pending): Redacted => {
+  const line = redactBeforeEnd(text);
+  const whole = body ? redactBody(line) : redactLine(line);
+  if (line !== text) whole.count++;
+  const r = cut ? redactOpen(whole) : whole;
+  // The end of a cut line may hold half a secret that no rule can recognise.
+  const end = Math.min(MAX_LINE_CHARS, cut ? Math.max(r.text.length - CUT_MARGIN, 0) : Infinity);
+  return r.text.length > end ? { text: `${r.text.slice(0, end)}${LINE_CUT}`, count: r.count } : r;
+};
+
+/**
+ * Redact a log that arrives in pieces: the result does not depend on where the
+ * pieces are cut. push() returns the lines no later line can change; the others
+ * wait, normally only the last one, at most about 2 × MAX_PEM_LINES around a key.
+ */
+export function createLineRedactor(from: RedactorState = { seen: 0, lastIsBody: false }) {
+  const buf: Pending[] = [];
+  let next = from.seen; // the next line to look at; those before it are waiting for a possible END
+  let scanned = 0; // how far the lines after an open BEGIN were searched
+
+  /** Which lines are the body of a private key? Also when the log starts or stops inside one. */
+  function settle(atEnd: boolean, hideOpen = false): void {
+    while (next < buf.length) {
+      const line = buf[next].text;
+      if (next > 0 && closesKey(line)) {
+        // Perhaps without its BEGIN: the (shorter) last line, and the full lines before it.
+        buf[next - 1].body = true;
+        // A line already in the body ends the walk, so many END markers in a row stay linear.
+        for (let k = next - 2; k >= 0 && next - k <= MAX_PEM_LINES && !buf[k].body && PEM_FULL_LINE.test(buf[k].text); k--) buf[k].body = true;
       }
-      // No END: take the full lines that follow, and a cut-off one after them.
-      let k = i + 1;
-      while (k < end && PEM_FULL_LINE.test(lines[k])) body.add(k++);
-      if (k < end && BASE64_ONLY.test(lines[k].trim())) body.add(k);
-    } else if (!begin && PEM_END.test(lines[i]) && i > 0) {
-      // No BEGIN: the (shorter) last line, and the full lines before it.
-      body.add(i - 1);
-      // A line already in the body ends the walk, so many END markers in a row stay linear.
-      for (let k = i - 2; k >= 0 && i - k <= MAX_PEM_LINES && !body.has(k) && PEM_FULL_LINE.test(lines[k]); k--) body.add(k);
+      if (opensKey(line)) {
+        const limit = next + 1 + MAX_PEM_LINES;
+        let end = Math.max(next + 1, scanned);
+        while (end < limit && end < buf.length && !PEM_END.test(buf[end].text) && !PEM_BEGIN.test(buf[end].text)) end++;
+        if (end === buf.length && end < limit) {
+          if (!atEnd) {
+            scanned = end;
+            return; // the END may still come
+          }
+          if (hideOpen) {
+            for (let k = next + 1; k < end; k++) buf[k].body = true;
+            next = end;
+            continue;
+          }
+        }
+        scanned = 0;
+        if (end < limit && end < buf.length && PEM_END.test(buf[end].text)) {
+          for (let k = next + 1; k < end; k++) buf[k].body = true;
+          next = opensKey(buf[end].text) ? end : end + 1; // the next key can begin on the same line
+          continue;
+        }
+        // No END: take the full lines that follow, and a cut-off one after them.
+        let k = next + 1;
+        while (k < end && PEM_FULL_LINE.test(buf[k].text)) buf[k++].body = true;
+        if (k < end && BASE64_ONLY.test(buf[k].text.trim())) buf[k].body = true;
+      }
+      next++;
     }
   }
-  return body;
+
+  /** Lines before this one are final: an END without a BEGIN can't reach them any more. */
+  function firstOpen(): number {
+    let p = Math.max(next - 1, 0);
+    while (p > 0 && next - (p - 1) <= MAX_PEM_LINES && !buf[p - 1].body && PEM_FULL_LINE.test(buf[p - 1].text)) p--;
+    return p;
+  }
+
+  function take(n: number): Redacted[] {
+    next -= n;
+    scanned = Math.max(scanned - n, 0);
+    return buf.splice(0, n).map(redactPending);
+  }
+
+  return {
+    /** The next lines, oldest first (colour codes are removed here). */
+    push(raw: readonly string[]): Redacted[] {
+      for (const line of raw) buf.push(pending(line, from.lastIsBody && buf.length === from.seen - 1 && next === from.seen));
+      settle(false);
+      return next > buf.length ? [] : take(firstOpen());
+    },
+    /** The lines still waiting, and how to go on from the first of them (see RedactorState). */
+    open(): { lines: number; state: RedactorState } {
+      return { lines: buf.length, state: { seen: next, lastIsBody: next > 0 && buf[next - 1]?.body === true } };
+    },
+    /**
+     * No more lines: what is still waiting. hideOpen is for a log that goes on
+     * later: after a BEGIN without its END, every line counts as key material.
+     */
+    end({ hideOpen = false } = {}): Redacted[] {
+      settle(true, hideOpen);
+      return take(buf.length);
+    },
+  };
 }
 
 /** Redact consecutive log lines, oldest first: colour codes removed, multi-line private keys included. */
 export function redactLines(raw: readonly string[]): Redacted[] {
-  const lines = raw.map(stripAnsi);
-  const body = pemBodyLines(lines);
-  return lines.map((line, i) => {
-    if (!body.has(i)) return redactLine(line);
-    const hidden = line.replace(PEM_RUN, REDACTED);
-    const text = hidden === line ? line.replace(PEM_LAST_WORD, REDACTED) : hidden;
-    const rest = redactLine(text);
-    return { text: rest.text, count: rest.count + (text === line ? 0 : 1) };
-  });
+  const redactor = createLineRedactor();
+  return [...redactor.push(raw), ...redactor.end()];
+}
+
+/** The line of `raw` (all of it in front of what is redacted) that begins a key which didn't end there. */
+export function openKeyBefore(raw: readonly string[]): string | undefined {
+  for (let i = raw.length - 1; i >= 0 && raw.length - i <= MAX_PEM_LINES; i--) {
+    const line = pending(raw[i], false).text;
+    if (opensKey(line)) return raw[i];
+    if (PEM_END.test(line)) return undefined;
+  }
+  return undefined;
 }

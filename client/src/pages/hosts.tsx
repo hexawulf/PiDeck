@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { filterAndSortHosts, fleetViewMode, hostNeedsAttention, hostsHomePreferenceEnabled, sampleIsStale, setFleetViewMode, setHostsHomePreference, type FleetFilter, type FleetViewMode } from "@/hosts/fleet-view";
+import { filterAndSortHosts, fleetViewMode, hostNeedsAttention, hostsHomePreferenceEnabled, isAway, sampleIsStale, setFleetViewMode, setHostsHomePreference, type FleetFilter, type FleetViewMode } from "@/hosts/fleet-view";
 import { MD_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { HostsTable } from "@/components/hosts-overview/table";
 import { useOverview } from "@/hosts/overview";
@@ -37,7 +37,7 @@ export default function HostsOverview() {
         const chip = serviceChip(h.servicesSummary);
         const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data?.generatedAt ?? "");
         const quiet = !!h.quietUntil && Date.parse(h.quietUntil) > Date.parse(q.data?.generatedAt ?? "");
-        const attention = hostNeedsAttention({ status: h.status, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
+        const attention = hostNeedsAttention({ status: h.status, workstation: h.workstation, alertCount: quiet ? 0 : h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample), servicesNeedAttention: !quiet && (chip?.tone === "warn" || chip?.tone === "fail") });
         return { h, attention, stale };
       }),
     [q.data],
@@ -69,18 +69,23 @@ export default function HostsOverview() {
   if (q.isError) return <p className="text-sm text-pi-text-muted" role="alert">Couldn't load the overview: {q.error.message}</p>;
   const hubVersion = q.data.hosts.find((h) => h.local)?.version ?? null;
   const counts = {
-    healthy: rows.filter(({ attention }) => !attention).length,
+    healthy: rows.filter(({ attention, h }) => !attention && !isAway(h)).length,
     attention: rows.filter(({ attention, h }) => attention && h.status !== "offline").length,
-    offline: rows.filter(({ h }) => h.status === "offline").length,
+    offline: rows.filter(({ h }) => h.status === "offline" && !isAway(h)).length,
+    away: rows.filter(({ h }) => isAway(h)).length,
   };
   const filters: { id: FleetFilter; label: string }[] = [{ id: "all", label: `All (${rows.length})` }, { id: "healthy", label: `Healthy (${counts.healthy})` }, { id: "attention", label: `Attention (${counts.attention})` }, { id: "offline", label: `Offline (${counts.offline})` }];
+  // Only a fleet with workstations (PIDECK_WORKSTATIONS) has a fourth group.
+  const hasWorkstations = rows.some(({ h }) => h.workstation);
+  if (hasWorkstations) filters.push({ id: "away", label: `Off (${counts.away})` });
   return (
     <section aria-labelledby="hosts-title" className="space-y-5">
       <h1 id="hosts-title" className="text-lg font-semibold text-pi-text">Fleet</h1>
-      <dl className="grid grid-cols-3 gap-3 rounded-xl border border-pi-border bg-pi-card p-4" data-testid="fleet-summary">
+      <dl className={cn("grid gap-3 rounded-xl border border-pi-border bg-pi-card p-4", hasWorkstations ? "grid-cols-4" : "grid-cols-3")} data-testid="fleet-summary">
         <Stat label="Healthy" value={String(counts.healthy)} />
         <Stat label="Attention" value={String(counts.attention)} />
         <Stat label="Offline" value={String(counts.offline)} />
+        {hasWorkstations && <Stat label="Off" value={String(counts.away)} />}
       </dl>
       <div className="flex flex-wrap items-center gap-2" aria-label="Filter hosts">
         {filters.map(({ id, label }) => (
@@ -141,7 +146,7 @@ export default function HostsOverview() {
 
       {/* Host tiles appear first (above fleet admin panels) so status is visible above the fold.
           4.0: cards are the default; the dense table is the remembered ≥768 px alternative.
-          Both use the same problems-first ordering (offline → attention → healthy). */}
+          Both use the same problems-first ordering (offline → attention → healthy → switched-off workstations). */}
       {isWide && view === "table" ? (
         <HostsTable rows={ordered.map((o) => byId.get(o.id)!) as { h: (typeof rows)[number]["h"]; attention: boolean; stale: boolean }[]} generatedAt={q.data.generatedAt} />
       ) : (

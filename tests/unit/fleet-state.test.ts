@@ -17,6 +17,13 @@ describe("tileState (shared host-state function)", () => {
   it("offline host without any alert is offline (its own state, also a problems row)", () => {
     expect(tileState({ ...base, status: "offline", sample: null }, gen)).toBe("offline");
   });
+  it("a workstation that is off is \"away\", also with an old alert; online it is like any host", () => {
+    const off = { ...base, workstation: true, status: "offline", sample: null };
+    expect(tileState(off, gen)).toBe("away");
+    expect(tileState({ ...off, alerts: [{ id: 1 }] }, gen)).toBe("away");
+    expect(tileState({ ...base, workstation: true, alerts: [{ id: 1 }] }, gen)).toBe("attention");
+    expect(tileState({ ...base, workstation: true, status: "auth-error" }, gen)).toBe("attention");
+  });
   it("open alert is attention; quiet window suppresses alerts but not a stale sample", () => {
     expect(tileState({ ...base, alerts: [{ id: 1 }] }, gen)).toBe("attention");
     expect(tileState({ ...base, alerts: [{ id: 1 }], quietUntil: "2026-06-15T13:00:00Z" }, gen)).toBe("healthy");

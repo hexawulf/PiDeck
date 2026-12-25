@@ -8,7 +8,7 @@
 //              Needs a production build served on SURVEY_BASE (vite preview).
 //              Animations are frozen so two runs are pixel-identical (noise = 0);
 //              scripts/visual/diff.mjs proves a planted 2 px shift still fails.
-// Modified:    2026-12-16
+// Modified:    2026-12-24
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
@@ -39,7 +39,9 @@ const FIXED = new Date("2026-06-15T12:00:00Z");
 // the stability check needs two runs to be pixel-identical.
 const FREEZE = '*{animation:none!important;transition:none!important} [data-testid="toast"]{display:none!important}';
 
-const browser = await chromium.launch();
+// Always draw whole tiles. Patching old ones made rounded corners 1/255 lighter or
+// darker, depending on the order in which the page loaded (about 1 run in 10).
+const browser = await chromium.launch({ args: ["--disable-partial-raster"] });
 // warm-up navigation: the first screen after launch can catch a canvas mid-draw
 {
   const warm = await browser.newContext({ viewport: { width: 1440, height: 900 } });

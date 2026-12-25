@@ -236,8 +236,9 @@ test.describe("uPlot history charts (S2)", () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1);
     await page.setViewportSize({ width: 1440, height: 900 });
+    // From 1024 px on the grid is loaded and the chart is built again: for a moment there is none (null), so ask again.
     await expect
-      .poll(async () => (await uplotOf(page, "disk-io"))!.width)
+      .poll(async () => (await uplotOf(page, "disk-io"))?.width ?? 0)
       .toBeGreaterThan(narrow!.width + 100); // ResizeObserver resized the live chart
   });
 

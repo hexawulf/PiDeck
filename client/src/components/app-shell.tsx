@@ -3,12 +3,13 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Info, KeySquare, LogOut, MoreVertical, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Hint } from "@/components/hint";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RefreshControl } from "@/components/refresh-control";
 import { PaletteButton, useCommandCenter } from "@/components/command-center";
 import { useAuth } from "@/hooks/use-auth";
-import { alertText, resolvedText, useAlerts } from "@/hooks/use-alerts";
+import { useAlerts } from "@/hooks/use-alerts";
+import { alertPopup } from "@/lib/alert-popup";
 import { useRefreshAll } from "@/hooks/use-refresh-all";
 import { useSystemInfo } from "@/hooks/use-system-info";
 import { useToast } from "@/hooks/use-toast";
@@ -30,6 +31,7 @@ const CronManager = lazy(() => import("@/components/cron-manager"));
 const Settings = lazy(() => import("@/pages/settings"));
 const HostsOverview = lazy(() => import("@/pages/hosts"));
 const AlertsPage = lazy(() => import("@/pages/alerts"));
+const AuditPage = lazy(() => import("@/pages/audit"));
 const RemoteLogs = lazy(() => import("@/components/remote-logs"));
 // Rarely used, heavier parts: the About dialog loads on first click; the
 // migration banner only when there is one; the toast outlet right after the shell.
@@ -37,7 +39,7 @@ const AboutModal = lazy(() => import("@/components/modals/about-modal"));
 const DbMigrationBanner = lazy(() =>
   import("@/components/db-migration-banner").then((m) => ({ default: m.DbMigrationBanner })),
 );
-const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
+const Toasts = lazy(() => import("@/components/toasts"));
 
 const TABS = [
   { id: "dashboard", label: "Dashboard", component: Dashboard },
@@ -50,25 +52,27 @@ export type TabId = (typeof TABS)[number]["id"];
 export const isTabId = (s: string | undefined): s is TabId => TABS.some((t) => t.id === s);
 
 /**
- * Toast each alert once, naming its host, and once more when a seen alert resolves.
+ * One pop-up for the alerts that opened, and one more when they resolve. Several
+ * are one summary, also when the next ones come while the pop-up is still there.
  */
 export function AlertToasts() {
   const { data: alerts } = useAlerts();
   const { toast } = useToast();
   const openSeen = useRef(new Set<number>());
+  const shown = useRef({ ids: new Set<number>(), until: 0 });
 
   useEffect(() => {
     if (!alerts) return;
-    for (const a of alerts) {
-      if (!a.resolvedAt && !openSeen.current.has(a.id)) {
-        openSeen.current.add(a.id);
-        toast({ title: a.severity === "critical" ? "Host alert" : "System Alert", description: alertText(a), variant: "alert", duration: 10000 });
-      } else if (a.resolvedAt && openSeen.current.delete(a.id)) {
-        toast({ title: "Resolved", description: resolvedText(a), duration: 6000 });
-      }
-    }
-    const listed = new Set(alerts.map((a) => a.id));
-    for (const id of [...openSeen.current]) if (!listed.has(id)) openSeen.current.delete(id);
+    const opened = alerts.filter((a) => !a.resolvedAt && !openSeen.current.has(a.id));
+    const resolved = alerts.filter((a) => a.resolvedAt && openSeen.current.has(a.id));
+    openSeen.current = new Set(alerts.filter((a) => !a.resolvedAt).map((a) => a.id));
+    if (opened.length + resolved.length === 0) return;
+    const visible = Date.now() < shown.current.until ? shown.current.ids : new Set<number>();
+    const news = alerts.filter((a) => !a.resolvedAt && (visible.has(a.id) || opened.includes(a)));
+    const popup = alertPopup(news, resolved);
+    if (!popup) return;
+    shown.current = { ids: new Set(news.map((a) => a.id)), until: Date.now() + popup.duration };
+    toast(popup);
   }, [alerts, toast]);
 
   return null;
@@ -107,16 +111,11 @@ function HeaderStatus() {
 function RefreshButton({ onRefresh }: { onRefresh: () => void }) {
   const systemInfo = useSystemInfo();
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="outline" size="sm" onClick={onRefresh} className={iconButton} aria-label="Refresh" title="Refresh all metrics" disabled={systemInfo.isFetching}>
-          <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        <p>Refresh metrics</p>
-      </TooltipContent>
-    </Tooltip>
+    <Hint text="Refresh metrics">
+      <Button variant="outline" size="sm" onClick={onRefresh} className={iconButton} aria-label="Refresh" title="Refresh all metrics" disabled={systemInfo.isFetching}>
+        <RefreshCw className={cn("h-5 w-5", systemInfo.isFetching && "animate-spin")} />
+      </Button>
+    </Hint>
   );
 }
 
@@ -124,20 +123,15 @@ const iconButton = "p-2 bg-transparent hover:bg-pi-card-hover border-pi-border";
 
 function AboutButton({ onOpen }: { onOpen: (button: HTMLElement) => void }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="outline" size="sm" className={iconButton} aria-label="About PiDeck" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
-          <Info className="h-5 w-5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        <p>About PiDeck</p>
-      </TooltipContent>
-    </Tooltip>
+    <Hint text="About PiDeck">
+      <Button variant="outline" size="sm" className={iconButton} aria-label="About PiDeck" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
+        <Info className="h-5 w-5" />
+      </Button>
+    </Hint>
   );
 }
 
-const PAGE_LABELS: Record<string, string> = { hosts: "Fleet", alerts: "Alerts", settings: "Settings", apps: "Apps", logs: "Logs", cron: "Cron" };
+const PAGE_LABELS: Record<string, string> = { hosts: "Fleet", alerts: "Alerts", audit: "Audit log", settings: "Settings", apps: "Apps", logs: "Logs", cron: "Cron" };
 
 /** Phones have no sidebar: the top bar names the selected host and opens the host list. */
 function PhoneHostButton() {
@@ -178,6 +172,8 @@ export default function AppShell({ view }: { view: View }) {
       ? HostsOverview
       : view.kind === "alerts"
         ? AlertsPage
+        : view.kind === "audit"
+        ? AuditPage
         : view.kind === "tab"
           ? TABS.find((t) => t.id === view.tab)?.component ?? Dashboard
           : current === "logs"
@@ -219,9 +215,9 @@ export default function AppShell({ view }: { view: View }) {
   }, [current, host.isLocal, hostLabel]);
 
   return (
-    <TooltipProvider>
+    <>
       <Suspense fallback={null}>
-        <Toaster />
+        <Toasts />
       </Suspense>
       <div className="min-h-screen bg-pi-dark">
         <AlertToasts />
@@ -252,18 +248,13 @@ export default function AppShell({ view }: { view: View }) {
                   </span>
                   <ThemeToggle />
                   <span className="hidden xl:inline-flex">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button variant="outline" size="sm" className={iconButton} aria-label="Change password" asChild>
-                          <Link href="/settings">
-                            <KeySquare className="h-5 w-5" />
-                          </Link>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Change Password</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    <Hint text="Change Password">
+                      <Button variant="outline" size="sm" className={iconButton} aria-label="Change password" asChild>
+                        <Link href="/settings">
+                          <KeySquare className="h-5 w-5" />
+                        </Link>
+                      </Button>
+                    </Hint>
                   </span>
                   <RefreshButton onRefresh={() => void refreshAll()} />
                   <div className="relative xl:hidden" ref={moreRef}>
@@ -305,16 +296,11 @@ export default function AppShell({ view }: { view: View }) {
                       </div>
                     )}
                   </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="outline" size="sm" onClick={() => void logout()} aria-label="Logout" title="Sign out" className={iconButton} disabled={isLogoutPending}>
-                        <LogOut className="h-5 w-5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Sign out</p>
-                    </TooltipContent>
-                  </Tooltip>
+                  <Hint text="Sign out">
+                    <Button variant="outline" size="sm" onClick={() => void logout()} aria-label="Logout" title="Sign out" className={iconButton} disabled={isLogoutPending}>
+                      <LogOut className="h-5 w-5" />
+                    </Button>
+                  </Hint>
                 </div>
               </div>
               {!isPhone && <PageNav current={current} />}
@@ -366,6 +352,6 @@ export default function AppShell({ view }: { view: View }) {
           </Suspense>
         )}
       </div>
-    </TooltipProvider>
+    </>
   );
 }

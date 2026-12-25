@@ -24,6 +24,11 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/system/history` | Local hub raw history alias (2.4 shape) |
 | `GET` | `/api/stream` | Live channel (server-sent events): `?host=<id>&topics=system/info,alerts&speed=live\|relaxed\|slow`. Events: `ready`, `update {t: topic, s: status, b: body}`, `same {t}`, `ping`. Topics are listed in `shared/live-topics.ts`. `429` above 4 streams per session |
 | `GET` | `/api/alerts` | Open and recently resolved alerts (`?host=all\|<id>`) with `suppressed` quiet-window flag |
+| `GET` | `/api/alerts/history` | Alerts of the last `PIDECK_ALERT_DAYS`, newest first: `?host=<id>&type=temperature\|disk\|offline\|service&severity=warning\|critical&from=<ISO>&to=<ISO>&limit=1..200&before=<next>`. `total` and `hosts` come with the first page |
+| `GET` | `/api/alerts/history.csv` | The same filters as a CSV file, up to 100,000 alerts |
+| `GET` | `/api/audit` | Who did what, newest first: `?area=<area>&result=ok\|failed&q=<text>&from=<ISO>&to=<ISO>&limit=1..200&before=<next>`. Kept for `PIDECK_AUDIT_DAYS`; no route changes or deletes an entry |
+| `GET` | `/api/audit.csv` | The same filters as a CSV file, up to 500,000 entries |
+| `GET` | `/api/audit.ndjson` | The same as one JSON object per line |
 | `GET` | `/api/system/alerts` | Local hub open alerts alias (2.4 shape) |
 | `GET` | `/api/inventory` | Latest and previous fleet inventory snapshots and changed fields per host |
 | `GET` | `/api/hosts/:id/{*rest}` | Read-only hub proxy to an allowlisted remote agent `GET` path |
@@ -70,6 +75,9 @@ PiDeck serves a same-origin JSON API below `/api`. The hub owns authentication, 
 | `GET` | `/api/metrics/firewall-status` | UFW firewall status (or calm unavailable state) |
 | `GET` | `/api/hostlogs` | List readable configured/project/nginx/pm2 local log files |
 | `GET` | `/api/hostlogs/:id` | Read redacted tail of one local log file (`?tail=10..5000&grep=<pattern>`) |
+| `GET` | `/api/hostlogs/:id/follow` | Only what is new since the last answer (`?after=<cursor>&tail=10..5000&grep=<pattern>`) |
+| `GET` | `/api/hostlogs/:id/download` | The whole redacted log file, `.gz` unpacked |
+| `GET` | `/api/hostlogs/:id/search` | Search the whole redacted log (`?q=<pattern>`): line numbers, up to 1,000 matches |
 
 ## Hub-Only Management Actions
 

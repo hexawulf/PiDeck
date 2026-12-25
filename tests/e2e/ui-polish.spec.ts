@@ -29,8 +29,12 @@ test.describe("UI polish geometry and controls", () => {
       const li = items.nth(i);
       const liBox = (await li.boundingBox())!;
       boxes.push(liBox);
+      const menuBtn = li.locator("[data-testid^='tile-menu-']"); // 4.1: the actions are in the card's menu
+      const qBox = (await menuBtn.boundingBox())!;
+      await menuBtn.click();
       const quietBtn = li.locator("[data-testid^='quiet-host-']");
-      const qBox = (await quietBtn.boundingBox())!;
+      expect(await quietBtn.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+      await page.keyboard.press("Escape");
       expect(qBox.y + qBox.height).toBeLessThanOrEqual(liBox.y + liBox.height + 1);
       expect(qBox.x + qBox.width).toBeLessThanOrEqual(liBox.x + liBox.width + 1);
     }

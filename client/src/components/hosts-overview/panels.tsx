@@ -2,6 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { formatLastSeen } from "@/hosts/host-path";
+import { isAway } from "@/hosts/fleet-view";
 import { cn } from "@/lib/utils";
 import { alertPolicyClientSchema, fetchJson, inventoryClientSchema, type AlertPolicyForm, type HostTile } from "@/hosts/overview";
 
@@ -29,7 +30,9 @@ export function CapabilityDiagnostics({ hosts }: { hosts: HostTile[] }) {
                   </li>
                 ))}
               </ul>
-              {h.status !== "online" ? (
+              {isAway(h) ? (
+                <p className="mt-2 text-xs text-pi-text-muted">Switched off. That is normal for a workstation.</p>
+              ) : h.status !== "online" ? (
                 <p className="mt-2 text-xs text-pi-warning">{h.status === "auth-error" ? "Check the configured agent token and restart the agent." : "Check network access and confirm the agent service is running."}</p>
               ) : missing.length > 0 ? (
                 <p className="mt-2 text-xs text-pi-warning">Missing {missing.join(", ")}. Update the agent to enable these read-only capabilities.</p>

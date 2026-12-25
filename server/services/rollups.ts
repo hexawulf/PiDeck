@@ -29,14 +29,16 @@ export interface RollupStore {
   prune(before: Date): Promise<void>;
   /** Read hourly rollup rows for one host since `since` (UTC Date), oldest first. */
   range(hostId: string, since: Date): Promise<RollupHistoryRow[]>;
+  /** The newest hour (its start) each host has a row for. */
+  latestHours(): Promise<Map<string, Date>>;
 }
 
 async function lazy() {
-  const [{ historicalRollups }, { sql, and, eq, gte, lt, asc }] = await Promise.all([
+  const [{ historicalRollups }, { sql, and, eq, gte, lt, asc, max }] = await Promise.all([
     import("@shared/schema"),
     import("drizzle-orm"),
   ]);
-  return { db: getDb(), t: historicalRollups, sql, and, eq, gte, lt, asc };
+  return { db: getDb(), t: historicalRollups, sql, and, eq, gte, lt, asc, max };
 }
 
 export const rollupStore: RollupStore = {
@@ -184,6 +186,12 @@ export const rollupStore: RollupStore = {
       networkTxMax: r.networkTxMax,
     }));
   },
+
+  async latestHours(): Promise<Map<string, Date>> {
+    const { db, t, max } = await lazy();
+    const rows = await db.select({ hostId: t.hostId, hour: max(t.hour) }).from(t).groupBy(t.hostId);
+    return new Map(rows.flatMap((r) => (r.hour ? [[r.hostId, r.hour] as const] : [])));
+  },
 };
 
 export function noopRollupStore(): RollupStore {
@@ -192,5 +200,6 @@ export function noopRollupStore(): RollupStore {
     async backfill() {},
     async prune() {},
     async range() { return []; },
+    async latestHours() { return new Map(); },
   };
 }

@@ -34,6 +34,7 @@ import {
   getDemoTopProcesses,
   hostAvailabilityAt,
   normalizeDemoHostId,
+  searchDemoHostLog,
   demoHostModel,
   isScaleHostId,
   DEMO_HOSTS_DEFAULT,
@@ -175,6 +176,16 @@ export function createDemoAdapter(
       const host = search.get("host") || "all";
       return jsonResponse(getDemoAlerts(nowMs, seed, host));
     }
+    if (pathname === "/api/alerts/history" || pathname === "/api/alerts/history.csv") {
+      const demo = await import("./demo-alert-history"); // only when someone opens the tab
+      if (pathname.endsWith(".csv")) return new Response(demo.getDemoAlertCsv(search, nowMs, seed, hostCount), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      return jsonResponse(demo.getDemoAlertHistory(search, nowMs, seed, hostCount));
+    }
+    if (/^\/api\/audit(\.csv|\.ndjson)?$/.test(pathname)) {
+      const demo = await import("./demo-audit");
+      if (pathname === "/api/audit") return jsonResponse(demo.getDemoAudit(search, nowMs, seed));
+      return new Response(demo.getDemoAuditExport(search, pathname.endsWith(".csv") ? "csv" : "ndjson", nowMs, seed));
+    }
     if (pathname === "/api/system/alerts") {
       return jsonResponse(
         getDemoAlerts(nowMs, seed, "local")
@@ -269,6 +280,25 @@ export function createDemoAdapter(
     }
     if (pathname === "/api/hostlogs") {
       return jsonResponse(getDemoHostLogs(nowMs));
+    }
+    const wholeLog = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})\/(download|search|follow)$/.exec(pathname);
+    if (wholeLog?.[2] === "follow") {
+      const tail = Number(search.get("tail")) || 1000;
+      const now = getDemoHostLogContent(wholeLog[1], nowMs, seed, tail, search.get("grep") ?? "");
+      if (!now) return jsonResponse({ message: "Log not found" }, 404);
+      const { text, redacted, truncated } = now;
+      // Demo lines are made up anew every minute: then all of them are new.
+      const cursor = String(Math.floor(nowMs / 60_000));
+      const unchanged = search.get("after") === cursor;
+      const lines = unchanged || !text ? [] : text.split("\n");
+      return jsonResponse({ lines, pending: [], redacted: unchanged ? 0 : redacted, pendingRedacted: 0, unchanged, restarted: !unchanged && search.has("after") ? "expired" : null, truncated, cursor });
+    }
+    if (wholeLog) {
+      const body = wholeLog[2] === "search"
+        ? searchDemoHostLog(wholeLog[1], nowMs, seed, search.get("q") ?? "")
+        : getDemoHostLogContent(wholeLog[1], nowMs, seed, 2000);
+      if (!body) return jsonResponse({ message: "Log not found" }, 404);
+      return "matches" in body ? jsonResponse(body) : new Response(`${body.text}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     const localLogMatch = /^\/api\/hostlogs\/([a-z0-9_-]{1,64})$/.exec(pathname);
     if (localLogMatch) {

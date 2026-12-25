@@ -11,6 +11,8 @@ import { schemaReady, schemaState } from "../db-schema";
 import { adminPasswordIsDefault, pool, storage } from "../storage";
 import { getFirebasePublicConfig, verifyFirebaseLogin } from "../services/firebase-auth";
 import { sanitizeLogValue } from "../services/log-sanitize";
+import { auditActor } from "../middleware/audit-actor";
+import { audit, type AuditActor } from "../services/audit";
 import type { HubRuntime } from "../runtime";
 
 export type AuthSession = Request["session"] & {
@@ -22,9 +24,13 @@ export type AuthSession = Request["session"] & {
   envPassword?: string;
 };
 
-export function auditActor(req: Request): string {
-  const s = req.session as AuthSession | undefined;
-  return `user=${s?.userId ?? "?"} ip=${sanitizeLogValue(clientKey(req), 64)}`;
+/** One line and one row per sign-in or password change. The detail (an error text) stays in the log. */
+function auditAuth(action: "sign-in" | "password-change", f: Parameters<typeof authLogLine>[0], actor: AuditActor = { ip: f.ip }): void {
+  const ok = f.result === "ok";
+  audit({
+    area: "auth", action, line: authLogLine(f), target: f.method, level: ok ? "log" : "warn",
+    result: f.result.replace(/^change-/, ""), anonymous: action === "sign-in" && !ok,
+  }, actor);
 }
 
 // bcrypt runs in the small thread pool that file access shares: a flood of
@@ -84,7 +90,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
       const ip = clientKey(req);
       const lockedMs = lockout.lockedFor(limitKey(ip));
       if (lockedMs > 0) {
-        console.warn(authLogLine({ method: "password", result: "change-locked", ip }));
+        auditAuth("password-change", { method: "password", result: "change-locked", ip }, auditActor(req));
         return res.status(403).json({
           message: `Too many failed attempts from this address. Please try again in about ${Math.ceil(lockedMs / 60000)} minutes.`,
         });
@@ -95,20 +101,14 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
       const validation = await validatePassword(parsed.currentPassword);
       if (!validation.isValid) {
         const nowLocked = validation.error === "invalid_password" && lockout.failure(limitKey(ip));
-        console.warn(
-          authLogLine({
-            method: "password",
-            result: nowLocked ? "change-bad-password-locked" : "change-bad-password",
-            ip,
-          }),
-        );
+        auditAuth("password-change", { method: "password", result: nowLocked ? "change-bad-password-locked" : "change-bad-password", ip }, auditActor(req));
         return res.status(401).json({ message: "Current password is incorrect." });
       }
       lockout.success(limitKey(ip));
 
       const strengthCheck = validatePasswordStrength(parsed.newPassword);
       if (!strengthCheck.isValid) {
-        console.warn(authLogLine({ method: "password", result: "change-weak-password", ip }));
+        auditAuth("password-change", { method: "password", result: "change-weak-password", ip }, auditActor(req));
         return res.status(400).json({ message: strengthCheck.message });
       }
 
@@ -153,7 +153,7 @@ export function createChangePasswordHandler(deps: ChangePasswordDeps = {}) {
         ? await deps.deleteOtherSessions(req.sessionID)
         : await pool.query("DELETE FROM user_sessions WHERE sid <> $1", [req.sessionID]);
       deps.endStreams?.();
-      console.log(`[auth] password changed; ended ${rowCount ?? 0} other session(s) ip=${sanitizeLogValue(ip, 120)}`);
+      audit({ area: "auth", action: "password-change", target: "password", line: `[auth] password changed; ended ${rowCount ?? 0} other session(s) ip=${sanitizeLogValue(ip, 120)}` }, auditActor(req));
 
       res.json({ message: "Password changed successfully." });
     } catch (error) {
@@ -179,7 +179,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
 
       const lockedMs = loginLockout.lockedFor(limitKey(ip));
       if (lockedMs > 0) {
-        console.warn(authLogLine({ method: "password", result: "locked", ip }));
+        auditAuth("sign-in", { method: "password", result: "locked", ip });
         return res.status(403).json({
           message: `Too many failed sign-in attempts from this address. Please try again in about ${Math.ceil(lockedMs / 60000)} minutes.`,
         });
@@ -198,7 +198,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
         const shouldCountFailure =
           validationResult.error === "invalid_password" || expectedEnvPassword() !== "";
         const nowLocked = shouldCountFailure && loginLockout.failure(limitKey(ip));
-        console.warn(authLogLine({ method: "password", result: nowLocked ? "bad-password-locked" : validationResult.error ?? "failed", ip }));
+        auditAuth("sign-in", { method: "password", result: nowLocked ? "bad-password-locked" : validationResult.error ?? "failed", ip });
         return res.status(401).json({ message: "Invalid username or password." });
       }
       loginLockout.success(limitKey(ip));
@@ -219,10 +219,10 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
           // A password change deletes the other sessions. One that ran between
           // our check and this save missed this session: look again.
           if (!envMatch && !(await passwordUnchanged(validationResult.user?.password_hash))) {
-            console.warn(authLogLine({ method: "password", result: "password-changed-meanwhile", ip }));
+            auditAuth("sign-in", { method: "password", result: "password-changed-meanwhile", ip });
             return req.session.destroy(() => res.status(401).json({ message: "Invalid username or password." }));
           }
-          console.log(authLogLine({ method: "password", result: "ok", ip, detail: envMatch ? "bootstrap password" : undefined }));
+          auditAuth("sign-in", { method: "password", result: "ok", ip, detail: envMatch ? "bootstrap password" : undefined }, { user: session.userId, ip });
           res.json({
             message: "Login successful",
             authenticated: true,
@@ -256,7 +256,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
         identity = await verifyFirebaseLogin(idToken);
       } catch (error: unknown) {
         const detail = error instanceof Error ? error.message : undefined;
-        console.warn(authLogLine({ method: "google", result: "rejected", ip: clientKey(req), detail }));
+        auditAuth("sign-in", { method: "google", result: "rejected", ip: clientKey(req), detail });
         throw error;
       }
 
@@ -278,7 +278,7 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
             console.error("Session save error:", saveErr);
             return res.status(500).json({ message: "Session save failed" });
           }
-          console.log(authLogLine({ method: "google", result: "ok", ip: clientKey(req), email: identity.email }));
+          auditAuth("sign-in", { method: "google", result: "ok", ip: clientKey(req), email: identity.email }, auditActor(req));
           res.json({
             message: "Login successful",
             authenticated: true,
@@ -321,17 +321,16 @@ export function registerAuthRoutes(app: Express, runtime: Pick<HubRuntime, "hist
     const s = req.session as AuthSession | undefined;
     // Nothing to end and nothing to audit: anyone can send this without a session.
     if (!s?.authenticated) return res.json({ message: "Logout successful" });
-    const actor = s.userId ?? "?";
-    const ip = sanitizeLogValue(clientKey(req), 64);
+    const actor = auditActor(req);
     const sid = req.sessionID;
     req.session.destroy((err) => {
       if (err) {
         console.error("Session destroy error:", err);
-        console.warn(`[audit] auth action=logout result=error user=${actor} ip=${ip}`);
+        audit({ area: "auth", action: "logout", result: "error", level: "warn" }, actor);
         return res.status(500).json({ message: "Logout failed" });
       }
       runtime.live?.closeSession(sid);
-      console.log(`[audit] auth action=logout result=ok user=${actor} ip=${ip}`);
+      audit({ area: "auth", action: "logout", result: "ok" }, actor);
       res.json({ message: "Logout successful" });
     });
   });

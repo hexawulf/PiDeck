@@ -281,6 +281,8 @@ to touch:
 | `PIDECK_NVME_DEVICE` | first `/dev/nvme*` | NVMe Health device. |
 | `PIDECK_SAMPLER` | on | `off` disables the 60 s history/alert sampler (every host). |
 | `PIDECK_HISTORY_HOURS` | 24 | Hours of history kept per host (1–168). |
+| `PIDECK_ALERT_DAYS` | 365 | Days a resolved alert stays in the alert history (1–3650). |
+| `PIDECK_AUDIT_DAYS` | 365 | Days the audit log is kept (1–3650). |
 | `PIDECK_SESSION_MAX_DAYS` | 30 | Days a sign-in lasts at most, even in a tab that keeps polling (the 24-hour idle limit applies too). |
 | `PIDECK_OFFLINE_ALERT_MINUTES` | 5 | Minutes an agent must be unreachable before its "offline" alert (1–1440). |
 | `PIDECK_SERVICES` | unset | systemd units for the Services card and alerts ([Services](#services-systemd-28)). Hub and agents. |
@@ -295,6 +297,22 @@ logs and PiDeck's own pm2 logs are always offered.
 ```
 PIDECK_HOST_LOGS=myapp_out:My App Output=/var/log/myapp/out.log,myapp_err:My App Error=/var/log/myapp/error.log
 ```
+
+The hub's own journald units and Docker containers can be shown too (4.1). This
+is off by default and uses the same settings as an
+[agent](#remote-logs-26):
+
+```
+PIDECK_AGENT_LOGS=on
+PIDECK_AGENT_JOURNAL_UNITS=pideck,nginx,user:backup
+PIDECK_AGENT_DOCKER_LOGS=on
+```
+
+Only the units you list can be read. PiDeck's user must be in `systemd-journal`
+(or `adm`) for system units, and in `docker` for containers. Membership of
+`docker` gives full control over Docker, so turn that on only if you want it.
+PiDeck itself makes two read-only calls. These logs are read from their end, up
+to 2,000 lines.
 
 After editing `.env`, restart PiDeck (`pm2 restart pideck` or
 `sudo systemctl restart pideck`): the app reads `.env` at start.
@@ -326,6 +344,11 @@ cd ~/PiDeck && git reset --keep <previous> && npm ci --ignore-scripts && rm -rf 
 every installer build in `dist/.build-commit` — not the checkout's `HEAD`,
 which is already the new code if someone ran `git pull` by hand first (the
 installer says so when the two differ).
+
+**From 4.1 back to 4.0.x** the database needs no restore: 4.0.x ignores the
+audit log table and the new column. But it deletes resolved alerts older than
+`PIDECK_HISTORY_HOURS` (24 by default, at most 168) within a minute of its
+start. Export the alert history as CSV first, or keep the database dump.
 
 ### Database migrations and backups
 
@@ -458,6 +481,21 @@ time. The hub records history for every 2.5+ agent each minute (kept
 Bandwidth charts too. An agent unreachable for `PIDECK_OFFLINE_ALERT_MINUTES`
 (5) raises an "offline" alert and a toast naming the host; a wrong token does
 not. Update agents **before** the hub, so they serve `/api/agent/sample`.
+
+### Workstations
+
+A desktop or laptop is switched off now and then, and that is no problem. List
+its id in the hub's `.env` and restart the hub:
+
+```
+PIDECK_WORKSTATIONS=node2
+```
+
+While such a host is off, no "offline" alert opens and it does not count as
+offline or as a problem. Its card, table row and pages show "Offline since …"
+with the time that has passed. Everything else works as for any other host.
+After a hub restart the start time comes from the stored history; for a host
+that was off for longer than `PIDECK_HISTORY_HOURS`, it is exact to the hour.
 
 ### Rotate a token
 

@@ -1,7 +1,8 @@
 // Alert notification dispatcher: quiet-window suppression, dedupe, rate limit,
 // bounded retries, and DNS-pinned SSRF-guarded delivery.
-import type { NotificationChannelRow, NotificationChannelType, NotificationDeliveryRow } from "@shared/schema";
+import type { NotificationChannelRow, NotificationChannelType, NotificationDeliveryRow, NotificationResult } from "@shared/schema";
 import type { Alert } from "../alerts";
+import { outcomeOf, resultOf, type Outcome } from "./result";
 import { activeQuietWindows, isQuiet, type QuietWindowView } from "../alert-policies";
 import { getNotificationAdapter, KUMA_MSG_MAX, type NotificationPayload } from "./adapters";
 import { notifyEgressOptions, sendPinnedNotificationRequest, type EgressPolicyOptions, type EgressResult } from "./egress";
@@ -15,6 +16,8 @@ const CHANNEL_FACTOR = 3;
 const MAX_RETRY_TICKS = 30;
 const MAX_WAITING = 200;
 const MAX_WAITING_PER_HOST = 20;
+/** Alerts whose results are kept in memory, for messages that are sent on a later try. */
+const MAX_RESULTS = 1000;
 const DEFAULT_RETRY_DELAYS_MS = [300, 900];
 
 export type DispatcherOptions = {
@@ -179,6 +182,22 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
     return { row, ok: lastResult.ok };
   }
 
+  // What each channel did with an alert's "opened" message, and who wants to know.
+  const results = new Map<number, Map<number, Outcome>>();
+  let onResult: (alertId: number, result: NotificationResult) => Promise<void> = async () => {};
+  async function report(alertId: number, outcomes: Iterable<readonly [number, Outcome]>) {
+    const all = results.get(alertId) ?? new Map<number, Outcome>();
+    for (const [channelId, outcome] of outcomes) all.set(channelId, outcome);
+    results.delete(alertId);
+    results.set(alertId, all);
+    if (results.size > MAX_RESULTS) results.delete(results.keys().next().value!);
+    await onResult(alertId, resultOf([...all.values()])).catch((err: unknown) => {
+      logger.warn(`[notifications] result of alert ${alertId} not stored: ${scrubNotificationError(err instanceof Error ? err.message : "unknown")}`);
+    });
+  }
+  // Held alerts that are being sent now: turn still to come, ended before its turn, or on its way.
+  const releasing = new Map<number, "waiting" | "ended" | Promise<unknown>>();
+
   async function retryRound(openIds: ReadonlySet<number>): Promise<number> {
     const channels = new Map((await store.listChannels()).filter((c) => c.enabled).map((c) => [c.id, c]));
     const order = [...waiting].sort(([, a], [, b]) => Number(b.payload.severity === "critical") - Number(a.payload.severity === "critical"));
@@ -196,6 +215,7 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
       if (ok || row?.status === "suppressed") waiting.delete(key);
       else if (!limited) down.add(w.channelId); // this receiver is down: one attempt per round is enough
       if (ok) sent += 1;
+      if ((ok || row?.status === "suppressed") && w.payload.event === "opened" && w.payload.alertId !== null) await report(w.payload.alertId, [[w.channelId, outcomeOf(row)]]);
     }
     return sent;
   }
@@ -203,33 +223,87 @@ export function createNotificationDispatcher(opts: DispatcherOptions = {}) {
   // Kuma channels: last pushed state per channel, to record history only on a change.
   const kumaLast = new Map<number, { status: "up" | "down"; alertKeys: string; ok: boolean }>();
 
+  async function dispatchAlert(event: "opened" | "resolved", alert: Alert, hostLabel = alert.hostId): Promise<NotificationDeliveryRow[]> {
+    const release = event === "resolved" ? releasing.get(alert.id) : undefined;
+    if (release === "waiting") releasing.set(alert.id, "ended");
+    if (release instanceof Promise) await release; // first that it opened, then that it is over
+    // Nobody was told that it opened (quiet window), so nobody needs to know that it is over.
+    else if (event === "resolved" && alert.notification === "suppressed") return [];
+    // Kuma channels mirror the whole fleet's state in pushState() instead of per-event messages.
+    const channels = (await store.listChannels()).filter((c) => c.enabled && c.type !== "kuma");
+    if (channels.length === 0) {
+      if (event === "opened") await report(alert.id, []);
+      return [];
+    }
+    const payload: NotificationPayload = {
+      event,
+      alertId: alert.id,
+      hostId: alert.hostId,
+      hostLabel,
+      alertType: alert.type,
+      severity: alert.severity,
+      message: alert.message || (event === "resolved" ? `${alert.type} alert resolved` : `${alert.type} alert opened`),
+      timestamp: now().toISOString(),
+    };
+    const outcomes: [number, Outcome][] = [];
+    const rows = await Promise.all(
+      channels.map((ch) =>
+        deliver(ch, payload).then(({ row }) => {
+          if (row?.status === "rate_limited" || row?.status === "failed") keepForRetry(ch.id, payload);
+          outcomes.push([ch.id, outcomeOf(row)]);
+          return row;
+        }).catch((err) => {
+          logger.error(`[notifications] channel=${ch.id} unexpected error:`, scrubNotificationError(err instanceof Error ? err.message : "unknown", ch.secret));
+          outcomes.push([ch.id, "failed"]);
+          return null;
+        }),
+      ),
+    );
+    if (event === "opened") await report(alert.id, outcomes);
+    return rows.filter((r): r is NotificationDeliveryRow => r !== null);
+  }
+
   return {
-    async dispatchAlert(event: "opened" | "resolved", alert: Alert, hostLabel = alert.hostId): Promise<NotificationDeliveryRow[]> {
-      // Kuma channels mirror the whole fleet's state in pushState() instead of per-event messages.
-      const channels = (await store.listChannels()).filter((c) => c.enabled && c.type !== "kuma");
-      if (channels.length === 0) return [];
-      const payload: NotificationPayload = {
-        event,
-        alertId: alert.id,
-        hostId: alert.hostId,
-        hostLabel,
-        alertType: alert.type,
-        severity: alert.severity,
-        message: alert.message || (event === "resolved" ? `${alert.type} alert resolved` : `${alert.type} alert opened`),
-        timestamp: now().toISOString(),
-      };
-      const results = await Promise.all(
-        channels.map((ch) =>
-          deliver(ch, payload).then(({ row }) => {
-            if (row?.status === "rate_limited" || row?.status === "failed") keepForRetry(ch.id, payload);
-            return row;
-          }).catch((err) => {
-            logger.error(`[notifications] channel=${ch.id} unexpected error:`, scrubNotificationError(err instanceof Error ? err.message : "unknown", ch.secret));
-            return null;
-          }),
-        ),
-      );
-      return results.filter((r): r is NotificationDeliveryRow => r !== null);
+    dispatchAlert,
+
+    /** Who keeps the results (the alert manager); one listener. */
+    onResult(listener: typeof onResult): void {
+      onResult = listener;
+    },
+
+    /**
+     * Send the alerts that opened in a quiet window and are still open now that
+     * it is over (called once per sampler tick, and when a window is ended by
+     * hand). Critical ones first, and per host no more at once than the limit
+     * allows: the others follow with the next tick.
+     */
+    async releaseQuieted(open: readonly Alert[], labelOf: (hostId: string) => string = (id) => id): Promise<number> {
+      // also when only some channels were held back: the others already have it and don't get it twice
+      const isHeld = (a: Alert) => a.notification === "suppressed" || [...(results.get(a.id)?.values() ?? [])].includes("suppressed");
+      const held = open.filter((a) => isHeld(a) && !releasing.has(a.id));
+      if (held.length === 0) return 0;
+      for (const a of held) releasing.set(a.id, "waiting");
+      try {
+        const windows = await loadQuietWindows(now());
+        const perHost = new Map<string, number>();
+        const due = held
+          .filter((a) => !isQuiet(windows, a.hostId))
+          .sort((a, b) => Number(b.severity === "critical") - Number(a.severity === "critical") || a.id - b.id)
+          .filter((a) => {
+            const n = (perHost.get(a.hostId) ?? 0) + 1;
+            perHost.set(a.hostId, n);
+            return n <= maxPerMinute;
+          });
+        for (const a of due) {
+          if (releasing.get(a.id) === "ended") continue;
+          const sending = dispatchAlert("opened", a, labelOf(a.hostId));
+          releasing.set(a.id, sending.catch(() => undefined)); // for "resolved" only; an error goes to the caller
+          await sending;
+        }
+        return due.filter((a) => releasing.get(a.id) instanceof Promise).length;
+      } finally {
+        for (const a of held) releasing.delete(a.id);
+      }
     },
 
     /**

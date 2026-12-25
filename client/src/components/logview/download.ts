@@ -26,8 +26,9 @@ export function logFileText(lines: readonly string[]): string {
 }
 
 /** Hand the browser a file to save. */
-export function saveLines(lines: readonly string[], fileName: string): void {
-  const url = URL.createObjectURL(new Blob([logFileText(lines)], { type: "text/plain;charset=utf-8" }));
+export const saveLines = (lines: readonly string[], fileName: string): void => saveText(logFileText(lines), fileName);
+export function saveText(text: string, fileName: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;

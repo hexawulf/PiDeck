@@ -316,7 +316,7 @@ summary() {
   local url="${PUBLIC_URL:-}"
   if [ -z "$url" ]; then
     if [ "$LAN_HTTP" = 1 ] || [ "$(env_get PIDECK_INSECURE_HTTP)" = 1 ]; then
-      url="http://$(hostname -I 2>/dev/null | awk '{print $1}'):$PORT"
+      url="http://$(host_ips | awk '{print $1}'):$PORT"
     else url="https://<your-host> (via your TLS proxy → 127.0.0.1:$PORT)"; fi
   fi
   info "Open:      $url"

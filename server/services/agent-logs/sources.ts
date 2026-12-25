@@ -11,6 +11,7 @@
 // traverse. Lines are cut at 8 kB, the answer at 2,000 lines / 1 MB,
 // every line is redacted, and only then filtered.
 import { execFile } from "node:child_process";
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseHostLogs } from "../../config";
@@ -18,12 +19,11 @@ import { lineFilter, linesFilter } from "../log-filter";
 import { hasTool } from "../unavailable";
 import { isDsm } from "../platform";
 import { parseUnitRef } from "../unit-name";
-import { redactLines, stripAnsi } from "./redact";
+import { isCut, RAW_LINE_CHARS, redactLines } from "./redact";
 import { ContainerGone, DEFAULT_DOCKER_SOCKET, DockerUnavailable, containerLogs, listContainers, type Container } from "./docker";
 
 const DEFAULT_LINES = 200;
 const MAX_LINES = 2000;
-const MAX_LINE_BYTES = 8 * 1024;
 export const MAX_ANSWER_BYTES = 1024 * 1024;
 const MAX_FILTER_CHARS = 200;
 const JOURNAL_TIMEOUT_MS = 4000;
@@ -236,22 +236,17 @@ export function parseTailQuery(q: Record<string, unknown>): { lines: number; fil
   return { lines, filter };
 }
 
-/** Cut a line at 8 kB (UTF-8 safe enough: cut on a char boundary of the JS string). */
-function cutLine(line: string): { text: string; cut: boolean } {
-  if (Buffer.byteLength(line, "utf8") <= MAX_LINE_BYTES) return { text: line, cut: false };
-  let text = line.slice(0, MAX_LINE_BYTES);
-  while (Buffer.byteLength(text, "utf8") > MAX_LINE_BYTES) text = text.slice(0, -64);
-  return { text: `${text} …[line cut]`, cut: true };
-}
-
 /**
  * The last `n` lines of a file, reading only its end (2 MB, or 1 kB per
  * requested line if that is more). `truncated`: the file has older lines.
  */
 export async function tailFile(file: string, n: number): Promise<{ lines: string[]; truncated: boolean }> {
-  const fh = await fs.open(file, "r");
+  // The caller checked the path; a symlink or a pipe put there since is refused.
+  const fh = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const { size } = await fh.stat();
+    const stat = await fh.stat();
+    if (!stat.isFile()) throw new SourceError(404, "Log file is no longer available");
+    const { size } = stat;
     const budget = Math.min(size, Math.max(MAX_ANSWER_BYTES * 2, n * 1024));
     const start = size - budget;
     const buf = Buffer.alloc(budget);
@@ -274,11 +269,10 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   let truncated = truncatedIn;
   let redacted = 0;
   const out: { text: string; red: boolean }[] = [];
-  const cut = raw.map((line) => cutLine(stripAnsi(line)));
-  if (cut.some((c) => c.cut)) truncated = true;
   // Redact first (a filter must never match a secret's value), and all lines
   // together: a private key spans several.
-  const lines = redactLines(cut.map((c) => c.text));
+  const lines = redactLines(raw);
+  if (lines.some(isCut)) truncated = true;
   const matches = keep?.(lines.map((r) => r.text));
   for (const [i, r] of lines.entries()) {
     if (matches && !matches[i]) continue;
@@ -305,14 +299,16 @@ function finish(src: { id: string; label: string; kind: SourceInfo["kind"] }, ra
   };
 }
 
-export async function readSource(cfg: AgentLogConfig, id: string, lines: number, filter: string | undefined, { exec = execFileP }: Deps = {}): Promise<TailResult> {
-  lineFilter(filter); // validate before touching anything
+type RawTail = { src: { id: string; label: string; kind: SourceInfo["kind"] }; raw: string[]; truncated: boolean };
+
+/** The last lines of a configured source as they are: redact them before they go anywhere. */
+export async function readRaw(cfg: AgentLogConfig, id: string, lines: number, { exec = execFileP }: Deps = {}): Promise<RawTail> {
   const file = cfg.files.find((f) => f.id === id);
   if (file) {
     const info = await fileInfo(file);
     if (!info.readable || !info.file) throw new SourceError(409, info.hint ?? "Can't read this file.");
     const t = await tailFile(info.file, lines);
-    return finish(file, t.lines, filter, t.truncated);
+    return { src: file, raw: t.lines, truncated: t.truncated };
   }
   const j = cfg.journal.find((x) => x.id === id);
   if (j) {
@@ -321,7 +317,7 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     const { stdout } = await exec("journalctl", journalArgs(j, lines), { timeout: JOURNAL_TIMEOUT_MS, maxBuffer: 8 * MAX_ANSWER_BYTES });
     const all = stdout.split("\n");
     if (all.length && all[all.length - 1] === "") all.pop();
-    return finish(j, all.slice(-lines), filter, false);
+    return { src: j, raw: all.slice(-lines), truncated: false };
   }
   if (cfg.docker.enabled && id.startsWith("docker_")) {
     let containers: Container[];
@@ -333,9 +329,9 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     const c = containers.find((x) => dockerId(x) === id);
     if (!c) throw new SourceError(404, "container no longer exists");
     try {
-      // One byte over the line cap, so cutLine() below cuts it and adds the marker.
-      const r = await containerLogs(c.id, lines, { socketPath: cfg.docker.socketPath, maxLine: MAX_LINE_BYTES + 1 });
-      return finish({ id, label: c.name, kind: "docker" }, r.lines.map((l) => (l.stream === "stderr" ? `[stderr] ${l.text}` : l.text)), filter, r.truncated);
+      // Over the redactor's raw limit (at most 3 bytes per character), so that it cuts the line and says so.
+      const r = await containerLogs(c.id, lines, { socketPath: cfg.docker.socketPath, maxLine: 3 * RAW_LINE_CHARS + 3 });
+      return { src: { id, label: c.name, kind: "docker" }, raw: r.lines.map((l) => (l.stream === "stderr" ? `[stderr] ${l.text}` : l.text)), truncated: r.truncated };
     } catch (e) {
       if (e instanceof ContainerGone) throw new SourceError(404, "container no longer exists");
       if (e instanceof DockerUnavailable) throw new SourceError(503, e.hint);
@@ -343,4 +339,10 @@ export async function readSource(cfg: AgentLogConfig, id: string, lines: number,
     }
   }
   throw new SourceError(404, "No such log source");
+}
+
+export async function readSource(cfg: AgentLogConfig, id: string, lines: number, filter: string | undefined, deps: Deps = {}): Promise<TailResult> {
+  lineFilter(filter); // validate before touching anything
+  const { src, raw, truncated } = await readRaw(cfg, id, lines, deps);
+  return finish(src, raw, filter, truncated);
 }

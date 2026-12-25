@@ -55,6 +55,7 @@ describe.skipIf(!hasPg)("historical_rollups under TimeZone=Asia/Taipei", () => {
 
     const rows = await rollupStore.range("pi-media", new Date(H0 - HOUR));
     expect(rows).toHaveLength(2); // Hour 1 gap has no row!
+    expect(await rollupStore.latestHours()).toEqual(new Map([["pi-media", new Date(H0 + 2 * HOUR)]]));
     expect(rows[0]).toMatchObject({
       timestamp: new Date(H0).toISOString(),
       samples: 3,

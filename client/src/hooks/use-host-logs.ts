@@ -7,8 +7,11 @@ export interface LogEntry {
   path: string;
   size: number;
   mtime: string;
-  source: "home" | "nginx" | "pm2" | "project";
+  /** journal and docker: the hub's own units and containers, read to 2,000 lines and never as a whole. */
+  source: "home" | "nginx" | "pm2" | "project" | "journal" | "docker";
   large?: boolean;
+  gz?: boolean;
+  unreadable?: string;
 }
 
 /**
@@ -22,6 +25,9 @@ export function useHostLogs(enabled = true) {
     enabled,
   });
 }
+
+/** A file on the hub: it can be searched and downloaded as a whole. */
+export const isLogFile = (log: LogEntry) => log.source !== "journal" && log.source !== "docker";
 
 /** Deep link that opens a log (optionally pre-filtered) in the Logs tab. */
 export function logHref(logId: string, grep?: string): string {

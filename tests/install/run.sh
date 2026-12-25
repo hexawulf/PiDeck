@@ -171,7 +171,14 @@ EOF
   # hostname -I: the LAN address plus whatever $S/addrs holds (a tunnel address that is up).
   stub hostname <<EOF
 #!/usr/bin/env bash
+[ "\${1:-}" = -I ] && [ -n "\${FAKE_NO_HOSTNAME_I:-}" ] && { echo "hostname: invalid option -- 'I'" >&2; exit 64; }
 case "\${1:-}" in -I) echo "\${FAKE_LAN_IP:-10.20.30.10} fd00::10 \$(cat "$S/addrs" 2>/dev/null)" ;; -s) echo "Agent-Box" ;; *) echo agent-box ;; esac
+EOF
+  stub ip <<EOF
+#!/usr/bin/env bash
+[ "\$*" = "-o addr show scope global" ] || exit 1
+echo "2: eth0    inet 10.20.30.11/24 brd 10.20.30.255 scope global eth0"
+echo "2: eth0    inet6 fd00::11/64 scope global"
 EOF
   # uname -m: the real machine unless $S/arch says otherwise (x86_64 runs on a Pi).
   stub uname <<EOF
@@ -185,7 +192,7 @@ EOF
 # its non-interactive paths (an interactive /dev/tty prompt would hang here).
 inst() { (cd "$APP" && setsid env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="$W/tmp" TERM=dumb \
   PIDECK_ETC_DIR="$W/etc" PIDECK_TEST_STATE="$W/state" FAKE_UID="${FAKE_UID:-1000}" \
-  FAKE_LAN_IP="${FAKE_LAN_IP:-}" \
+  FAKE_LAN_IP="${FAKE_LAN_IP:-}" FAKE_NO_HOSTNAME_I="${FAKE_NO_HOSTNAME_I:-}" \
   PIDECK_ADD_HOST_TOKEN="${PIDECK_ADD_HOST_TOKEN:-}" PIDECK_CHECK_LOGIN_FILE="${PIDECK_CHECK_LOGIN_FILE:-}" \
   PIDECK_DB_NAME="${PIDECK_DB_NAME:-}" PIDECK_DB_USER="${PIDECK_DB_USER:-}" \
   "$APP/scripts/install.sh" "$@" </dev/null > "$W/out" 2>&1); }
@@ -672,6 +679,11 @@ if PIDECK_DB_NAME="pideck'; DROP TABLE users;--" inst "${STD[@]}"; then bad "bad
 check "says invalid PIDECK_DB_NAME and never runs psql" bash -c "grep -q 'invalid PIDECK_DB_NAME' '$W/out' && ! grep -q psql '$W/state/calls' 2>/dev/null"
 if PIDECK_DB_USER="1bad-user" inst "${STD[@]}"; then bad "bad DB_USER accepted"; else ok "rejects invalid PIDECK_DB_USER"; fi
 check "says invalid PIDECK_DB_USER and never runs psql" bash -c "grep -q 'invalid PIDECK_DB_USER' '$W/out' && ! grep -q psql '$W/state/calls' 2>/dev/null"
+cleanup
+
+new_sandbox "--agent on a system whose hostname has no -I (Arch): the address comes from ip"
+FAKE_NO_HOSTNAME_I=1 inst --agent --yes --dry-run || bad "dry run failed without hostname -I"
+check "finds and checks the address" bash -c "grep -q 'bind address 10.20.30.11 is up' '$W/out' && grep -q 'read-only agent on 10.20.30.11:5016' '$W/out'"
 cleanup
 
 new_sandbox "--agent refuses auto-binding to a public IPv4 without --agent-bind (INFRA-005)"
