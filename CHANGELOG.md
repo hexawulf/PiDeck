@@ -4,6 +4,10 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-25
+
+Workstations: hosts for which being switched off is normal.
+
 ### Added
 - Workstations: list hosts that are switched off now and then in `PIDECK_WORKSTATIONS`. Offline is normal for them: no "offline" alert, not counted as a problem, and the Fleet page and the host's own pages show "Offline since …" with the time that has passed.
 
