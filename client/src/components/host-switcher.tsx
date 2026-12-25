@@ -1,4 +1,5 @@
 import type { HostSummary } from "@/hosts/HostProvider";
+import { isAway } from "@/hosts/fleet-view";
 import { formatLastSeen, remoteTabs } from "@/hosts/host-path";
 
 /** `g h` and the palette open the host list through this window event. */
@@ -13,6 +14,7 @@ export function hostStatusText(h: HostSummary, hubVersion?: string | null): stri
     case "online":
       return needsAgentUpdate(h) ? "online — update the agent for history" : "online";
     case "offline":
+      if (isAway(h)) return "off — normal for a workstation";
       return `offline, last seen ${formatLastSeen(h.lastSeen)}`;
     case "auth-error":
       return "can't authenticate — check its token";

@@ -31,7 +31,7 @@ const counters = (n: number, over: Partial<RawCounters> = {}): RawCounters => ({
 
 type Fleet = Record<string, "good" | "old" | "badtoken" | "down" | "slow" | "sluggish">;
 
-function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), latest = new Map<string, HistoryPoint>(), agentTimeoutMs = 40, timeouts = {} as Record<string, number>, pushAlertState = undefined as ((open: Alert[], labelOf: (id: string) => string) => Promise<unknown>) | undefined } = {}) {
+function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), latest = new Map<string, HistoryPoint>(), agentTimeoutMs = 40, timeouts = {} as Record<string, number>, workstations = [] as string[], latestHours = new Map<string, Date>(), pushAlertState = undefined as ((open: Alert[], labelOf: (id: string) => string) => Promise<unknown>) | undefined } = {}) {
   let clock = T0;
   let tickNo = 0;
   const agentTemp: Record<string, number> = {};
@@ -55,7 +55,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
     }
     return new Response("", { status: 404 });
   });
-  const hosts = Object.keys(fleet).map((id) => ({ id, label: id.toUpperCase(), url: `http://${id}:5016`, token: TOKEN, ...(timeouts[id] ? { timeoutMs: timeouts[id] } : {}) }));
+  const hosts = Object.keys(fleet).map((id) => ({ id, label: id.toUpperCase(), url: `http://${id}:5016`, token: TOKEN, ...(timeouts[id] ? { timeoutMs: timeouts[id] } : {}), ...(workstations.includes(id) ? { workstation: true } : {}) }));
   const hostHub = createHostHub({ hosts, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, infoTimeoutMs: agentTimeoutMs, sampleTimeoutMs: agentTimeoutMs, cacheMs: 0 });
   const alerts = createAlertManager({ store, now: () => new Date(clock) });
   const rows: HistoryPoint[] = [];
@@ -71,6 +71,7 @@ function setup(fleet: Fleet, { offlineMinutes = 5, store = memoryAlertStore(), l
   const tick = createSampleTick({
     runtime: { hostHub, alerts, lastSample, historyHours: 24, offlineMinutes, serviceMinutes: 3, lastServices },
     history,
+    rollups: { rollupSince: async () => {}, backfill: async () => {}, prune: async () => {}, latestHours: async () => latestHours },
     readLocal: async () => counters(tickNo, { temperature: agentTemp.local ?? 45, diskUsage: localDisk.value, ...withSvc("local") }),
     withLock: async (fn) => (lock.held ? (await fn(), true) : false),
     isReady: () => true,
@@ -319,6 +320,50 @@ describe("hub sampler: alerts per host", () => {
     expect(s.logger.info).toHaveBeenCalledWith(expect.stringContaining('host "retired": no longer configured'));
     await s.run(1); // only once: nothing left to resolve, nothing logged again
     expect(s.logger.info.mock.calls.filter((c) => String(c[0]).includes("no longer configured"))).toHaveLength(2);
+  });
+
+  it("a workstation (PIDECK_WORKSTATIONS) that is off opens no offline alert, others still do; the clock keeps its last-seen time", async () => {
+    const fleet: Fleet = { desk: "good", vps: "good" };
+    const s = setup(fleet, { workstations: ["desk"] });
+    await s.run(2);
+    const lastUp = s.clock() - MIN;
+    fleet.desk = "down";
+    fleet.vps = "down";
+    await s.run(30);
+    expect(open(s).map((a) => [a.hostId, a.type])).toEqual([["vps", "offline"]]);
+    expect(s.hostHub.lastSeenAt("desk")).toBe(lastUp);
+    expect(s.hostHub.snapshot().find((h) => h.id === "desk")).toMatchObject({ status: "offline", workstation: true });
+    expect(s.hostHub.snapshot().find((h) => h.id === "vps")).not.toHaveProperty("workstation");
+    fleet.desk = "good";
+    await s.run(2);
+    expect(s.hostHub.snapshot().find((h) => h.id === "desk")).toMatchObject({ status: "online", workstation: true });
+  });
+
+  it("a workstation that does not answer in time is not logged as skipped every minute", async () => {
+    const s = setup({ desk: "slow" }, { workstations: ["desk"], agentTimeoutMs: 1000 });
+    await s.run(2);
+    expect(s.logger.warn).not.toHaveBeenCalled();
+    expect(open(s)).toEqual([]);
+  });
+
+  it("an offline alert from before the host was listed as a workstation resolves", async () => {
+    const store = memoryAlertStore();
+    const before = setup({ desk: "down" }, { store });
+    await before.run(7);
+    expect(open(before, "offline")).toHaveLength(1);
+    const after = setup({ desk: "down" }, { store, workstations: ["desk"] });
+    await after.run(2);
+    expect(open(after)).toEqual([]);
+  });
+
+  it("after a hub restart: last seen comes from the rollups only when the raw history has nothing", async () => {
+    const hour = new Date(T0 - 72 * 3_600_000);
+    const row = { hostId: "nas", timestamp: new Date(T0 - 10 * MIN).toISOString() } as HistoryPoint;
+    const s = setup({ desk: "down", nas: "down", never: "down" }, { latest: new Map([["nas", row]]), latestHours: new Map([["desk", hour], ["nas", hour]]) });
+    await s.run(1);
+    expect(s.hostHub.lastSeenAt("desk")).toBe(hour.getTime() + 3_600_000);
+    expect(s.hostHub.lastSeenAt("nas")).toBe(T0 - 10 * MIN);
+    expect(s.hostHub.lastSeenAt("never")).toBeNull();
   });
 
   it("local host: temperature only (never 'offline')", async () => {

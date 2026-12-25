@@ -4,6 +4,12 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Workstations: list hosts that are switched off now and then in `PIDECK_WORKSTATIONS`. Offline is normal for them: no "offline" alert, not counted as a problem, and the Fleet page and the host's own pages show "Offline since …" with the time that has passed.
+
+### Fixed
+- Installer: `--agent` works on systems whose `hostname` has no `-I` option, such as Arch Linux. It said that the bind address was not an address of the host.
+
 ## [4.1.0] - 2026-12-24
 
 Search and download whole logs, look back at a year of alerts, and see who did what.

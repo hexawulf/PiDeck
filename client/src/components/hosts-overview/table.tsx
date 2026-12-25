@@ -5,8 +5,9 @@ import { Link } from "wouter";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hostHref, formatLastSeen } from "@/hosts/host-path";
-import { tileState } from "@/hosts/fleet-view";
+import { isAway, tileState } from "@/hosts/fleet-view";
 import { StateIcon } from "@/components/status";
+import { OfflineSince } from "@/components/offline-since";
 import { serviceChip } from "@/components/hosts-overview/tile";
 import { formatRate } from "@/lib/format";
 import { pct, type HostTile } from "@/hosts/overview";
@@ -49,7 +50,7 @@ export function HostsTable({ rows, generatedAt }: { rows: { h: HostTile; attenti
                 <td className="px-3 py-2">
                   <span className="inline-flex items-center gap-1.5">
                     <StateIcon state={state} />
-                    <span className="text-xs text-pi-text-muted">{state}</span>
+                    <span className="text-xs text-pi-text-muted">{state === "away" ? "off" : state}</span>
                   </span>
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{s ? pct(s.cpu) : "—"}</td>
@@ -74,7 +75,7 @@ export function HostsTable({ rows, generatedAt }: { rows: { h: HostTile; attenti
                   )}
                 </td>
                 <td className={cn("px-3 py-2 text-xs", stale ? "font-medium text-pi-warning" : "text-pi-text-muted")}>
-                  {h.status === "offline" ? `offline · ${formatLastSeen(h.lastSeen)}` : h.local ? "sampled by the hub" : formatLastSeen(h.lastSeen)}
+                  {isAway(h) ? <OfflineSince lastSeen={h.lastSeen} /> : h.status === "offline" ? `offline · ${formatLastSeen(h.lastSeen)}` : h.local ? "sampled by the hub" : formatLastSeen(h.lastSeen)}
                   {stale && h.status === "online" ? " · stale" : ""}
                 </td>
               </tr>

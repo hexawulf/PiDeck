@@ -8,12 +8,13 @@ import { alertText } from "@/hooks/use-alerts";
 import { hostHref, formatLastSeen } from "@/hosts/host-path";
 import { hostStatusText, needsAgentUpdate } from "@/components/host-switcher";
 import { StateIcon } from "@/components/status";
+import { OfflineSince } from "@/components/offline-since";
 import { CardMenu } from "@/components/hosts-overview/card-menu";
 import { HostHeatmap } from "@/components/hosts-overview/heatmap";
 import { formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/widgets/Sparkline";
-import { alertHref, sampleIsStale, tileState } from "@/hosts/fleet-view";
+import { alertHref, isAway, sampleIsStale, tileState } from "@/hosts/fleet-view";
 import { pct, type HostTile } from "@/hosts/overview";
 
 export function Stat({ label, value }: { label: string; value: string }) {
@@ -121,6 +122,7 @@ export function Tile({ h, hubVersion, generatedAt }: { h: HostTile; hubVersion: 
         {s && reachable && s.rxKBs !== null && s.txKBs !== null && (
           <p className="mt-2 text-xs text-pi-text-muted tabular-nums">↓ {formatRate(s.rxKBs)} · ↑ {formatRate(s.txKBs)}</p>
         )}
+        {isAway(h) && <p className="mt-3 text-sm text-pi-text"><OfflineSince lastSeen={h.lastSeen} /></p>}
         {h.status !== "offline" && (
           <p className="mt-3 text-xs text-pi-text-muted">
             {h.local ? "Sampled by the hub" : `Last seen ${formatLastSeen(h.lastSeen)}`}

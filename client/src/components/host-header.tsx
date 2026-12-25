@@ -6,9 +6,10 @@ import { AlertTriangle } from "lucide-react";
 import { useHost, useHostSummary } from "@/hosts/HostProvider";
 import { useOverview } from "@/hosts/overview";
 import { useSystemInfo } from "@/hooks/use-system-info";
-import { sampleIsStale, tileState, type HostState } from "@/hosts/fleet-view";
+import { isAway, sampleIsStale, tileState, type HostState } from "@/hosts/fleet-view";
 import { useNow } from "@/hooks/use-now";
 import { StateBadge } from "@/components/status";
+import { OfflineSince } from "@/components/offline-since";
 import { compactUptime } from "@/lib/format";
 
 /** "12 s", "3 min", "2 h" between two ISO timestamps. */
@@ -29,12 +30,13 @@ export function hhmmss(iso: string): string {
 /** Open (not quiet-suppressed) problems of one overview tile, as plain strings. */
 export function hostProblems(tile: {
   status: string;
+  workstation?: boolean | undefined;
   alerts: readonly { resolvedAt: string | null; suppressed?: boolean | undefined; type?: string; message: string }[];
   sample: { at: string } | null;
   servicesSummary?: { failed: string[]; down: string[] } | null | undefined;
   quietUntil?: string | null | undefined;
 } | undefined, generatedAt: string): string[] {
-  if (!tile) return [];
+  if (!tile || isAway(tile)) return []; // a workstation that is off has no problems
   const problems: string[] = [];
   const open = tile.alerts.filter((a) => !a.resolvedAt && !a.suppressed);
   const alerted = new Set(open.map((a) => a.type));
@@ -79,7 +81,7 @@ export function HostHeader() {
     : !summary || summary.status === "online"
       ? null
       : summary.status === "offline"
-        ? "offline"
+        ? isAway(summary) ? "away" : "offline"
         : "attention";
   const problems = hostProblems(tile, genAt);
   const os = systemInfo.data?.os ?? summary?.platform?.os ?? undefined;
@@ -103,7 +105,7 @@ export function HostHeader() {
           </span>
         )}
         <span className="text-sm text-pi-text-muted" data-testid="host-header-sample">
-          {tile?.sample ? <SampleAge at={tile.sample.at} generatedAt={genAt} receivedAt={overview.dataUpdatedAt} /> : tile ? "No sample" : null}
+          {tile && isAway(tile) ? <OfflineSince lastSeen={tile.lastSeen} /> : tile?.sample ? <SampleAge at={tile.sample.at} generatedAt={genAt} receivedAt={overview.dataUpdatedAt} /> : tile ? "No sample" : null}
         </span>
       </div>
       {/* the page's own actions (the dashboard's Edit layout), so they need no row of their own */}

@@ -73,6 +73,18 @@ describe("parseHosts", () => {
   });
 });
 
+describe("PIDECK_WORKSTATIONS", () => {
+  it("marks the listed hosts only; an unknown id is a warning", () => {
+    const w = vi.fn();
+    const hosts = parseHosts({
+      PIDECK_HOSTS: "desk=http://h:1,nas=http://h:2", PIDECK_HOST_TOKEN_DESK: TOKEN, PIDECK_HOST_TOKEN_NAS: TOKEN,
+      PIDECK_WORKSTATIONS: " desk, ,gone",
+    }, w);
+    expect(hosts.map((h) => [h.id, h.workstation])).toEqual([["desk", true], ["nas", undefined]]);
+    expect(w.mock.calls).toEqual([['[config] PIDECK_WORKSTATIONS: no host "gone"']]);
+  });
+});
+
 describe("GET /api/hosts (list)", () => {
   it("lists the hub as local first, then each agent's status", async () => {
     const { h } = hub(async () => json({ version: "2.4.1", hostname: "pi-media" }));

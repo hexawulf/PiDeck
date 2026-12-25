@@ -26,6 +26,12 @@ describe("fleet overview helpers", () => {
     expect(filterAndSortHosts(hosts, "healthy").map((h) => h.id)).toEqual(["healthy"]);
     expect(filterAndSortHosts(hosts, "attention").map((h) => h.id)).toEqual(["warning", "auth"]);
     expect(filterAndSortHosts(hosts, "offline").map((h) => h.id)).toEqual(["offline"]);
+    const fleet = [{ id: "desk", status: "offline" as const, workstation: true, attention: false }, ...hosts];
+    expect(filterAndSortHosts(fleet, "all").map((h) => h.id)).toEqual(["offline", "warning", "auth", "healthy", "desk"]);
+    expect(filterAndSortHosts(fleet, "offline").map((h) => h.id)).toEqual(["offline"]);
+    expect(filterAndSortHosts(fleet, "healthy").map((h) => h.id)).toEqual(["healthy"]);
+    expect(filterAndSortHosts(fleet, "away").map((h) => h.id)).toEqual(["desk"]);
+    expect(hostNeedsAttention({ status: "offline", workstation: true, alertCount: 1, sampleStale: false, servicesNeedAttention: false })).toBe(false);
     expect(hostNeedsAttention({ status: "online", alertCount: 1, sampleStale: false, servicesNeedAttention: false })).toBe(true);
   });
 });

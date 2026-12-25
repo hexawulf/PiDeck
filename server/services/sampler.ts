@@ -26,6 +26,7 @@ import type { SampleOutcome } from "../hosts";
 import { isRawCounters, ratesBetween, readCounters, type RawCounters } from "./counters";
 import { historyStore, utcCutoff, type HistoryPoint, type HistoryStore } from "./history";
 import { noopRollupStore, rollupStore, type RollupStore } from "./rollups";
+import { seedLastSeen } from "./last-seen";
 import { diskMessage, diskVerdict, offlineMessage, serviceAlertType, serviceMessage, temperatureMessage, temperatureVerdict, type Alert } from "./alerts";
 import { notifyTick } from "./notifications";
 import { errorText } from "./log-sanitize";
@@ -139,7 +140,7 @@ const MAX_LISTED_SERVICES = 100;
 export type TickDeps = {
   runtime?: Pick<HubRuntime, "hostHub" | "alerts" | "lastSample" | "historyHours" | "offlineMinutes"> & Partial<Pick<HubRuntime, "serviceMinutes" | "lastServices" | "rollupDays" | "alertDays">>;
   history?: Pick<HistoryStore, "insert" | "prune" | "latestPerHost">;
-  rollups?: Pick<RollupStore, "rollupSince" | "backfill" | "prune">;
+  rollups?: Pick<RollupStore, "rollupSince" | "backfill" | "prune"> & Partial<Pick<RollupStore, "latestHours">>;
   readLocal?: () => Promise<RawCounters>;
   withLock?: (fn: () => Promise<void>) => Promise<boolean>;
   isReady?: () => boolean;
@@ -172,6 +173,7 @@ export function createSampleTick({
   pushAlertState = process.env.NODE_ENV === "test" ? async () => [] : notifyTick,
 }: TickDeps = {}) {
   const { hostHub, alerts, lastSample } = runtime;
+  const workstations = new Set(hostHub.entries().filter((h) => h.workstation).map((h) => h.id));
   const prev = new Map<string, RawCounters>();
   const failingSince = new Map<string, number>(); // first failed poll of the current streak
   const hotStreak = new Map<string, number>(); // host → samples in a row above the temperature threshold
@@ -221,9 +223,9 @@ export function createSampleTick({
     if (p.id === "local") return;
     // Offline: unreachable for longer than PIDECK_OFFLINE_ALERT_MINUTES. A wrong
     // token, a bad answer or an old agent is *not* offline (it has its own
-    // status). After a restart nothing is known about the past, so the clock
-    // starts at the first failed poll: no alert before a full N minutes.
-    if (p.outcome === "offline" || p.outcome === "timeout") {
+    // status). After a restart the clock starts at the first failed poll: no
+    // alert before a full N minutes. A workstation may be off: `false` for it.
+    if ((p.outcome === "offline" || p.outcome === "timeout") && !workstations.has(p.id)) {
       const since = failingSince.get(p.id) ?? t;
       failingSince.set(p.id, since);
       const overdue = t - since >= runtime.offlineMinutes * 60_000 - OFFLINE_SLACK_MS;
@@ -292,7 +294,7 @@ export function createSampleTick({
         await alerts.evaluate(a.hostId, a.type, false, { severity: a.severity, message: "" });
         logger.info(`[sampler] resolved "${a.type}" alert of host "${a.hostId.slice(0, 32)}": no longer configured`);
       }
-      for (const [id, p] of await history.latestPerHost()) hostHub.seedLastSeen(id, Date.parse(p.timestamp));
+      await seedLastSeen(hostHub, history, rollups, now());
       seeded = true;
     }
 
@@ -308,7 +310,7 @@ export function createSampleTick({
       undefined,
     );
     const polls = ids.map((id) => settled.get(id) ?? ({ id, outcome: "timeout", counters: null } as Poll));
-    const slow = polls.filter((p) => p.outcome === "timeout").map((p) => p.id);
+    const slow = polls.filter((p) => p.outcome === "timeout" && !workstations.has(p.id)).map((p) => p.id);
     if (slow.length) logger.warn(`[sampler] skipped (no answer in time): ${slow.map((id) => `${id} (${timeoutOf(id) / 1000} s)`).join(", ")}`);
 
     const t = now();

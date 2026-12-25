@@ -116,7 +116,7 @@ export function FleetHomeMock({ dir }: { dir: DirectionId }) {
         const chip = serviceChip(h.servicesSummary);
         const stale = h.status === "online" && sampleIsStale(h.sample?.at, q.data?.generatedAt ?? "");
         const attention = hostNeedsAttention({
-          status: h.status, alertCount: h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample),
+          status: h.status, workstation: h.workstation, alertCount: h.alerts.length, sampleStale: stale || (h.status === "online" && !h.sample),
           servicesNeedAttention: chip?.tone === "warn" || chip?.tone === "fail",
         });
         return { h, attention, chip };
@@ -125,7 +125,7 @@ export function FleetHomeMock({ dir }: { dir: DirectionId }) {
   );
   const ordered = useMemo(() => filterAndSortHosts(rows.map((r) => ({ ...r.h, attention: r.attention })), filter), [rows, filter]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.h.id, r])), [rows]);
-  const problems = rows.filter((r) => r.attention || r.h.status === "offline");
+  const problems = rows.filter((r) => r.attention);
   if (q.isPending) return <p className="p-4 text-sm text-pi-text-muted">Loading demo fleet…</p>;
   return (
     <div className="space-y-4 p-4">

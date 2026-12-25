@@ -24,6 +24,8 @@ export const hostSummarySchema = z.strictObject({
     logs: z.optional(z.boolean()),
     /** The agent serves /api/services (2.8+): the Services card; older agents show "update the agent". */
     services: z.optional(z.boolean()),
+    /** Switched off now and then (PIDECK_WORKSTATIONS): offline is normal. */
+    workstation: z.optional(z.boolean()),
     /** Synthetic fixture agent (PIDECK_AGENT_FIXTURE). */
     fixture: z.optional(z.boolean()),
     /** Protocol and individual read-only capabilities (absent on older hubs). */
