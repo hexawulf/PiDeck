@@ -54,7 +54,7 @@ To see everything:
 
 | Tag | What it is |
 |---|---|
-| `4.1.0`, `4.1` | The current release. Pin this in production. |
+| `4.2.0`, `4.2` | The current release. Pin this in production. |
 | `latest` | Always the newest release. |
 
 Every tag is a multi-arch image for **`linux/amd64`** and **`linux/arm64`** (Raspberry Pi 4/5 with a 64-bit OS).
@@ -99,7 +99,7 @@ Save this as `compose.yaml`:
 ```yaml
 services:
   hub:
-    image: 0xwulf/pideck:4.1.0
+    image: 0xwulf/pideck:4.2.0
     environment:
       NODE_ENV: production
       PORT: "5006"
@@ -201,7 +201,7 @@ servers and Synology NAS: [INSTALL.md](https://github.com/hexawulf/PiDeck/blob/m
   an SBOM, build provenance and a GitHub attestation. Check the image before you run it:
 
 ```sh
-gh attestation verify oci://index.docker.io/0xwulf/pideck:4.1.0 --repo hexawulf/PiDeck
+gh attestation verify oci://index.docker.io/0xwulf/pideck:4.2.0 --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](https://github.com/hexawulf/PiDeck/blob/main/SECURITY.md).

@@ -11,7 +11,7 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 [![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 4.1.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+**Current version: 4.2.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
 | Light | Dark |
 |---|---|
@@ -108,7 +108,7 @@ Only the hub has a login and a database. Agents answer a fixed list of read-only
 Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-gh attestation verify pideck-v4.1.0.tar.gz --repo hexawulf/PiDeck
+gh attestation verify pideck-v4.2.0.tar.gz --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)
