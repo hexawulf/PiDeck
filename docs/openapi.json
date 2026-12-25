@@ -389,6 +389,9 @@
                       "fixture": {
                         "type": "boolean"
                       },
+                      "workstation": {
+                        "type": "boolean"
+                      },
                       "protocolVersion": {
                         "nullable": true,
                         "type": "number"
@@ -532,6 +535,9 @@
                             "type": "boolean"
                           },
                           "fixture": {
+                            "type": "boolean"
+                          },
+                          "workstation": {
                             "type": "boolean"
                           },
                           "protocolVersion": {

@@ -189,8 +189,8 @@ export function hubBind(env: NodeJS.ProcessEnv = process.env): string | { error:
   return bind;
 }
 
-/** `timeoutMs`: PIDECK_HOST_TIMEOUT_<ID> (2.6.1), else the hub's default (5 s). */
-export type HostEntry = { id: string; label: string; url: string; token: string; timeoutMs?: number };
+/** `timeoutMs`: PIDECK_HOST_TIMEOUT_<ID> (2.6.1), else the hub's default (5 s). `workstation`: PIDECK_WORKSTATIONS, offline is normal. */
+export type HostEntry = { id: string; label: string; url: string; token: string; timeoutMs?: number; workstation?: boolean };
 
 /** PIDECK_HOST_TOKEN_<ID>: the id upper-cased, "-" → "_". */
 export const hostTokenKey = (id: string) => `PIDECK_HOST_TOKEN_${id.toUpperCase().replace(/-/g, "_")}`;
@@ -222,7 +222,7 @@ function pairs(value: string | undefined, name: string, warn: (m: string) => voi
 
 /**
  * The hub's remote hosts: PIDECK_HOSTS=id=url,… plus PIDECK_HOST_TOKEN_<ID>
- * and optional PIDECK_HOST_LABELS=id=Label,…. Strict: ids are
+ * and optional PIDECK_HOST_LABELS=id=Label,… and PIDECK_WORKSTATIONS=id,…. Strict: ids are
  * [a-z0-9-]{1,32} ("local" is the hub itself), URLs are plain
  * http(s)://host[:port] (no credentials, path, query or fragment), a host
  * without a usable token is skipped. Bad entries are skipped with a warning
@@ -271,6 +271,11 @@ export function parseHosts(
     const host = hosts.find((h) => h.id === id);
     if (!host) warn(`[config] PIDECK_HOST_LABELS: no host "${id.slice(0, 40)}"`);
     else if (label) host.label = label.slice(0, 64);
+  }
+  for (const id of (env.PIDECK_WORKSTATIONS || "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    const host = hosts.find((h) => h.id === id);
+    if (host) host.workstation = true;
+    else warn(`[config] PIDECK_WORKSTATIONS: no host "${id.slice(0, 40)}"`);
   }
   return hosts;
 }

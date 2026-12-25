@@ -482,6 +482,21 @@ Bandwidth charts too. An agent unreachable for `PIDECK_OFFLINE_ALERT_MINUTES`
 (5) raises an "offline" alert and a toast naming the host; a wrong token does
 not. Update agents **before** the hub, so they serve `/api/agent/sample`.
 
+### Workstations
+
+A desktop or laptop is switched off now and then, and that is no problem. List
+its id in the hub's `.env` and restart the hub:
+
+```
+PIDECK_WORKSTATIONS=node2
+```
+
+While such a host is off, no "offline" alert opens and it does not count as
+offline or as a problem. Its card, table row and pages show "Offline since …"
+with the time that has passed. Everything else works as for any other host.
+After a hub restart the start time comes from the stored history; for a host
+that was off for longer than `PIDECK_HISTORY_HOURS`, it is exact to the hour.
+
 ### Rotate a token
 
 On the agent: `./scripts/install.sh --agent --rotate-token`. This prints a

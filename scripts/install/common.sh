@@ -35,6 +35,11 @@ qrun() {
 # as run, but with sudo (and listed in the sudo plan)
 srun() { local what="$1"; shift; run "$what" sudo "$@"; }
 
+# This host's addresses on one line. inetutils' hostname (Arch) has no -I: ask ip then.
+host_ips() {
+  hostname -I 2>/dev/null || ip -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); printf "%s ", $4} END {print ""}'
+}
+
 confirm() { # confirm "question" default(y|n)
   local q="$1" def="${2:-y}" ans
   if [ "$YES" = 1 ]; then [ "$def" = y ]; return; fi

@@ -38,6 +38,9 @@ describe("hostProblems", () => {
       "offline (no answer from the agent)",
     ]);
   });
+  it("a workstation that is off has no problems", () => {
+    expect(hostProblems({ ...base, status: "offline", workstation: true, sample: null, alerts: [{ resolvedAt: null, message: "Disk usage above 90%" }] }, GEN)).toEqual([]);
+  });
   it("failed service only (host otherwise healthy) is a problem", () => {
     expect(hostProblems({ ...base, servicesSummary: { listed: 3, ok: 2, failed: ["nginx"], down: [] } }, GEN)).toEqual([
       "service failed: nginx",

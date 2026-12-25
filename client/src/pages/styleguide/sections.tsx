@@ -94,6 +94,7 @@ export function ComponentsSection() {
           <StatusPill state="healthy" />
           <StatusPill state="attention" />
           <StatusPill state="offline" />
+          <StatusPill state="away" />
           <Chip tone="ok"><Check className="h-3 w-3" aria-hidden /> 4/4 services</Chip>
           <Chip tone="warn"><AlertTriangle className="h-3 w-3" aria-hidden /> 1 down</Chip>
           <Chip tone="fail"><ShieldAlert className="h-3 w-3" aria-hidden /> 1 failed</Chip>

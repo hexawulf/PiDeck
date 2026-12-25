@@ -33,10 +33,10 @@ is_private_ipv4() {
 }
 lan_ip() {
   local a
-  for a in $(hostname -I 2>/dev/null); do
+  for a in $(host_ips); do
     is_private_ipv4 "$a" && { printf '%s\n' "$a"; return 0; }
   done
-  hostname -I 2>/dev/null | awk '{print $1}'
+  host_ips | awk '{print $1}'
 }
 # A host id for the hub: this host's short name, lower-case, [a-z0-9-]{1,32}.
 suggest_host_id() {
@@ -283,7 +283,7 @@ prebuilt_check() {
 bind_check() {
   case "$AGENT_BIND" in 127.0.0.1|::1|0.0.0.0|::) return 0 ;; esac
   local a
-  for a in $(hostname -I 2>/dev/null); do [ "$a" = "$AGENT_BIND" ] && { ok "bind address $AGENT_BIND is up on this host"; return 0; }; done
+  for a in $(host_ips); do [ "$a" = "$AGENT_BIND" ] && { ok "bind address $AGENT_BIND is up on this host"; return 0; }; done
   local hint="bring its interface up first"
   [ -n "$AGENT_AFTER" ] && hint="start $AGENT_AFTER first (sudo systemctl enable --now $AGENT_AFTER)"
   if [ "$DRY_RUN" = 1 ]; then warn "$AGENT_BIND is not an address of this host yet: $hint"; return 0; fi

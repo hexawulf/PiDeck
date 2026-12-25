@@ -228,7 +228,7 @@ const hostSummarySchema = z.object({
   status: z.enum(["online", "offline", "auth-error", "version-mismatch"]),
   version: strOrNull, lastSeen: strOrNull,
   history: z.enum(["unknown", "ok", "unsupported"]), logs: z.boolean(), services: z.boolean(),
-  fixture: z.optional(z.boolean()), protocolVersion: numOrNull,
+  fixture: z.optional(z.boolean()), workstation: z.optional(z.boolean()), protocolVersion: numOrNull,
   capabilities: z.object({ sample: z.boolean(), logs: z.boolean(), services: z.boolean(), paths: z.boolean() }),
   platform: z.object({ os: strOrNull, kernel: strOrNull, architecture: strOrNull }),
 });
