@@ -9,6 +9,7 @@ All notable changes to PiDeck will be documented in this file.
 
 ### Fixed
 - Installer: `--agent` works on systems whose `hostname` has no `-I` option, such as Arch Linux. It said that the bind address was not an address of the host.
+- Search engines: the canonical link of every page names `pideck.dev`, also on a self-hosted install. Since 3.1.0 a public install named its own address, and so competed with the official site in search results.
 
 ## [4.1.0] - 2026-12-24
 

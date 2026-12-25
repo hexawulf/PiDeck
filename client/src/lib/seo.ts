@@ -4,6 +4,13 @@
  * change; otherwise Google sees the landing-page canonical on every URL.
  */
 
+/**
+ * The official site, as in the static canonical of client/index.html. Self-hosted
+ * installs point here too, so a public install does not compete with pideck.dev
+ * in search results.
+ */
+const SITE_ORIGIN = "https://pideck.dev";
+
 /** Routes that must not appear in search results (the sign-in page, the 4.0 styleguide mockups). */
 const NOINDEX_PATHS = new Set(["/login", "/demo/styleguide"]);
 
@@ -12,8 +19,8 @@ export function isNoindexPath(pathname: string): boolean {
   return NOINDEX_PATHS.has(normalized);
 }
 
-export function canonicalHref(origin: string, pathname: string): string {
-  return origin + pathname;
+export function canonicalHref(pathname: string): string {
+  return SITE_ORIGIN + pathname;
 }
 
 /** Minimal DOM surface used by applyRouteSeo (lets unit tests run without a browser). */
@@ -23,7 +30,7 @@ export interface SeoDocument {
   createElement(tag: string): { setAttribute(name: string, value: string): void };
 }
 
-export function applyRouteSeo(doc: SeoDocument, loc: { origin: string; pathname: string }): void {
+export function applyRouteSeo(doc: SeoDocument, pathname: string): void {
   let canonical = doc.querySelector('link[rel="canonical"]');
   if (!canonical) {
     const el = doc.createElement("link");
@@ -31,10 +38,10 @@ export function applyRouteSeo(doc: SeoDocument, loc: { origin: string; pathname:
     doc.head.appendChild(el);
     canonical = doc.querySelector('link[rel="canonical"]');
   }
-  canonical?.setAttribute("href", canonicalHref(loc.origin, loc.pathname));
+  canonical?.setAttribute("href", canonicalHref(pathname));
 
   const robots = doc.querySelector('meta[name="robots"]');
-  if (isNoindexPath(loc.pathname)) {
+  if (isNoindexPath(pathname)) {
     if (robots) {
       robots.setAttribute("content", "noindex");
     } else {
