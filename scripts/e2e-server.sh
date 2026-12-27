@@ -49,7 +49,6 @@ chmod 700 "$ROOT/.e2e"
 cd "$ROOT"
 
 DB_ENV=()
-if [ -n "${PIDECK_TEST_PG_URL:-}" ]; then
   DB_URL="$(node -e 'const u=new URL(process.argv[1]); u.pathname="/pideck_e2e"; console.log(u.toString())' "$PIDECK_TEST_PG_URL")"
   node -e '
 const pg = require("pg");
@@ -85,7 +84,6 @@ const pg = require("pg");
     "SESSION_SECRET=e2e-session-secret-test-only-0123456789abcdef"
     "PIDECK_LOGS_DIR=$LOGDIR"
   )
-fi
 
 npx vite build --outDir "$OUT/public" --emptyOutDir >>"$LOG" 2>&1
 # S4: precompressed .gz/.br copies of the assets, served by server/static.ts.
