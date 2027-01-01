@@ -2,7 +2,8 @@
 
 PiDeck installs with one script on Ubuntu or Debian, on a Raspberry Pi
 (arm64) or a regular amd64 server. The script is idempotent: running it again
-only fills in what is missing, and `--update` pulls, rebuilds and restarts.
+only fills in what is missing, and `--update` goes to the newest signed release,
+rebuilds and restarts.
 
 - [Quick start](#quick-start)
 - [Docker (Compose & Demo Stack)](#docker)
@@ -30,7 +31,23 @@ cd PiDeck
 ./scripts/install.sh              # 2. install (asks before each choice)
 ```
 
-At the end it prints the URL, the service status command and the log paths.
+To install a release whose signature you checked, clone without a checkout and
+let the check decide (bash or zsh; needs `gpg`):
+
+```bash
+git clone --no-checkout https://github.com/hexawulf/PiDeck.git && cd PiDeck
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+TAG=v4.2.1
+SIG=$(git verify-tag --raw "refs/tags/$TAG" 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag "refs/tags/$TAG" | sed '/^$/q' | grep -qx "tag $TAG" \
+  && git checkout --detach "refs/tags/$TAG" || echo "STOPPED. Result of the signature check: $SIG"
+```
+
+Every later `--update` makes this check by itself, with the key that came with
+the installed version.
+
+At the end the installer prints the URL, the service status command and the log paths.
 If it generated the admin password, it shows that password **once**. Save it
 in your password manager: the installer never stores it on disk.
 
@@ -106,7 +123,8 @@ backed up to `<file>.bak.<timestamp>`.
 |---|---|---|
 | `--dry-run` | | Print every action, change nothing. Start here. |
 | `--yes` | `PIDECK_YES=1` | Non-interactive: accept defaults, no prompts. |
-| `--update` | | `git pull --ff-only`, `npm ci`, database backup + `db:migrate` (hub), build, restart, health check. |
+| `--update` | | Go to the newest release whose tag is signed with the release key, `npm ci`, database backup + `db:migrate` (hub), build, restart, health check. |
+| `--checkout-release` | | Only check that release and check it out: no build, no restart. For agents with a [prebuilt bundle](#small-vps-prebuilt-bundle). |
 | `--no-db-backup` | `PIDECK_NO_DB_BACKUP=1` | With `--update`: skip the `pg_dump` before migrating (not recommended). |
 | `--port N` | `PIDECK_PORT` | Listen port (default 5006, or `PORT` from `.env`). |
 | `--database-url URL` | `PIDECK_DATABASE_URL` | Use this PostgreSQL. Prefer the env form, which keeps the URL out of the process list. |
@@ -326,12 +344,16 @@ After editing `.env`, restart PiDeck (`pm2 restart pideck` or
 ./scripts/install.sh --update
 ```
 
-The update refuses to run on a checkout with local changes. It copies
-`dist/` to `~/backups/pideck-dist-<timestamp>`, then runs
-`git pull --ff-only` and `npm ci --ignore-scripts`. It follows the branch the
-checkout is on, normally `main`, and does not check a release tag or a
-signature; for a fixed version, check out a tag, compare it with
-`git verify-tag`, and run the installer without `--update`. On a hub it then backs up and migrates
+The update goes to the newest release, never to unreleased commits on `main`.
+It fetches the release tags and checks that the newest one is signed with the
+release key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is part of the
+installed version (`scripts/install/release-key.asc`), so a new one on GitHub
+changes nothing. Without a valid signature it stops before it changes or runs
+anything. It needs `gpg` (`sudo apt-get install gnupg`), and it also stops on
+a checkout with local changes or with commits that are in no release.
+
+Then it copies `dist/` to `~/backups/pideck-dist-<timestamp>`, moves the
+checkout forward to the release and runs `npm ci --ignore-scripts`. On a hub it then backs up and migrates
 the database ([below](#database-migrations-and-backups)), builds, restarts the
 service, runs the health check and prints the exact rollback command, like:
 
@@ -344,6 +366,21 @@ cd ~/PiDeck && git reset --keep <previous> && npm ci --ignore-scripts && rm -rf 
 every installer build in `dist/.build-commit` — not the checkout's `HEAD`,
 which is already the new code if someone ran `git pull` by hand first (the
 installer says so when the two differ).
+
+**From 4.2.0 or older**, the first update is still made by the old updater,
+which checks no signature. This once, check the release and move to it by hand:
+
+```bash
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+git fetch origin '+refs/tags/v4.2.1:refs/tags/v4.2.1'
+TAG=v4.2.1
+SIG=$(git verify-tag --raw "refs/tags/$TAG" 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag "refs/tags/$TAG" | sed '/^$/q' | grep -qx "tag $TAG" \
+  && git merge --ff-only "refs/tags/$TAG" || echo "STOPPED. Result of the signature check: $SIG"
+```
+
+When that did not stop, run `./scripts/install.sh --update`.
 
 **From 4.1 back to 4.0.x** the database needs no restore: 4.0.x ignores the
 audit log table and the new column. But it deletes resolved alerts older than
@@ -516,8 +553,8 @@ sudoers file, and deletes the ufw rule only if the installer added it.
 
 ### Updating an agent
 
-`./scripts/install.sh --update` on the agent works as on the hub: pull,
-`npm ci`, build and restart `pideck-agent`. It then checks the agent answers,
+`./scripts/install.sh --update` on the agent works as on the hub: newest
+signed release, `npm ci`, build and restart `pideck-agent`. It then checks the agent answers,
 and prints the rollback command. Keep the hub and its agents on the same
 release; a different major version shows the amber dot.
 
@@ -639,8 +676,9 @@ the bundle in the checkout (`tar xzf …`), then run the agent install with
 on another Node version too.
 
 **Updating** such an agent: `install.sh --update` refuses (it would build).
-Instead back up `dist/` and `node_modules/`, `git pull --ff-only`, unpack
-the bundle for the new commit, and re-run `install.sh --agent --prebuilt`:
+Instead back up `dist/` and `node_modules/`, run
+`install.sh --checkout-release` (the newest release, with its signature
+checked), unpack the bundle for that commit, and re-run `install.sh --agent --prebuilt`:
 it keeps `.env`, the token and the drop-in, restarts the agent and checks it.
 
 **Remove a VPS**: on the hub, remove the host (see above) and its `[Peer]`

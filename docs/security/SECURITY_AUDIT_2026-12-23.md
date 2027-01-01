@@ -268,8 +268,8 @@ Untrusted input enters from the internet (sign-in, static files, CSP reports), f
 
 - **Location:** `scripts/install/update.sh:55-59`, `scripts/install/update.sh:12-21`, `docs/INSTALL.md:297-309`
 - **Class:** CWE-494, A08:2021
-- **What was done:** INSTALL.md now says that `--update` follows the branch without checking a signature. Following signed tags changes the update channel for every installation and needs a decision.
-- **Status:** Deferred: needs decision in `9cd6d73`
+- **What was done:** At first only the guide was changed. Since 4.2.1, `--update` installs only the newest release whose tag is signed with the key in the installed version, and agents with a prebuilt bundle have `--checkout-release` with the same check.
+- **Status:** Fixed in 4.2.1 (2027-01-01). Rated High since then, because this code decides what runs with sudo; the counts above are those of the audit day.
 
 ### [LOW] CICD-007 — The public leak guard misses 10.x and 172.16-31.x addresses, quoted or bare home paths, and lines that also hold an allowed value
 
@@ -852,7 +852,7 @@ There is one admin role, so there are no per-user or per-object checks.
 
 ## 8. Recommendations beyond this branch
 
-- Follow signed release tags in `install.sh --update` (CICD-005).
+- Follow signed release tags in `install.sh --update` (CICD-005): done in 4.2.1.
 - A database role without superuser rights in the Compose stacks (CONTAINERS-003).
 - A root-owned wrapper for the system update (INFRA-003).
 - Tell the user about alerts that are still open when a quiet window ends (LOGIC-003).
