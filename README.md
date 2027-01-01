@@ -11,7 +11,7 @@ Live metrics, 90-day history, logs, Docker and pm2, cron, and alerts to your pho
 [![Docker](https://img.shields.io/badge/docker-0xwulf%2Fpideck-0f766e?logo=docker&logoColor=white)](https://hub.docker.com/r/0xwulf/pideck)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
 
-**Current version: 4.2.0** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+**Current version: 4.2.1** · **[Try the live demo →](https://pideck.dev/demo)** · [Install guide](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
 
 | Light | Dark |
 |---|---|
@@ -65,7 +65,7 @@ Dark-theme versions of every screenshot live next to the light ones (`*-dark.png
 3. **HTTPS:** put the hub behind nginx or Caddy ([examples](docs/INSTALL.md#https-recommended-or-plain-lan-http)). Then sign in and change the admin password under **Settings**.
 4. **Alerts:** under **Settings → Alert Notifications**, add an ntfy topic, a webhook or an [Uptime Kuma push monitor](docs/INSTALL.md#alert-notifications) and press **Send test**.
 
-Update with `./scripts/install.sh --update` (it backs up the database first). For Docker in production, use [compose.yaml](compose.yaml) and the [Docker guide](docs/INSTALL.md#docker).
+Update with `./scripts/install.sh --update`: it backs up the database and installs only a release signed with the release key. Coming from 4.2.0 or older, [read this first](docs/INSTALL.md#update-rollback-uninstall). For Docker in production, use [compose.yaml](compose.yaml) and the [Docker guide](docs/INSTALL.md#docker).
 
 ## Native install or Docker: what you see
 
@@ -108,7 +108,7 @@ Only the hub has a login and a database. Agents answer a fixed list of read-only
 Strict CSP, same-origin checks, rate limits, and an egress guard that blocks private and cloud-metadata targets. The image `0xwulf/pideck` (amd64 + arm64) runs as non-root with a read-only filesystem and is pushed only after a Trivy scan passes. Every release ships `SHA256SUMS`, a CycloneDX SBOM and GitHub attestations:
 
 ```bash
-gh attestation verify pideck-v4.2.0.tar.gz --repo hexawulf/PiDeck
+gh attestation verify pideck-v4.2.1.tar.gz --repo hexawulf/PiDeck
 ```
 
 Report a vulnerability: [SECURITY.md](SECURITY.md) · Audits: [docs/security/](docs/security/)
