@@ -8,7 +8,7 @@
 #              faked by tests/install/fake-helper.mjs; an agent's
 #              /api/agent/info by the curl stub (token checked against the
 #              agent's PIDECK_AGENT_TOKEN_SHA256 or $W/state/agent-hash).
-# Modified:    2026-12-16
+# Modified:    2027-01-01
 # Usage:       tests/install/run.sh            (or: npm run test:install)
 set -uo pipefail   # no -e: a failed check is counted, not fatal
 
@@ -19,6 +19,24 @@ bad()  { FAIL=$((FAIL + 1)); FAILED+=("$CASE: $1"); printf '  FAIL %s\n' "$1"; }
 check() { local what="$1"; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
 
 REAL_VISUDO="$(command -v visudo || { [ -x /usr/sbin/visudo ] && echo /usr/sbin/visudo; } || true)"
+
+# ── release keys ───────────────────────────────────────────────────────
+# A throwaway key takes the place of the release key in every sandbox; a second
+# one, with the same name, plays the attacker.
+KEYS="$(mktemp -d /tmp/pideck-keys.XXXXXX)"; chmod 700 "$KEYS"
+trap 'GNUPGHOME="$KEYS" gpgconf --kill gpg-agent 2>/dev/null; rm -rf "$KEYS"' EXIT
+kgpg() { GNUPGHOME="$KEYS" gpg --batch --quiet --pinentry-mode loopback --passphrase '' "$@" 2>/dev/null; }
+kgpg --quick-gen-key 'Release <release@example.com>' ed25519 sign never
+GOOD_KEY="$(kgpg --with-colons --list-keys release@example.com | awk -F: '$1 == "fpr" {print $10; exit}')"
+kgpg --quick-gen-key 'Release <evil@example.com>' ed25519 sign never
+EVIL_KEY="$(kgpg --with-colons --list-keys evil@example.com | awk -F: '$1 == "fpr" {print $10; exit}')"
+kgpg --armor --export "$GOOD_KEY" > "$KEYS/release-key.asc"
+if [ -z "$GOOD_KEY" ] || [ -z "$EVIL_KEY" ] || [ "$GOOD_KEY" = "$EVIL_KEY" ]; then echo "could not make the test keys (gpg)" >&2; exit 1; fi
+tgit() { GNUPGHOME="$KEYS" git -C "$W/src" -c user.name=t -c user.email=t@t "$@"; }
+commit() { tgit commit -qam "$1"; }
+sign_tag() { tgit tag -f -u "${2:-$GOOD_KEY}" -m "$1" "$1" "${3:-HEAD}" >/dev/null; }   # sign_tag TAG [KEY] [COMMIT]
+# release MSG: commit the changes in src and tag them as the next release
+release() { commit "$1"; sign_tag "v1.0.$(tgit tag -l 'v1.0.*' | wc -l)"; }
 
 # ── sandbox ────────────────────────────────────────────────────────────
 new_sandbox() {
@@ -33,6 +51,7 @@ new_sandbox() {
     mkdir -p scripts deploy
     cp "$ROOT/scripts/install.sh" "$ROOT/scripts/uninstall.sh" scripts/
     cp -r "$ROOT/scripts/install" scripts/
+    cp "$KEYS/release-key.asc" scripts/install/release-key.asc
     cp "$ROOT/tests/install/fake-helper.mjs" scripts/install-helper.mjs
     cp "$ROOT/tests/install/fake-migrate.mjs" scripts/migrate.mjs
     cp -r "$ROOT/deploy/." deploy/
@@ -40,6 +59,7 @@ new_sandbox() {
     printf '.env\nnode_modules/\ndist/\n' > .gitignore
     git init -q -b main . && git add -A && git -c user.name=t -c user.email=t@t commit -qm init
   )
+  sign_tag v1.0.0
   git clone -q "$W/src" "$W/app"
   APP="$W/app"
   write_stubs
@@ -388,10 +408,10 @@ cleanup
 
 new_sandbox "--update"
 inst "${STD[@]}" || bad "install exit $?"
-( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs && git -c user.name=t -c user.email=t@t commit -qam v2 )
+( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs ); release v2
 : > "$W/state/calls"
 inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
-check "pulled the new commit" grep -q '// v2' "$APP/ecosystem.config.cjs"
+check "moved to the new release" grep -q '// v2' "$APP/ecosystem.config.cjs"
 check "dist backed up to ~/backups/pideck-dist-<ts>" bash -c "ls '$W'/home/backups/pideck-dist-*/dist/index.js >/dev/null"
 check "S4: precompressed asset copies (.gz/.br) are backed up with dist/" bash -c "ls '$W'/home/backups/pideck-dist-*/dist/public/assets/fake-1.js.br >/dev/null && ls '$W'/home/backups/pideck-dist-*/dist/public/assets/fake-1.js.gz >/dev/null"
 check "npm ci + build + pm2 restart" bash -c "grep -q '^npm ci' '$W/state/calls' && grep -q '^npm run build' '$W/state/calls' && grep -q '^pm2 restart pideck' '$W/state/calls'"
@@ -402,7 +422,7 @@ check "database dump in ~/backups (0600) and the restore command printed" bash -
 check "the build records its commit in dist/.build-commit" bash -c "test \"\$(cat '$APP/dist/.build-commit')\" = \"\$(git -C '$APP' rev-parse HEAD)\""
 # Someone pulls by hand before --update: the rollback must target the commit that built dist/.
 built="$(git -C "$APP" rev-parse --short HEAD)"
-( cd "$W/src" && echo "// v2b" >> ecosystem.config.cjs && git -c user.name=t -c user.email=t@t commit -qam v2b )
+( cd "$W/src" && echo "// v2b" >> ecosystem.config.cjs ); release v2b
 git -C "$APP" pull -q --ff-only
 pulled="$(git -C "$APP" rev-parse --short HEAD)"
 : > "$W/state/calls"
@@ -415,22 +435,22 @@ inst --update || bad "update with a bad .build-commit exit $?"
 check "a bad dist/.build-commit falls back to HEAD" grep -q "git reset --keep $pulled " "$W/out"
 # The pull brings a new install.sh: the run continues with it (one re-exec), no second backup or pull.
 built="$(git -C "$APP" rev-parse --short HEAD)"
-( cd "$W/src" && git pull -q "$APP" main 2>/dev/null; printf '\n# installer v3\n' >> scripts/install.sh && git -c user.name=t -c user.email=t@t commit -qam "installer v3" )
+( cd "$W/src" && printf '\n# installer v3\n' >> scripts/install.sh ); release "installer v3"
 : > "$W/state/calls"
 inst --update || { bad "update with a new installer exit $?"; tail -n 20 "$W/out"; }
 log="$(find "$W/home/logs" -name 'pideck-install-*.log' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)"
-check "a pulled install.sh takes over the run (re-exec once)" bash -c "grep -q 'the pull changed scripts/install.sh' '$W/out' && grep -q 'continuing with the updated installer (rollback target $built)' '$W/out' && [ \"\$(grep -c 'continuing with the updated installer' '$W/out')\" = 1 ]"
+check "a pulled install.sh takes over the run (re-exec once)" bash -c "grep -q 'the release changed scripts/install.sh' '$W/out' && grep -q 'continuing with the updated installer (rollback target $built)' '$W/out' && [ \"\$(grep -c 'continuing with the updated installer' '$W/out')\" = 1 ]"
 check "…the new script is what finished the update" grep -q '# installer v3' "$APP/scripts/install.sh"
-check "…one dist backup and one pull, then build and restart" bash -c "[ \"\$(grep -c 'back up dist/ to ' '$W/out')\" = 1 ] && ! grep -q 'Already up to date' '$W/out' && grep -q '^npm run build' '$W/state/calls' && grep -q '^pm2 restart pideck' '$W/state/calls'"
+check "…one dist backup and one move, then build and restart" bash -c "[ \"\$(grep -c 'back up dist/ to ' '$W/out')\" = 1 ] && [ \"\$(grep -c 'fast-forward to v' '$W/out')\" = 1 ] && grep -q '^npm run build' '$W/state/calls' && grep -q '^pm2 restart pideck' '$W/state/calls'"
 check "…rollback still targets the build that was running" grep -q "git reset --keep $built " "$W/out"
-check "…one log file, no line written twice" bash -c "[ \"\$(grep -c 'the pull changed scripts/install.sh' '$log')\" = 1 ] && [ \"\$(grep -c 'continuing with the updated installer' '$log')\" = 1 ]"
+check "…one log file, no line written twice" bash -c "[ \"\$(grep -c 'the release changed scripts/install.sh' '$log')\" = 1 ] && [ \"\$(grep -c 'continuing with the updated installer' '$log')\" = 1 ]"
 check "…no temp dir left behind" bash -c "! ls -d '$W'/tmp/pideck-install.* >/dev/null 2>&1"
 # A pulled change inside scripts/install/*.sh also triggers re-exec once.
-( cd "$W/src" && printf '\n# module v4\n' >> scripts/install/update.sh && git -c user.name=t -c user.email=t@t commit -qam "installer module v4" )
+( cd "$W/src" && printf '\n# module v4\n' >> scripts/install/update.sh ); release "installer module v4"
 : > "$W/state/calls"
 inst --update || { bad "update with a changed installer module exit $?"; tail -n 20 "$W/out"; }
-check "a pulled scripts/install/*.sh module also re-execs once" bash -c "grep -q 'the pull changed scripts/install.sh' '$W/out' && [ \"\$(grep -c 'continuing with the updated installer' '$W/out')\" = 1 ] && grep -q '# module v4' '$APP/scripts/install/update.sh'"
-( cd "$W/src" && echo "// v3" >> ecosystem.config.cjs && git -c user.name=t -c user.email=t@t commit -qam v3 )
+check "a pulled scripts/install/*.sh module also re-execs once" bash -c "grep -q 'the release changed scripts/install.sh' '$W/out' && [ \"\$(grep -c 'continuing with the updated installer' '$W/out')\" = 1 ] && grep -q '# module v4' '$APP/scripts/install/update.sh'"
+( cd "$W/src" && echo "// v3" >> ecosystem.config.cjs ); release v3
 touch "$W/state/migrate-fail"; : > "$W/state/calls"
 if inst --update; then bad "a failing migration was accepted"; else ok "a failing migration stops the update"; fi
 check "…before the build and without any restart (old build keeps running)" bash -c "grep -qx migrate '$W/state/calls' && ! grep -q '^npm run build' '$W/state/calls' && ! grep -qE '^(pm2 (restart|start)|systemctl)' '$W/state/calls'"
@@ -440,6 +460,64 @@ inst --update --no-db-backup || bad "update --no-db-backup exit $?"
 check "--no-db-backup: migrates without a dump" bash -c "grep -qx migrate '$W/state/calls' && ! grep -qx 'helper db-dump' '$W/state/calls'"
 echo "local edit" >> "$APP/package.json"
 if inst --update; then bad "dirty tree accepted"; else ok "refuses a checkout with local changes"; fi
+cleanup
+
+# refused WHAT TEXT: --update stops with TEXT before it changes or runs anything
+refused() {
+  local head; head="$(git -C "$APP" rev-parse HEAD)"; : > "$W/state/calls"; rm -rf "$W/home/backups"
+  if inst --update; then bad "$1: accepted"; return; fi
+  check "$1: refused, nothing changed or run" bash -c "grep -q '$2' '$W/out' && test \"\$(git -C '$APP' rev-parse HEAD)\" = '$head' && ! grep -qE '^(npm|sudo|pm2 (restart|start)|migrate|helper)' '$W/state/calls' && test ! -e '$W/home/backups'"
+}
+new_sandbox "--update follows signed releases only"
+inst "${STD[@]}" || bad "install exit $?"
+echo "// unreleased" >> "$W/src/ecosystem.config.cjs"; commit "a commit on main, in no release"
+inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
+check "a commit on main that is in no release is not installed" bash -c "! grep -q unreleased '$APP/ecosystem.config.cjs' && test \"\$(git -C '$APP' rev-parse HEAD)\" = '$(tgit rev-parse 'v1.0.0^{commit}')'"
+tgit tag v1.0.1
+refused "a tag without signature" 'v1.0.1 is not a signed tag'
+tgit tag -f -a -m x v1.0.1 >/dev/null
+refused "an annotated tag without signature" 'v1.0.1 has no valid signature'
+sign_tag v1.0.1 "$EVIL_KEY"
+refused "a tag signed with another key" 'v1.0.1 has no valid signature'
+check "…although git verify-tag accepts it with the keyring of the user" env GNUPGHOME="$KEYS" git -C "$APP" verify-tag "$(git -C "$APP" rev-parse refs/pideck/releases/v1.0.1)"
+mkdir -p "$W/home/.gnupg" && chmod 700 "$W/home/.gnupg" && kgpg --export "$EVIL_KEY" | gpg --homedir "$W/home/.gnupg" --batch --quiet --import 2>/dev/null
+refused "…also when the user's own keyring has it" 'v1.0.1 has no valid signature'
+printf '#!/bin/sh\necho "[GNUPG:] GOODSIG x x" >&2; echo "[GNUPG:] GOODSIG x x"; echo "[GNUPG:] VALIDSIG %s %s"\n' "$GOOD_KEY" "$GOOD_KEY" > "$W/bin/yes-gpg"; chmod +x "$W/bin/yes-gpg"
+git -C "$APP" config gpg.program "$W/bin/yes-gpg"; git -C "$APP" config gpg.openpgp.program "$W/bin/yes-gpg"
+refused "…also with a gpg.program that says yes to all" 'v1.0.1 has no valid signature'
+git -C "$APP" config --unset gpg.program; git -C "$APP" config --unset gpg.openpgp.program
+# an old, signed tag object under a newer name
+tgit update-ref refs/tags/v1.0.1 "$(tgit rev-parse refs/tags/v1.0.0)"
+refused "an old signed tag renamed to a newer version" 'the signed tag behind v1.0.1 is for something else'
+# signed content for v1.0.0, with the new name added after the signature
+{ tgit cat-file tag v1.0.0; printf '\ntag v1.0.1\n'; } > "$W/forged"
+tgit update-ref refs/tags/v1.0.1 "$(tgit hash-object -t tag -w --stdin --literally < "$W/forged")"
+refused "text added after the signature" 'v1.0.1'
+# the signature of v1.0.0 under another content
+{ tgit cat-file tag v1.0.0 | sed 's/^tag v1.0.0$/tag v1.0.1/'; } > "$W/forged"
+tgit update-ref refs/tags/v1.0.1 "$(tgit hash-object -t tag -w --stdin < "$W/forged")"
+refused "a changed tag with the old signature" 'v1.0.1 has no valid signature'
+sign_tag v1.0.1 "$GOOD_KEY" 'HEAD^{tree}'
+refused "a signed tag on something that is not a commit" 'the signed tag behind v1.0.1 is for something else'
+# a branch with the name of the tag, and a local tag of the same name
+sign_tag v1.0.1; tgit branch v1.0.1 v1.0.0; git -C "$APP" tag v1.0.1
+inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
+check "the signed release is installed, whatever branch or local tag has its name" bash -c "grep -q unreleased '$APP/ecosystem.config.cjs' && grep -q 'v1.0.1 is signed with the release key' '$W/out' && test \"\$(git -C '$APP' symbolic-ref --short HEAD)\" = main"
+check "…and the local tag stays as it was" test "$(git -C "$APP" cat-file -t v1.0.1)" = commit
+echo "// v10" >> "$W/src/ecosystem.config.cjs"; commit v10; sign_tag v1.0.10; sign_tag v1.0.9 "$GOOD_KEY" HEAD~1; sign_tag v2.0.0-rc.1
+inst --update --dry-run || bad "dry run exit $?"
+check "--dry-run fetches and moves nothing" bash -c "! grep -q '// v10' '$APP/ecosystem.config.cjs' && ! git -C '$APP' show-ref -q refs/pideck/releases/v1.0.10"
+git -C "$APP" checkout -q --detach
+inst --checkout-release; rc=$?
+check "--checkout-release: newest stable release (1.0.10 after 1.0.9, no rc), also from a detached HEAD" bash -c "test $rc = 0 && grep -q 'fast-forward to v1.0.10' '$W/out' && grep -q '// v10' '$APP/ecosystem.config.cjs'"
+: > "$W/state/calls"; inst --checkout-release || bad "second --checkout-release exit $?"
+check "…it builds and restarts nothing" bash -c "! grep -qE '^(npm|sudo|pm2 (restart|start)|systemctl|migrate)' '$W/state/calls'"
+git -C "$APP" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "local commit"
+refused "a checkout with commits that are in no release" 'commits that are not in the newest release'
+git -C "$APP" reset -q --keep HEAD~1
+git -C "$APP" remote set-url origin "$W/nowhere"
+refused "no connection to origin" 'could not fetch the release tags'
+check "the shipped release key is the published one" test "$(GNUPGHOME="$KEYS" gpg --batch --with-colons --show-keys "$ROOT/scripts/install/release-key.asc" 2>/dev/null | awk -F: '$1 == "pub" {n++} $1 == "fpr" && !f {f = $10} END {print n, f}')" = "1 B8BE507F702AE38055C7412EBF5861E572B765CA"
 cleanup
 
 # ── multi-host: agent ──────────────────────────────────────────────────
@@ -491,10 +569,10 @@ inst "${AGENT[@]}" --rotate-token || bad "rotate exit $?"
 NEW="$(agent_token)"
 check "--rotate-token: new hash, old one gone, .bak kept, shown once" bash -c "test '$(agent_hash)' != '$old_hash' && test \"\$(printf %s '$NEW' | sha256sum | cut -d' ' -f1)\" = '$(agent_hash)' && ls '$APP'/.env.bak.* >/dev/null && test \"\$(grep -c '^PIDECK_AGENT_TOKEN_SHA256=' '$APP/.env')\" = 1"
 check "--rotate-token: other .env values untouched" bash -c "grep -qx PIDECK_AGENT_BIND=10.20.30.10 '$APP/.env' && grep -qx PIDECK_MODE=agent '$APP/.env'"
-( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs && git -c user.name=t -c user.email=t@t commit -qam v2 )
+( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs ); release v2
 : > "$W/state/calls"
 inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
-check "--update on an agent: pull, npm ci, build, restart pideck-agent" bash -c "grep -q '// v2' '$APP/ecosystem.config.cjs' && grep -q '^npm ci' '$W/state/calls' && grep -q '^npm run build' '$W/state/calls' && grep -q '^systemctl restart pideck-agent' '$W/state/calls'"
+check "--update on an agent: new release, npm ci, build, restart pideck-agent" bash -c "grep -q '// v2' '$APP/ecosystem.config.cjs' && grep -q '^npm ci' '$W/state/calls' && grep -q '^npm run build' '$W/state/calls' && grep -q '^systemctl restart pideck-agent' '$W/state/calls'"
 check "--update on an agent never asks for a database" bash -c "! grep -q 'DATABASE_URL' '$W/out' && grep -q 'systemctl restart pideck-agent' '$W/out'"
 : > "$W/state/calls"
 uninst --yes || bad "uninstall exit $?"
@@ -588,7 +666,7 @@ check "re-run without the flags keeps the drop-in as is" bash -c "test '$sum' = 
 inst --agent --yes --memory-max 128M || bad "re-run 128M exit $?"
 check "--memory-max 128M: cap changed, After kept, .bak kept" bash -c "grep -qx 'MemoryMax=128M' '$dropin' && grep -qx 'After=wg-quick@wg-pideck.service' '$dropin' && ls '$dropin'.bak.* >/dev/null"
 sum="$(sha256sum < "$dropin")"
-( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs && git -c user.name=t -c user.email=t@t commit -qam v2 )
+( cd "$W/src" && echo "// v2" >> ecosystem.config.cjs ); release v2
 inst --update || { bad "update exit $?"; tail -n 20 "$W/out"; }
 check "--update keeps the drop-in" bash -c "test '$sum' = \"\$(sha256sum < '$dropin')\""
 : > "$W/state/calls"

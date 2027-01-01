@@ -6,11 +6,11 @@
 #              PiDeck (not root); sudo is used only for the steps it lists
 #              up front. Start with --dry-run: it prints every action and
 #              changes nothing. Modules live under scripts/install/.
-# Modified:    2026-12-16
+# Modified:    2027-01-01
 # Usage:       scripts/install.sh --dry-run            # see what would happen
 #              scripts/install.sh                      # interactive install
 #              scripts/install.sh --yes --lan-http     # unattended, plain-HTTP LAN
-#              scripts/install.sh --update             # pull, build, restart, check
+#              scripts/install.sh --update             # newest signed release
 #              scripts/install.sh --agent --dry-run    # read-only agent (multi-host)
 #              scripts/install.sh --add-host node2 --url http://192.0.2.10:5016
 #              scripts/install.sh --help               # all flags
@@ -19,8 +19,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TS="$(date +%Y%m%d-%H%M%S)"
-# --update re-runs itself once when the pull changed this script or its
-# modules (see reexec_after_pull); the second run keeps the first run's
+# --update re-runs itself once when the release changed this script or its
+# modules (see reexec_after_move); the second run keeps the first run's
 # timestamp/log.
 if [ "${PIDECK_INSTALL_REEXEC:-}" = 1 ] && [[ "${PIDECK_INSTALL_TS:-}" =~ ^[0-9]{8}-[0-9]{6}$ ]]; then TS="$PIDECK_INSTALL_TS"; fi
 # Test hook only: system paths (sudoers.d, systemd) under a fake root.
@@ -67,8 +67,11 @@ PiDeck installer — scripts/install.sh [options]
 
   --dry-run                 print every action, change nothing (do this first)
   --yes                     non-interactive: accept defaults, no prompts
-  --update                  git pull --ff-only, npm ci, pg_dump + db:migrate (hub),
+  --update                  go to the newest release whose tag is signed with the
+                            release key, npm ci, pg_dump + db:migrate (hub),
                             build, restart, health check
+  --checkout-release        only check and check out that release: no build, no
+                            restart (agents with a prebuilt bundle)
   --no-db-backup            with --update: skip the pg_dump before migrating
   --port N                  listen port (default 5006; env PIDECK_PORT)
   --database-url URL        use this PostgreSQL instead of a local role/db
@@ -121,12 +124,13 @@ PIDECK_AGENT_BIND PIDECK_AGENT_PORT PIDECK_HUB_IP PIDECK_ADD_HOST_TOKEN NO_COLOR
 EOF
 }
 
-ORIG_ARGS=("$@")   # for the re-exec after --update pulls a new installer
+ORIG_ARGS=("$@")   # for the re-exec after --update brings a new installer
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --yes|-y) YES=1 ;;
     --update) MODE=update ;;
+    --checkout-release) MODE=checkout-release ;;
     --port) PORT="${2:?--port needs a value}"; shift ;;
     --port=*) PORT="${1#*=}" ;;
     --database-url) DB_URL="${2:?--database-url needs a value}"; shift ;;
@@ -284,6 +288,10 @@ info "log: $LOG"
 
 # ── main ───────────────────────────────────────────────────────────────
 cd "$APP_DIR"
+if [ "$MODE" = checkout-release ]; then
+  checkout_release
+  exit 0
+fi
 if [ "$MODE" = update ]; then
   preflight
   update

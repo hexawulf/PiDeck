@@ -4,6 +4,19 @@ All notable changes to PiDeck will be documented in this file.
 
 ## [Unreleased]
 
+## [4.2.1] - 2027-01-01
+
+Updates install signed releases only.
+
+### Security
+- `install.sh --update` goes to the newest release, and only when its tag is signed with the release key that came with the installed version. Before, it took the newest commit of the branch and ran it, partly with sudo, so anyone able to push to the repository could have run code as root on every host that updates. **From 4.2.0 or older, do the first update as described in [the install guide](docs/INSTALL.md#update-rollback-uninstall):** the old updater checks nothing. (CICD-005 of the 2026-12-23 audit, now rated High.)
+
+### Added
+- `install.sh --checkout-release` makes the same check and checks the release out, without build or restart. It replaces `git pull` on agents that run a prebuilt bundle.
+
+### Changed
+- `--update` needs `gpg`. It no longer installs unreleased commits of `main`, and it works on a checkout of a release tag too.
+
 ## [4.2.0] - 2026-12-25
 
 Workstations: hosts for which being switched off is normal.
